@@ -914,26 +914,6 @@ namespace Game.Ai.V2
             return scoped.Count > 0 ? scoped : EquipmentValuationThreats(snap);
         }
 
-#if UNITY_INCLUDE_TESTS
-        // What a recipient is priced with, through the functions ScoreEquipmentDelta calls (the
-        // equipment stand's report): its purpose, the fight (the scoped opposition, or the world
-        // composition standing in for an empty scope) and its own army's context. The recipient's
-        // army is the one UnitCore passes; a hand card has none (EquipmentDeltaParts' card path).
-        internal static (MissionIntent Purpose, ArmyData Army, HexCoord? DefendedHex,
-            List<WorthIt.DefendingArmy> Opposition, bool WorldComposition, EfficiencyContext OwnArmy)
-            RecipientContextForTest(WorldSnapshot snap, CardData card, UnitData unit)
-        {
-            MissionIntent purpose = EquipmentPurpose(snap, card, unit);
-            ArmyData army = unit != null ? OwnWorld.Of(snap?.Observer).ArmyContaining(unit) : null;
-            OppositionScope scope = OppositionScopeOf(snap, purpose, army, unit);
-            List<WorthIt.DefendingArmy> scoped = ScopedOpposition(snap, scope);
-            var own = new EfficiencyContext();
-            ApplyOwnArmy(own, army, unit, unit != null ? unit.IsHero : card?.Definition?.cardType == CardType.Hero);
-            return scoped.Count > 0 ? (purpose, army, scope.DefendedHex, scoped, false, own)
-                : (purpose, army, scope.DefendedHex, EquipmentValuationThreats(snap), true, own);
-        }
-#endif
-
         private static List<WorthIt.DefendingArmy> ScopedOpposition(WorldSnapshot snap, OppositionScope scope)
         {
             var scoped = new List<WorthIt.DefendingArmy>();
