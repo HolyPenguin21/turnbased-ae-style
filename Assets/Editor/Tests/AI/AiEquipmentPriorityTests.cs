@@ -214,6 +214,34 @@ namespace Game.EditorTests
             Assert.That(EquipmentUpgradeValuation.IsRequiredEquipmentRecipient(snap, null, defender), Is.False);
         }
 
+        // A garrison that is a required recipient because of a near threat is priced against
+        // that threat (KnownOpposition.OfEnemyArmy, as ActiveDefence prices it), not against the
+        // world composition.
+        [Test]
+        public void ANearThreatenedGarrisonIsPricedAgainstTheThreateningArmy()
+        {
+            var defender = Body(3); var garrison = Army(defender); garrison.IsGarrison = true;
+            garrison.Hex = new HexCoord(7, 0);
+            var bio = new Game.Combat.WorthIt.DefenderProfile(4, false, new[] { UnitTypeTag.Bio }, 4, 8);
+            var mechanical = new Game.Combat.WorthIt.DefenderProfile(4, false, new[] { UnitTypeTag.Mechanical }, 4, 8);
+            var snap = Snap(); snap.Self.BaseHexes = new[] { garrison.Hex };
+            snap.TrueWorld = new TrueWorldSnapshot { EnemyArmies = new[] { new ArmySnapshot { Members = new[] { mechanical } } } };
+            var pyro = new CardDefinition { cardType = CardType.Equipment, equipment = new EquipmentGrant() };
+            pyro.equipment.addAbilities.Add(UnitAbilities.Pyrokinetic);
+            Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(pyro, defender, snap).Total, Is.Zero,
+                "no threat: the world composition (Mechanical)");
+            string unthreatened = DevelopmentAdmission.RecipientDeltaStamp(snap, defender, null);
+
+            var contact = new EnemyContactSnapshot { Position = new HexCoord(8, 0),
+                Army = new ArmySnapshot { ArmyId = 9, Owner = new PlayerSetupData(), Members = new[] { bio } } };
+            snap.Threat = new ThreatModel { Contacts = new[] { contact }, Threats = new[] { new AssetThreatSnapshot {
+                Asset = new StrategicAssetSnapshot { Hex = garrison.Hex, Kind = AssetKind.Base }, CanDamage = true,
+                EnemyEta = 1, Contact = contact } } };
+            Assert.That(DevelopmentAdmission.RecipientDeltaStamp(snap, defender, null), Is.Not.EqualTo(unthreatened));
+            Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(pyro, defender, snap).Total, Is.GreaterThan(0f),
+                "the Bio army threatening the base is the garrison's fight");
+        }
+
         [Test]
         public void RecipientVerdictKeyChangesWhenTheTurnStartInvestmentWindowIsObserved()
         {

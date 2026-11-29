@@ -268,10 +268,11 @@ namespace Game.Ai.V2
 
             List<WorthIt.DefendingArmy> opposition;
             IReadOnlyList<WorthIt.DefenderProfile> targets;
+            OppositionScope scope = OppositionScopeOf(snap, purpose, army, hostUnit);
             using (new Game.Core.ProfileScope("AI/Equip.Targets"))
             {
-                opposition = EquipmentOpposition(snap, purpose);
-                targets = EquipmentTargetsFor(snap, purpose);
+                opposition = EquipmentOpposition(snap, scope);
+                targets = EquipmentTargetsFor(snap, scope);
             }
 
             bool aviation = hostTags != null && hostTags.Contains(UnitTypeTag.Aircraft);
@@ -306,7 +307,7 @@ namespace Game.Ai.V2
             }
             if (opposition.Count > 0)
                 // Real neighbours for Splash / Scorcher: the ground bodies of each known enemy army.
-                ctx.Battles = EquipmentTargetMemo.AttachmentTargets(snap, purpose, opposition, targets).Battles;
+                ctx.Battles = EquipmentTargetMemo.AttachmentTargets(snap, scope, opposition, targets).Battles;
             if (hostUnit != null && army != null)
             {
                 // The contact list depends on the recipient only: one Enumerate builds it once
@@ -409,7 +410,7 @@ namespace Game.Ai.V2
             {
                 // Registry effects read prices, other armies (repair service) and more: FULL entry.
                 EquipmentDeltaCache.MarkFull();
-                var attachmentTargets = EquipmentTargetMemo.AttachmentTargets(snap, purpose, opposition, targets);
+                var attachmentTargets = EquipmentTargetMemo.AttachmentTargets(snap, scope, opposition, targets);
                 // The "before" side reads the deployed host alone (its stats, abilities, army,
                 // purpose and the snapshot), never the equipment: priced once per recipient.
                 bool memoBefore = hostUnit != null && deployment == null;
@@ -867,40 +868,64 @@ namespace Game.Ai.V2
             return IsRequiredEquipmentRecipient(snap, card, unit) ? "required" : InAdvancePurpose;
         }
 
-        private static List<WorthIt.DefendingArmy> EquipmentOpposition(WorldSnapshot snap, MissionIntent purpose)
+        // What a recipient's opposition depends on: its mission, else the own base it holds under
+        // a near threat (a live unit only), else nothing (the world composition).
+        internal readonly struct OppositionScope : System.IEquatable<OppositionScope>
         {
-            if (EquipmentTargetMemo.TryGetOpposition(snap, purpose, out var cached))
+            internal readonly MissionIntent Purpose;
+            internal readonly HexCoord? DefendedHex;
+            internal OppositionScope(MissionIntent purpose, HexCoord? defendedHex)
+            { Purpose = purpose; DefendedHex = defendedHex; }
+            public bool Equals(OppositionScope o) =>
+                ReferenceEquals(Purpose, o.Purpose) && DefendedHex.Equals(o.DefendedHex);
+            public override bool Equals(object obj) => obj is OppositionScope o && Equals(o);
+            public override int GetHashCode() =>
+                ((Purpose != null ? Purpose.GetHashCode() : 0) * 397) ^ DefendedHex.GetHashCode();
+        }
+
+        private static OppositionScope OppositionScopeOf(WorldSnapshot snap, MissionIntent purpose,
+            ArmyData army, UnitData hostUnit) =>
+            new OppositionScope(purpose, purpose == null && hostUnit != null && UnderNearThreat(snap, army)
+                ? army.Hex : (HexCoord?)null);
+
+        private static List<WorthIt.DefendingArmy> EquipmentOpposition(WorldSnapshot snap, OppositionScope scope)
+        {
+            if (EquipmentTargetMemo.TryGetOpposition(snap, scope, out var cached))
                 return cached;
-            List<WorthIt.DefendingArmy> built = BuildEquipmentOpposition(snap, purpose);
-            EquipmentTargetMemo.StoreOpposition(snap, purpose, built);
+            List<WorthIt.DefendingArmy> built = BuildEquipmentOpposition(snap, scope);
+            EquipmentTargetMemo.StoreOpposition(snap, scope, built);
             return built;
         }
 
-        private static List<WorthIt.DefendingArmy> BuildEquipmentOpposition(WorldSnapshot snap, MissionIntent purpose)
+        // The fight the recipient's assignment is, read through the lanes' own owner
+        // (KnownOpposition): the Attack site, the Raid target, the ActiveDefence enemy, or every
+        // enemy near-threatening the own base the recipient holds. None known: the world composition.
+        private static List<WorthIt.DefendingArmy> BuildEquipmentOpposition(WorldSnapshot snap, OppositionScope scope)
         {
             var scoped = new List<WorthIt.DefendingArmy>();
-            // A target's location comes only from Known, never hidden TrueWorld coordinates.
-            HexCoord? at = purpose?.Attack?.Target.HasValue == true ? purpose.Attack.Target.Hex
-                : purpose?.Raid?.Target.HasValue == true ? purpose.Raid.TargetHex : null;
-            int? enemyId = purpose?.ActiveDefence?.EnemyArmyId
-                ?? (purpose?.Raid?.Target.HasValue == true && purpose.Raid.Target.Kind == RaidTargetKind.NeutralArmy
-                    ? (int?)purpose.Raid.TargetArmyId : null);
-            foreach (var sighting in (snap?.Known?.EnemySightings ?? System.Array.Empty<AiMapMemory.KnownEnemySighting>())
-                .Concat(snap?.Known?.NeutralSightings ?? System.Array.Empty<AiMapMemory.KnownEnemySighting>()))
-                if ((at.HasValue && sighting.Hex.Equals(at.Value)
-                    || enemyId.HasValue && sighting.ArmyId == enemyId.Value) && sighting.Defenders?.Count > 0)
-                    scoped.Add(new WorthIt.DefendingArmy(sighting.Defenders, sighting.Commander,
-                        environment: KnownOpposition.WeatherAt(snap, sighting.Hex)));
-            if (at.HasValue)
-                foreach (var guard in snap?.Known?.EventGuards ?? System.Array.Empty<KnownEventGuardSnapshot>())
-                    if (guard.Hex.Equals(at.Value) && guard.Defenders?.Count > 0)
-                        scoped.Add(new WorthIt.DefendingArmy(guard.Defenders, guard.Commander, isEventGuard: true,
-                            environment: KnownOpposition.WeatherAt(snap, guard.Hex)));
+            MissionIntent purpose = scope.Purpose;
+            if (snap != null)
+            {
+                if (purpose?.Attack?.Target.HasValue == true)
+                    scoped.AddRange(KnownOpposition.OnHex(snap, purpose.Attack.Target.Hex));
+                else if (purpose?.Raid?.Target.HasValue == true)
+                    scoped.AddRange(KnownOpposition.ForRaid(snap, purpose.Raid.Target));
+                else if (purpose?.ActiveDefence != null)
+                    scoped.AddRange(KnownOpposition.OfEnemyArmy(snap, purpose.ActiveDefence.EnemyArmyId)
+                        ?? System.Array.Empty<WorthIt.DefendingArmy>());
+                else if (scope.DefendedHex.HasValue)
+                    foreach (int enemyId in NearThreatArmyIds(snap, scope.DefendedHex.Value))
+                        foreach (WorthIt.DefendingArmy army in KnownOpposition.OfEnemyArmy(snap, enemyId)
+                                 ?? System.Array.Empty<WorthIt.DefendingArmy>())
+                            if (!army.ArmyId.HasValue || scoped.All(d => d.ArmyId != army.ArmyId))
+                                scoped.Add(army);
+            }
+            scoped.RemoveAll(a => a.Units.Count == 0);
             return scoped.Count > 0 ? scoped : EquipmentValuationThreats(snap);
         }
 
         // One settled Development Enumerate prices many (equipment, recipient) pairs against the
-        // same snapshot; the target set (and its sort) depends only on snapshot + purpose.
+        // same snapshot; the target set (and its sort) depends only on snapshot + opposition scope.
         // Memoised for that scope only; outside it nothing is cached.
         internal sealed class EquipmentTargetMemo : System.IDisposable
         {
@@ -908,11 +933,11 @@ namespace Game.Ai.V2
             private readonly EquipmentTargetMemo _outer;
             private readonly MaterializationReservation _reservation;
             internal static MaterializationReservation Reservation => s_current?._reservation;
-            private readonly Dictionary<(WorldSnapshot, MissionIntent), IReadOnlyList<WorthIt.DefenderProfile>> _sets = new();
+            private readonly Dictionary<(WorldSnapshot, OppositionScope), IReadOnlyList<WorthIt.DefenderProfile>> _sets = new();
 
-            // Opposition and the owning purpose depend only on snapshot + mission / recipient inside
-            // one Enumerate. Consumers treat the cached list as read-only.
-            private readonly Dictionary<(WorldSnapshot, MissionIntent), List<WorthIt.DefendingArmy>> _opposition = new();
+            // Opposition and the owning purpose depend only on snapshot + opposition scope / recipient
+            // inside one Enumerate. Consumers treat the cached list as read-only.
+            private readonly Dictionary<(WorldSnapshot, OppositionScope), List<WorthIt.DefendingArmy>> _opposition = new();
             private readonly Dictionary<(WorldSnapshot, object), MissionIntent> _purposes = new();
             private readonly Dictionary<WorldSnapshot, RecipientPriorityContext> _priority = new();
 
@@ -924,32 +949,32 @@ namespace Game.Ai.V2
                 return context;
             }
 
-            internal static bool TryGetOpposition(WorldSnapshot snap, MissionIntent purpose,
+            internal static bool TryGetOpposition(WorldSnapshot snap, OppositionScope scope,
                 out List<WorthIt.DefendingArmy> opposition)
             {
                 opposition = null;
-                return s_current != null && s_current._opposition.TryGetValue((snap, purpose), out opposition);
+                return s_current != null && s_current._opposition.TryGetValue((snap, scope), out opposition);
             }
 
-            internal static void StoreOpposition(WorldSnapshot snap, MissionIntent purpose,
+            internal static void StoreOpposition(WorldSnapshot snap, OppositionScope scope,
                 List<WorthIt.DefendingArmy> opposition)
             {
-                if (s_current != null) s_current._opposition[(snap, purpose)] = opposition;
+                if (s_current != null) s_current._opposition[(snap, scope)] = opposition;
             }
 
             // Sorted target / battle selections of one opposition: shared by the before and after
-            // pricing and, inside a scope, by every pair against the same snapshot + purpose.
-            private readonly Dictionary<(WorldSnapshot, MissionIntent), StrategicEffectRegistry.AttachmentTargetSet>
+            // pricing and, inside a scope, by every pair against the same snapshot + opposition scope.
+            private readonly Dictionary<(WorldSnapshot, OppositionScope), StrategicEffectRegistry.AttachmentTargetSet>
                 _attachmentSets = new();
 
             internal static StrategicEffectRegistry.AttachmentTargetSet AttachmentTargets(WorldSnapshot snap,
-                MissionIntent purpose, List<WorthIt.DefendingArmy> opposition,
+                OppositionScope scope, List<WorthIt.DefendingArmy> opposition,
                 IReadOnlyList<WorthIt.DefenderProfile> referenceTargets)
             {
                 if (s_current == null)
                     return new StrategicEffectRegistry.AttachmentTargetSet(opposition, referenceTargets);
-                if (!s_current._attachmentSets.TryGetValue((snap, purpose), out var set))
-                    s_current._attachmentSets[(snap, purpose)] = set =
+                if (!s_current._attachmentSets.TryGetValue((snap, scope), out var set))
+                    s_current._attachmentSets[(snap, scope)] = set =
                         new StrategicEffectRegistry.AttachmentTargetSet(opposition, referenceTargets);
                 return set;
             }
@@ -1037,17 +1062,17 @@ namespace Game.Ai.V2
                 public void Dispose() => s_current = _previous;
             }
 
-            internal static bool TryGet(WorldSnapshot snap, MissionIntent purpose,
+            internal static bool TryGet(WorldSnapshot snap, OppositionScope scope,
                 out IReadOnlyList<WorthIt.DefenderProfile> targets)
             {
                 targets = null;
-                return s_current != null && s_current._sets.TryGetValue((snap, purpose), out targets);
+                return s_current != null && s_current._sets.TryGetValue((snap, scope), out targets);
             }
 
-            internal static void Store(WorldSnapshot snap, MissionIntent purpose,
+            internal static void Store(WorldSnapshot snap, OppositionScope scope,
                 IReadOnlyList<WorthIt.DefenderProfile> targets)
             {
-                if (s_current != null) s_current._sets[(snap, purpose)] = targets;
+                if (s_current != null) s_current._sets[(snap, scope)] = targets;
             }
 
             // Armoured / bio / air / mechanical shares of one target list: the list is shared by every pair priced
@@ -1073,13 +1098,13 @@ namespace Game.Ai.V2
         }
 
         private static IReadOnlyList<WorthIt.DefenderProfile> EquipmentTargetsFor(WorldSnapshot snap,
-            MissionIntent purpose)
+            OppositionScope scope)
         {
-            if (EquipmentTargetMemo.TryGet(snap, purpose, out var cached))
+            if (EquipmentTargetMemo.TryGet(snap, scope, out var cached))
                 return cached;
             IReadOnlyList<WorthIt.DefenderProfile> targets = SortTargets(
-                EquipmentTargets(snap, EquipmentOpposition(snap, purpose))).AsReadOnly();
-            EquipmentTargetMemo.Store(snap, purpose, targets);
+                EquipmentTargets(snap, EquipmentOpposition(snap, scope))).AsReadOnly();
+            EquipmentTargetMemo.Store(snap, scope, targets);
             return targets;
         }
 

@@ -211,6 +211,10 @@ namespace Game.Ai.V2
                     sb.Append(Game.Aviation.AntiAirState.CanReact(m, id) ? '1' : '0');
             }
             sb.Append("|purpose=").Append(PurposeFacts(snapshot, purpose));
+            // A recipient without a purpose on a near-threatened own base is priced against
+            // those enemies (EquipmentUpgradeValuation.OppositionScope).
+            if (purpose == null)
+                sb.Append("|threat=").Append(string.Join(",", EquipmentUpgradeValuation.NearThreatArmyIds(snapshot, a.Hex)));
             return sb.ToString();
         }
 
@@ -504,15 +508,30 @@ namespace Game.Ai.V2
             return string.Join(";", threatRows.OrderBy(x => x, System.StringComparer.Ordinal));
         }
 
-        // Honest positions and profiles of every known enemy/neutral army and event guard.
+        // Honest positions and profiles of every known enemy/neutral army and event guard, plus
+        // what KnownOpposition reads beside them: remembered residents of known Base/Citadel
+        // sites (with the sites' last look) and the positioned threat contacts.
         private static string KnownTargetsFacts(WorldSnapshot snapshot) =>
             string.Join(";", (snapshot?.Known?.EnemySightings
                     ?? System.Array.Empty<AiMapMemory.KnownEnemySighting>())
                 .Concat(snapshot?.Known?.NeutralSightings ?? System.Array.Empty<AiMapMemory.KnownEnemySighting>())
-                .Select(x => $"{x.ArmyId}:{x.Hex}:recce={x.RecceRadius},{x.RecceSpotStrength}:"
+                .Select(x => $"{x.ArmyId}:{x.Hex}:{(x.IsAir ? 1 : 0)}:recce={x.RecceRadius},{x.RecceSpotStrength}:"
                     + DefenderFingerprint(x.Defenders) + CommanderFingerprint(x.Commander))
                 .Concat((snapshot?.Known?.EventGuards ?? System.Array.Empty<KnownEventGuardSnapshot>())
-                    .Select(g => $"guard:{g.Hex}:" + DefenderFingerprint(g.Defenders)))
+                    .Select(g => $"guard:{g.Hex}:" + DefenderFingerprint(g.Defenders) + CommanderFingerprint(g.Commander)))
+                .Concat((snapshot?.Known?.RememberedArmies ?? System.Array.Empty<ReconObservation>())
+                    .Where(o => o != null && !o.IsAir && !o.IsGarrison && o.Owner != null
+                        && o.Owner != snapshot.Observer && !o.Owner.IsNeutral
+                        && o.Defenders != null && o.Defenders.Count > 0)
+                    .Select(o => $"rem{o.ArmyId}:{o.LastObservedHex}:{o.LastObservedTurn}:{o.Owner.PlayerId}:"
+                        + DefenderFingerprint(o.Defenders) + CommanderFingerprint(o.Commander)))
+                .Concat((snapshot?.Known?.Buildings ?? System.Array.Empty<AiMapMemory.KnownBuilding>())
+                    .Where(b => b.IsBase || b.IsStartingCitadel)
+                    .Select(b => $"site:{b.Hex}:{b.Owner?.PlayerId}:{b.SeenTurn}"))
+                .Concat((snapshot?.Threat?.Contacts ?? System.Array.Empty<EnemyContactSnapshot>())
+                    .Where(c => c?.Army != null && c.Position.HasValue)
+                    .Select(c => $"contact{c.Army.ArmyId}:{c.Position}:"
+                        + DefenderFingerprint(c.Army.Members) + CommanderFingerprint(c.Army.Commander)))
                 .OrderBy(x => x, System.StringComparer.Ordinal));
 
         // Raw inputs of the shared Scout route/vantage owner and of route costs (see Facts).

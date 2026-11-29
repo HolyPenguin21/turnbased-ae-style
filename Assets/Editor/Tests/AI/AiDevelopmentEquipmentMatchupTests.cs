@@ -606,6 +606,51 @@ namespace Game.EditorTests
             finally { MissionIntentRegistry.Clear(); }
         }
 
+        // An Attack recipient is priced against the fight the Attack itself prices
+        // (KnownOpposition.OnHex): an enemy army last seen on its own Base is still that site's
+        // defender after its sighting expired. The old copy saw nothing on the hex and fell back
+        // to the world composition.
+        [Test]
+        public void AttackRecipientIsPricedAgainstTheRememberedResidentOfTheTargetBase()
+        {
+            var player = new PlayerSetupData();
+            var enemy = new PlayerSetupData { PlayerId = "enemy" };
+            var body = new CardData(new CardDefinition { authoredKey = "scout", cardType = CardType.Unit,
+                attack = 8, defenseRating = 4, hitPoints = 6 });
+            var site = new HexCoord(3, 0);
+            var bio = new WorthIt.DefenderProfile(4, false, new[] { UnitTypeTag.Bio }, 4, 8);
+            var mechanical = new WorthIt.DefenderProfile(4, false, new[] { UnitTypeTag.Mechanical }, 4, 8);
+            var intent = new MissionIntent { Kind = MissionKind.Attack, Status = IntentStatus.Active,
+                Objective = new AttackIntent { Preparation = true,
+                    Target = AttackTargetRef.For(site, enemy, AttackTargetKind.Base),
+                    TargetRoster = new List<StrikeRosterSlot> { new StrikeRosterSlot("scout", false, 1, ForceSource.Hand) } } };
+            intent.IntentKey = MissionIntentKey.For(intent);
+            try
+            {
+                MissionIntentRegistry.GetOrCreate(player).Put(intent);
+                var snap = PolicyWorld(mechanical); snap.Observer = player;
+                snap.Self.Hand = new[] { body };
+                snap.Intents = MissionIntentRegistry.GetOrCreate(player);
+                snap.Known = new KnownSnapshot
+                {
+                    Buildings = new[] { new AiMapMemory.KnownBuilding(site, enemy, false, null, null, 0,
+                        isBase: true, seenTurn: 2) },
+                };
+                var pyro = PolicySkill(UnitAbilities.Pyrokinetic);
+                Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(pyro, body, snap).Total, Is.Zero,
+                    "nothing known on the site: the world composition (Mechanical) gives Pyrokinetic nothing");
+                string before = DevelopmentAdmission.Facts(snap, new[] { intent });
+                snap.Known.RememberedArmies = new List<ReconObservation> { new ReconObservation {
+                    ArmyId = 5, Owner = enemy, LastObservedHex = site, LastObservedTurn = 3,
+                    Defenders = new[] { bio } } };
+                Assert.That(DevelopmentAdmission.Facts(snap, new[] { intent }), Is.Not.EqualTo(before),
+                    "the remembered resident is an input of the cached verdict");
+                Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(pyro, body, snap).Total, Is.GreaterThan(0f),
+                    "the remembered Bio resident is the Attack's fight");
+            }
+            finally { MissionIntentRegistry.Clear(); }
+        }
+
         [Test]
         public void DeckBenchmarkAndScoutRequirementAreExactAdmissionInputs()
         {
