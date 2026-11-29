@@ -41,12 +41,13 @@ namespace Game.EditorTests
     //  The investment window is opened by the stand (the report also shows the game's own window for
     //  these resources), so the resources decide affordability only.
     //
-    //  Per run the report shows both sides, then
-    //    level 1 - every offered Equipment/Mutator card against every own recipient: its legality and
-    //              the valuation's gain (EquipmentUpgradeValuation.EquipmentDeltaParts), with the
-    //              fight the recipient is priced against;
-    //    level 2 - the AI's own choice: DevelopmentOpportunityEvaluator.Enumerate on the real
-    //              WorldAnalysis.Scan, best first, and its Development log lines.
+    //  Per run the report shows both sides, then every own recipient (host) with what the game read
+    //  for it and decided: its purpose, its own army as the valuation reads it, the enemy units it is
+    //  dressed against (EquipmentUpgradeValuation.RecipientContextForTest, the functions
+    //  ScoreEquipmentDelta calls), every verdict DevelopmentOpportunityEvaluator.Enumerate took for it
+    //  (RecipientTraceForTest, inside the real pricing loop) and what was chosen; then Enumerate's
+    //  ranking and its Development log lines. Every decision is the game's code: the stand only
+    //  places the world, sets the resources and opens the investment window.
     //  Run by hand (Explicit). Output: Logs/EquipmentStand/EquipmentStand_<seed>.txt and the test log.
     //  EQUIPMENT_STAND_SEED repeats a report; EQUIPMENT_STAND_OWN / EQUIPMENT_STAND_ENEMY fix a deck.
     //  Unity-only (catalog assets, scene objects).
@@ -57,6 +58,18 @@ namespace Game.EditorTests
 
     public sealed class EquipmentStandTests
     {
+        private const string Legend = @"how to read a run:
+  resources / window   the stock, and the investment window as the game would see it vs the stand's (open)
+  -- own / -- enemy    both sides; eta = turns the enemy army needs to the own Citadel
+  -- hosts             every own recipient (army members, then unit cards in hand):
+      purpose          required (a task, a near-threatened base, an operator duty) or in-advance
+      own army         the members the valuation reads besides the host, and what it reads of them
+      dressed against  the enemy units it is priced against (its task's fight, or the world composition)
+      + gain           an accepted verdict of a READY output (game units: combat + tactical)
+      no gain / covers / does not fit / not priced   the other verdicts of the same pass
+      CHOSEN           its place in the AI's final ranking (value = the task score, another scale)
+  -- AI choice         DevelopmentOpportunityEvaluator.Enumerate, best first, and its [Dev] log lines";
+
         [Test, Explicit("report stand, run by hand")]
         public void Report()
         {
@@ -71,6 +84,7 @@ namespace Game.EditorTests
             report.AppendLine($"EQUIPMENT STAND seed={seed} own=\"{own.deckName}\" ({own.faction}) "
                 + $"enemy=\"{enemy.deckName}\" ({enemy.faction})");
             report.AppendLine($"repeat: EQUIPMENT_STAND_SEED={seed}");
+            report.AppendLine(Legend);
             var errors = new List<string>();
             bool first = true;
             foreach (EquipmentScenario scenario in Enum.GetValues(typeof(EquipmentScenario)))
@@ -82,8 +96,7 @@ namespace Game.EditorTests
                     try
                     {
                         report.Append(EquipmentStand.Run(own.deckName, enemy.deckName, scenario, resources,
-                            unitSeed, resourceSeed, listCatalog: first,
-                            listMatrix: resources == EquipmentResources.Rich));
+                            unitSeed, resourceSeed, listCatalog: first));
                         first = false;
                     }
                     catch (Exception e)
@@ -120,7 +133,7 @@ namespace Game.EditorTests
         private readonly List<ArmyData> _enemies = new List<ArmyData>();
         private List<CardDefinition> _offered = new List<CardDefinition>();
         private ArmyData _garrison, _field;
-        private bool _listCatalog, _listMatrix;
+        private bool _listCatalog;
 
         private EquipmentStand(EquipmentScenario scenario, EquipmentResources resources, int unitSeed, int resourceSeed)
         {
@@ -146,10 +159,9 @@ namespace Game.EditorTests
         }
 
         internal static string Run(string ownDeck, string enemyDeck, EquipmentScenario scenario,
-            EquipmentResources resources, int unitSeed, int resourceSeed, bool listCatalog, bool listMatrix)
+            EquipmentResources resources, int unitSeed, int resourceSeed, bool listCatalog)
         {
-            var run = new EquipmentStand(scenario, resources, unitSeed, resourceSeed)
-                { _listCatalog = listCatalog, _listMatrix = listMatrix };
+            var run = new EquipmentStand(scenario, resources, unitSeed, resourceSeed) { _listCatalog = listCatalog };
             using var stand = new TurnStandCase(ownDeck, enemyDeck, run.Place);
             if (!stand.Build())
                 return "skipped: " + stand.Ignored + "\n";
@@ -246,7 +258,10 @@ namespace Game.EditorTests
 
             List<CardDefinition> handable = ownCards.Where(d => d.cardType == CardType.Unit
                 || d.cardType == CardType.Hero).ToList();
-            for (int i = 0; i < 3 && handable.Count > 0 && c.Hand.HasFreeSlot; i++)
+            foreach (CardData drawn in c.Hand.Hand.ToList())
+                c.Hand.RemoveCard(drawn);
+            int handCards = 3 + _units.Next(3);
+            for (int i = 0; i < handCards && handable.Count > 0 && c.Hand.HasFreeSlot; i++)
                 c.Hand.AddCard(new CardData(Pick(handable)));
 
             // Enemy units, random from the enemy deck: the Citadel's garrison and a field army.
@@ -289,6 +304,7 @@ namespace Game.EditorTests
                     foeBase.IsStartingCitadel, null, isBase: foeBase.IsBase, defense: foeBase.Defense,
                     seenTurn: StandTurn));
 
+            _notes.AddRange(c.Lines.Where(l => l.StartsWith("[stand]", StringComparison.Ordinal)));
             _offered = AiArmyRoles.DevelopmentModes
                 .SelectMany(mode => ResearchProductionSystem.OfferedCards(c.Ctx.ResearchProductionCatalog, mode, me))
                 .Where(d => d != null).Distinct().ToList();
@@ -401,7 +417,7 @@ namespace Game.EditorTests
                 sb.AppendLine($"  army {Army(a)}{(task != null ? " task " + task.Kind : "")}");
                 foreach (UnitData u in a.Members.Where(u => u != null)) sb.AppendLine("    " + Stats(u));
             }
-            sb.AppendLine("  hand (the starting draw and the stand's cards)");
+            sb.AppendLine("  hand");
             foreach (CardData card in c.Hand.Hand.Where(h => h?.Definition != null)) sb.AppendLine("    " + Stats(card));
             List<int> threats = EquipmentUpgradeValuation.NearThreatArmyIds(snap, Citadel);
             sb.AppendLine("-- enemy" + (threats.Count > 0 ? $" (near threat to the Citadel: #{string.Join(", #", threats)})" : ""));
@@ -429,82 +445,108 @@ namespace Game.EditorTests
                 + (unaffordable.Count > 0 && unaffordable.Count < _offered.Count
                     ? "; unaffordable: " + string.Join(", ", unaffordable) : ""));
 
-            if (_listMatrix)
-                Level1(sb, snap, me);
-            else
-                sb.AppendLine("-- level 1: as in the scenario's first run (the gains do not read the stock)");
-            Level2(sb, snap, c);
+            Choice(sb, snap, c);
             return sb.ToString();
         }
 
-        // Every offered attachment against every own recipient, with the fight it is priced against.
-        private void Level1(StringBuilder sb, WorldSnapshot snap, PlayerSetupData me)
-        {
-            sb.AppendLine("-- level 1: attachment x recipient (gain = combat + tactical)");
-            CapabilityInventory inv = CapabilityInventory.Build(snap, me, null);
-            List<CardDefinition> attachments = _offered.Where(d => d.equipment != null)
-                .OrderBy(d => d.displayName, StringComparer.Ordinal).ToList();
-            var recipients = new List<(string Label, UnitData Unit, CardData Card)>();
-            foreach (ArmyData a in new[] { _garrison, _field })
-                foreach (UnitData u in a.Members.Where(u => u != null))
-                    recipients.Add(($"{u.Name} {Army(a)}", u, null));
-            foreach (CardData card in snap.Self.Hand.Where(h => h?.Definition != null
-                         && (h.Definition.cardType == CardType.Unit || h.Definition.cardType == CardType.Hero)))
-                recipients.Add(($"{card.Definition.displayName} (hand)", null, card));
+        private static string Gain(EquipmentUpgradeValuation.EquipmentDelta g) =>
+            $"{F(g.Total)} (combat {F(g.Combat)}, tactical {F(g.Tactical)})";
 
-            foreach ((string label, UnitData unit, CardData card) in recipients)
-            {
-                var fight = EquipmentUpgradeValuation.OppositionForTest(snap, card, unit);
-                string purpose = EquipmentUpgradeValuation.EquipmentPurposeLabel(snap, card, unit);
-                string against = fight.WorldComposition
-                    ? $"world composition ({fight.Opposition.Count} armies"
-                        + (fight.Purpose != null || fight.DefendedHex.HasValue ? ", the scoped fight is unknown)" : ")")
-                    : string.Join("; ", fight.Opposition.Select(o => (o.ArmyId.HasValue ? "#" + o.ArmyId : "?")
-                        + $" {o.Units.Count} units"));
-                sb.AppendLine($"  {label} purpose={purpose} vs {against}");
-                if (!fight.WorldComposition)
-                    foreach (WorthIt.DefendingArmy o in fight.Opposition)
-                        foreach (WorthIt.DefenderProfile p in o.Units)
-                            sb.AppendLine($"      enemy {(o.ArmyId.HasValue ? "#" + o.ArmyId : "?")} {Profile(p)}");
-                var rejected = new List<string>();
-                var priced = new List<(float Total, string Name, string Line)>();
-                foreach (CardDefinition d in attachments)
-                {
-                    bool legal = unit != null ? EquipmentSystem.CanAttachPreview(d, unit, out string why)
-                        : EquipmentSystem.CanAttachPreview(d, card, out why);
-                    if (!legal)
-                    {
-                        rejected.Add((why ?? "").Replace(d.displayName, "*") + "|" + d.displayName);
-                        continue;
-                    }
-                    EquipmentUpgradeValuation.EquipmentDelta delta = unit != null
-                        ? EquipmentUpgradeValuation.EquipmentDeltaParts(d, unit, snap, inv)
-                        : EquipmentUpgradeValuation.EquipmentDeltaParts(d, card, snap, inv);
-                    priced.Add((delta.Total, d.displayName, $"    {F(delta.Total),7} (combat {F(delta.Combat)}, tactical {F(delta.Tactical)}) "
-                        + $"{d.displayName} [{d.attachmentSlot}]"));
-                }
-                foreach (var (_, _, line) in priced.Where(x => Math.Abs(x.Total) >= 0.005f)
-                             .OrderByDescending(x => x.Total))
-                    sb.AppendLine(line);
-                List<string> zero = priced.Where(x => Math.Abs(x.Total) < 0.005f).Select(x => x.Name).ToList();
-                if (zero.Count > 0) sb.AppendLine($"       0.00 {zero.Count}: " + string.Join(", ", zero));
-                if (rejected.Count > 0)
-                    sb.AppendLine($"    does not fit {rejected.Count}: " + string.Join("; ", rejected
-                        .GroupBy(r => r.Substring(0, r.IndexOf('|'))).OrderByDescending(g => g.Count())
-                        .Select(g => $"{g.Key} x{g.Count()}")));
-            }
-        }
-
-        // The AI's own enumeration on this world, best first, and its Development log lines.
-        private static void Level2(StringBuilder sb, WorldSnapshot snap, TurnStandCase c)
+        // The AI's own choice on this world: DevelopmentOpportunityEvaluator.Enumerate with every
+        // recipient verdict it took (RecipientTraceForTest), read per host, then its ranking.
+        private void Choice(StringBuilder sb, WorldSnapshot snap, TurnStandCase c)
         {
-            sb.AppendLine("-- level 2: DevelopmentOpportunityEvaluator.Enumerate (best first)");
             List<MissionIntent> active = MissionIntentRegistry.GetOrCreate(c.Me).All
                 .Where(i => i != null && i.Status == IntentStatus.Active).ToList();
+            var traces = new List<DevelopmentOpportunityEvaluator.RecipientTrace>();
+            // A turn's own log scope (AiV2Trace.BeginMain resets it every turn).
             AiDebugLog.ResetDedupScope();
             int firstLine = c.Lines.Count;
-            List<DevelopmentOpportunity> ops = DevelopmentOpportunityEvaluator.Enumerate(snap, c.Me, c.Root,
-                c.Hand, c.Ctx, active);
+            List<DevelopmentOpportunity> ops;
+            DevelopmentOpportunityEvaluator.RecipientTraceForTest = traces.Add;
+            try
+            {
+                ops = DevelopmentOpportunityEvaluator.Enumerate(snap, c.Me, c.Root, c.Hand, c.Ctx, active);
+            }
+            finally
+            {
+                DevelopmentOpportunityEvaluator.RecipientTraceForTest = null;
+            }
+
+            int outputs = traces.Select(t => t.Equipment).Distinct().Count();
+            sb.AppendLine($"-- hosts ({outputs} READY attachment outputs were priced against the recipients)");
+            var hosts = new List<(string Label, UnitData Unit, CardData Card)>();
+            foreach (ArmyData a in new[] { _garrison, _field })
+                foreach (UnitData u in a.Members.Where(u => u != null))
+                    hosts.Add(($"{Stats(u)} in army {Army(a)}", u, null));
+            foreach (CardData card in snap.Self.Hand.Where(h => h?.Definition != null
+                         && (h.Definition.cardType == CardType.Unit || h.Definition.cardType == CardType.Hero)))
+                hosts.Add(($"{Stats(card)} in hand", null, card));
+
+            foreach ((string label, UnitData unit, CardData card) in hosts)
+            {
+                var context = EquipmentUpgradeValuation.RecipientContextForTest(snap, card, unit);
+                sb.AppendLine($"  HOST {label}");
+                string task = EquipmentUpgradeValuation.EquipmentPurposeLabel(snap, card, unit);
+                sb.AppendLine($"    purpose {task}"
+                    + (context.Purpose != null ? $" (task {context.Purpose.Kind})" : "")
+                    + (context.DefendedHex.HasValue ? $" (holds ({context.DefendedHex.Value.Q},{context.DefendedHex.Value.R}) under a near threat)" : ""));
+
+                // The own army as the valuation reads it (EquipmentUpgradeValuation.ApplyOwnArmy).
+                EfficiencyContext own = context.OwnArmy;
+                if (context.Army == null)
+                    sb.AppendLine("    own army: none (a hand card is priced on its own)");
+                else
+                {
+                    List<string> others = context.Army.Members.Where(m => m != null && !ReferenceEquals(m, unit))
+                        .Select(m => m.Name).ToList();
+                    sb.AppendLine($"    own army {Army(context.Army)} with: {(others.Count > 0 ? string.Join(", ", others) : "nobody")}");
+                    sb.AppendLine($"      read: commander initiative +{own.HostCommanderInitiative}, slowest other "
+                        + $"{(own.OtherSpeedMin == int.MaxValue ? "-" : "M" + own.OtherSpeedMin)}, others' recce radius "
+                        + $"{own.OtherRecceRadius}, others' anti-air {own.OtherAntiAirCarriers}, allies for area attacks "
+                        + $"{own.ExplosionAllies?.Count ?? 0}"
+                        + ((unit?.IsHero ?? false) ? $", fighters' mean attack {F(own.ArmyAttack)}, commands a field army "
+                            + (own.CommandsFieldArmy ? "yes" : "no") : ""));
+                }
+
+                sb.AppendLine(context.WorldComposition
+                    ? "    dressed against: the world composition (no fight known for its purpose)"
+                    : "    dressed against: its purpose's fight");
+                int world = 0;
+                foreach (WorthIt.DefendingArmy o in context.Opposition)
+                    sb.AppendLine($"      {(o.ArmyId.HasValue ? "#" + o.ArmyId : "known enemy army " + ++world)}: "
+                        + string.Join("; ", o.Units.Select(Profile)));
+
+                List<DevelopmentOpportunityEvaluator.RecipientTrace> mine = traces.Where(t =>
+                    ReferenceEquals(t.Unit, unit) && ReferenceEquals(t.Card, card)).ToList();
+                if (mine.Count == 0)
+                    sb.AppendLine("    variants: no READY output was priced for it");
+                foreach (var t in mine.Where(t => t.Accepted).OrderByDescending(t => t.Gain.Total)
+                             .ThenBy(t => t.Equipment.displayName, StringComparer.Ordinal))
+                    sb.AppendLine($"    + {Gain(t.Gain)} {t.Equipment.displayName} [{t.Equipment.attachmentSlot}] {t.Mode}"
+                        + (Math.Abs(t.ProductionScale - 1f) > 0.001f ? $" made lately x{F(t.ProductionScale)}" : ""));
+                List<string> noGain = mine.Where(t => t.Priced && t.Legal && t.NoNeed)
+                    .Select(t => t.Equipment.displayName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+                if (noGain.Count > 0) sb.AppendLine($"    no gain {noGain.Count}: " + string.Join(", ", noGain));
+                List<string> covered = mine.Where(t => t.Priced && t.Legal && !t.NoNeed && t.PendingCovers)
+                    .Select(t => t.Equipment.displayName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+                if (covered.Count > 0) sb.AppendLine($"    a card in hand already covers it {covered.Count}: " + string.Join(", ", covered));
+                var misfit = mine.Where(t => t.Priced && !t.Legal).ToList();
+                if (misfit.Count > 0)
+                    sb.AppendLine($"    does not fit {misfit.Count}: " + string.Join("; ", misfit
+                        .GroupBy(t => (t.Why ?? "").Replace(t.Equipment.displayName, "*"))
+                        .OrderByDescending(g => g.Count()).Select(g => $"{g.Key} x{g.Count()}")));
+                int unpriced = mine.Count(t => !t.Priced);
+                if (unpriced > 0)
+                    sb.AppendLine($"    not priced for {unpriced} outputs: a required recipient had already taken them");
+
+                List<string> chosen = ops.Select((op, i) => (op, i)).Where(x =>
+                        ReferenceEquals(x.op.RecipientUnit, unit) && ReferenceEquals(x.op.RecipientCard, card))
+                    .Select(x => $"#{x.i + 1} {x.op.Card?.displayName} (value {F(x.op.BaseValue)})").ToList();
+                sb.AppendLine(chosen.Count > 0 ? "    CHOSEN " + string.Join(", ", chosen) : "    chosen: nothing for it");
+            }
+
+            sb.AppendLine("-- AI choice: DevelopmentOpportunityEvaluator.Enumerate (best first)");
             if (ops.Count == 0) sb.AppendLine("  nothing admitted");
             int rank = 0;
             foreach (DevelopmentOpportunity op in ops)
