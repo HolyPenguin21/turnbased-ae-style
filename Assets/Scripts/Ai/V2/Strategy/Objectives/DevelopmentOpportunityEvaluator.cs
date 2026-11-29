@@ -82,11 +82,15 @@ namespace Game.Ai.V2
         // Equipment only: the tactical share of ExpectedGain (Move/Range/AP/Command/roles, AiPower
         // units) — the part EquipmentUpgradeValuation.EquipmentUpgradeValue never matchup-gates.
         public float TacticalGain;
-        // Legacy preview helper result; not used to admit or rank prerequisite steps.
+        // An output's card score, the number Phase A decides it by: a READY equipment's
+        // StrategicCardEvaluator.ScoreGeneratedEquipmentUpgrade, a deployable's investment value.
         public float Ev;
-        // The canonical world-task value of this opportunity (see the header).
+        // The world-task value of a step that is a world task: only the walk of an existing hero
+        // (see the header). An output and a card step carry none.
         public TaskScore WorldTaskScore;
         public float BaseValue => WorldTaskScore.Value;
+        // The one card-score order of every opportunity: a step's PreparationRank, an output's Ev.
+        internal float Rank => IsPreparation ? PreparationRank : Ev;
         public string Explain = "";
 
         // Forecast-only cost beyond cards already counted in hand/deck. Never a spend authority.
@@ -182,7 +186,7 @@ namespace Game.Ai.V2
             }
 
             // One best useful action, not the sum of a catalog or mutually exclusive recipients.
-            DevelopmentOpportunity forecast = preparationOnly ? null : forecasts.OrderByDescending(o => o.IsPreparation ? o.PreparationRank : o.BaseValue)
+            DevelopmentOpportunity forecast = preparationOnly ? null : forecasts.OrderByDescending(o => o.Rank)
                 .ThenBy(o => o.Card?.authoredKey, System.StringComparer.Ordinal).FirstOrDefault();
             if (forecast != null)
             {
@@ -197,7 +201,7 @@ namespace Game.Ai.V2
                     "development", new Dictionary<string, ResourceBundle> { ["development"] = cost });
             }
 
-            result = result.OrderByDescending(o => o.BaseValue)
+            result = result.OrderByDescending(o => o.Rank)
                 .ThenBy(o => (int)o.Mode).ThenBy(o => o.FacilityHex.Q).ThenBy(o => o.FacilityHex.R)
                 .ThenBy(o => o.Card?.authoredKey, System.StringComparer.Ordinal)
                 .ThenBy(o => o.Generation?.CardKey, System.StringComparer.Ordinal)
@@ -206,7 +210,7 @@ namespace Game.Ai.V2
                 AiDebugLog.WriteDeduped(
                     $"op:{op.Mode}:{op.FacilityHex.Q},{op.FacilityHex.R}:{op.PreparationKind}:{op.Card?.authoredKey}",
                     $"[AI][V2][Dev]   {(op.IsPreparation ? "prepare" : "ready")} "
-                    + $"{op.Explain} base {op.BaseValue:0.0}");
+                    + $"{op.Explain} rank {op.Rank:0.00}");
             into.AddRange(result);
         }
 
@@ -517,13 +521,8 @@ namespace Game.Ai.V2
                     // Materialization may actually choose and execute a deployable output.
                     DevelopmentOpportunity future = PrepareDeployable(card, mode, hex, source.Hero,
                         1f, snap, inv, occupied, player, root, hand, ctx, source);
-                    if (future != null)
-                    {
-                        future.WorldTaskScore = BuildDevelopmentScore(future.SuccessChance
-                            * ForceNeedModel.JustifiedForceNeed(snap).Total * ForceBodies(card));
-                        if (future.Ev > AiConfigV2.devEvMargin
-                            && future.BaseValue > AiConfigV2.allocatorSliceEpsilon) forecasts.Add(future);
-                    }
+                    if (future != null && future.Ev > AiConfigV2.devEvMargin)
+                        forecasts.Add(future);
                     last = $"'{card.displayName}':output_is_materialization_chain";
                     continue;
                 }
@@ -535,15 +534,13 @@ namespace Game.Ai.V2
                     continue;
                 }
                 // Repeat damping is already inside the gain (EquipmentOpportunities, source set); there is no supply term.
-                best.WorldTaskScore = BuildDevelopmentScore(
-                    best.SuccessChance * EquipmentUpgradeValuation.EquipmentUpgradeValue(best));
                 MaterializationPlan plan = MaterializationPlanFactory.MakeDevelopmentUpgradePlan(
                     best, source, DesireAxis.Development);
                 TradeFunding.TryPlan(player, root, ctx, plan.ResCost, out plan.TradeFunding);
                 float ev = StrategicCardEvaluator.ScoreGeneratedEquipmentUpgrade(best, plan,
                     snap, player, root, ctx);
-                if (ev > AiConfigV2.devEvMargin
-                    && best.BaseValue > AiConfigV2.allocatorSliceEpsilon) forecasts.Add(best);
+                best.Ev = ev;
+                if (ev > AiConfigV2.devEvMargin) forecasts.Add(best);
 
                 List<ResourceType> closed = DevelopmentInvestmentGate.ClosedResources(
                     player, snap.TurnNumber, card.resourceCost);
@@ -1074,16 +1071,6 @@ namespace Game.Ai.V2
         // describe only the world task's own actor — the existing operator hero's walk
         // (CreateArmy AP when it leaves a garrison, activation now, recurring AP) and the task it
         // abandons. Card plays are priced by the chains that play them.
-        private static TaskScore BuildDevelopmentScore(float needWeightedBodies,
-            float operatorActionAp = 0f, float activationApNow = 0f,
-            float recurringActivationAp = 0f, int etaTurns = 0, float displacedTaskValue = 0f) =>
-            new TaskScore(
-                forceAmplification: TaskScoreEvaluator.ForceAmplification(needWeightedBodies),
-                cardPrice: TaskScoreEvaluator.Price(operatorActionAp + activationApNow),
-                delivery: TaskScoreEvaluator.Price(
-                    ActionPrice.RecurringAp(recurringActivationAp, etaTurns)),
-                moverOpportunityCost: TaskScoreEvaluator.MoverOpportunityCost(displacedTaskValue));
-
         // A minted Unit/Hero/Aviation's force in combat-body units (its printed line).
         private static float ForceBodies(CardDefinition card) =>
             card == null ? 0f
@@ -1126,11 +1113,13 @@ namespace Game.Ai.V2
 
         // 2026-11-20 (owner, R2b) — what staffing a BUILT facility with `hero` yields first: the
         // best offering of the mode's catalog with this hero as the operator, valued exactly as
-        // AddReady values a staffed facility's offering (the argument it passes to
-        // BuildDevelopmentScore): a deployable by its success x justified force need x bodies when
+        // AddReady prices a staffed facility's offering: a deployable by its success x justified
+        // force need x bodies when
         // its investment EV clears the margin, an equipment by success x its best recipient's
         // upgrade value. Preview steps only (never executable, no retry key); 0 when nothing
         // would be produced. One cycle, not a horizon: later cycles are the READY stage's own.
+        private const string StaffingPreviewUseKey = "staffing-preview";
+
         private static float StaffedFacilityOutput(ResearchProductionMode mode, HexCoord hex, UnitData hero,
             WorldSnapshot snap, CapabilityInventory inv, ActorCommitments occupied, PlayerSetupData player,
             PlayerRoot root, AiHandData hand, AiTurnContext ctx)
@@ -1151,7 +1140,7 @@ namespace Game.Ai.V2
                 {
                     Mode = mode, FacilityHex = hex, Hero = hero, CardDef = output, BlueprintDef = blueprint,
                     SuccessChance = chance, ProducesEquipment = output.cardType == CardType.Equipment,
-                    UseKey = "staffing-preview", CardKey = "staffing-preview:" + blueprint.authoredKey,
+                    UseKey = StaffingPreviewUseKey, CardKey = StaffingPreviewUseKey + ":" + blueprint.authoredKey,
                 };
                 float value;
                 if (!preview.ProducesEquipment)
@@ -1554,8 +1543,8 @@ namespace Game.Ai.V2
             // so the in-advance ones are priced only when no required one is (PricingOrder).
             bool? requiredAccepted = null;
 #if UNITY_INCLUDE_TESTS
-            // A READY output's own pricing only: no preview, no nested operator look-ahead.
-            System.Action<RecipientTrace> trace = generation != null
+            // A READY output's own pricing only: no staffing preview, no nested operator look-ahead.
+            System.Action<RecipientTrace> trace = generation != null && generation.UseKey != StaffingPreviewUseKey
                 && !EquipmentUpgradeValuation.IsOperatorForecast ? RecipientTraceForTest : null;
             bool stopped = false;
 #endif

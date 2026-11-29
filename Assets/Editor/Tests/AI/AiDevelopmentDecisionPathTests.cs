@@ -544,7 +544,6 @@ namespace Game.EditorTests
                 RecipientLabel = "hand:host",
                 SuccessChance = 1f,
                 ExpectedGain = 10f,
-                WorldTaskScore = new TaskScore(forceAmplification: 8f),
             };
             // The READY CardUpgrade demand exactly as DemandLayer.Development shapes it.
             var devScore = new TaskScore();
