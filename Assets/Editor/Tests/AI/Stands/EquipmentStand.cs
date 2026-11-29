@@ -67,7 +67,7 @@ namespace Game.EditorTests
       dressed against  the enemy units it is priced against (its task's fight, or the world composition)
       + gain           an accepted verdict of a READY output (game units: combat + tactical)
       no gain / covers / does not fit / not priced   the other verdicts of the same pass
-      CHOSEN           its place in the AI's final ranking (value = the task score, another scale)
+      CHOSEN           its place in the AI's final ranking (card score: what Phase A decides by)
   -- AI choice         DevelopmentOpportunityEvaluator.Enumerate, best first, and its [Dev] log lines";
 
         [Test, Explicit("report stand, run by hand")]
@@ -542,7 +542,7 @@ namespace Game.EditorTests
 
                 List<string> chosen = ops.Select((op, i) => (op, i)).Where(x =>
                         ReferenceEquals(x.op.RecipientUnit, unit) && ReferenceEquals(x.op.RecipientCard, card))
-                    .Select(x => $"#{x.i + 1} {x.op.Card?.displayName} (value {F(x.op.BaseValue)})").ToList();
+                    .Select(x => $"#{x.i + 1} {x.op.Card?.displayName} (card score {F(x.op.Rank)})").ToList();
                 sb.AppendLine(chosen.Count > 0 ? "    CHOSEN " + string.Join(", ", chosen) : "    chosen: nothing for it");
             }
 
@@ -554,7 +554,7 @@ namespace Game.EditorTests
                 string recipient = op.RecipientUnit?.Name ?? op.RecipientCard?.Definition?.displayName;
                 sb.AppendLine($"  {++rank}. {(op.IsPreparation ? "PREPARE " + op.PreparationKind : "READY")} {op.Mode} "
                     + $"{op.Card?.displayName ?? "-"}{(recipient != null ? " -> " + recipient : "")} "
-                    + $"value {F(op.BaseValue)} success {F(op.SuccessChance)}");
+                    + $"card score {F(op.Rank)} success {F(op.SuccessChance)}");
                 if (!string.IsNullOrEmpty(op.Explain)) sb.AppendLine("     " + op.Explain);
             }
             // The site lines and every other Development line; the admitted ones are printed above.

@@ -805,6 +805,46 @@ namespace Game.EditorTests
             finally { UnityEngine.Object.DestroyImmediate(mapObject); }
         }
 
+        // 2026-11-29 (owner) — every Development opportunity ranks by the card score Phase A decides
+        // it by. Before, a READY output ranked by an uncosted world value capped at 8, so two equally
+        // strong outputs tied and the authored key chose the one the Economy forecast carried.
+        [Test]
+        public void ReadyOutputsRankByTheirCardScoreAndTheForecastCarriesTheBestOne()
+        {
+            var facility = new FacilityData(); facility.Abilities.Add(UnitAbilities.Production);
+            _base.FacilitySlots[0] = facility;
+            _hand.RemoveCard(_operator); _hand.RemoveCard(_facility);
+            var hero = new UnitData { Owner = _player, IsHero = true, Name = "assembler" };
+            hero.Abilities.Add(UnitAbilities.Assembler);
+            UnitData body = AttachmentSlotTests.Body(); body.Owner = _player;
+            var crew = new ArmyData { Owner = _player, Hex = Site };
+            crew.Members.Add(hero); crew.Members.Add(body);
+            ArmyRegistry.Register(crew);
+            // The same gain; the dear one comes first by its key, the cheap one by its card score.
+            CardDefinition dear = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, amount: 30);
+            dear.authoredKey = "a-dear"; dear.resourceCost = new ResourceCost(tech: 4);
+            CardDefinition cheap = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, amount: 30);
+            cheap.authoredKey = "b-cheap"; cheap.resourceCost = new ResourceCost(materials: 1);
+            _cards.cards.Clear(); _cards.cards.Add(dear); _cards.cards.Add(cheap);
+            _catalog.productionCards.Clear();
+            _catalog.productionCards.Add(new ResearchProductionEntry { cardKey = dear.authoredKey });
+            _catalog.productionCards.Add(new ResearchProductionEntry { cardKey = cheap.authoredKey });
+            foreach (ResourceType t in ResourceBundle.All)
+            {
+                _root.AddResource(t, 10);
+                _snapshot.Development.InvestmentSurplusByType.Add(t, 1f);
+            }
+            _snapshot.TurnNumber = 1; DevelopmentInvestmentGate.Observe(_player, _snapshot);
+            _snapshot.TurnNumber = 2; DevelopmentInvestmentGate.Observe(_player, _snapshot);
+
+            List<DevelopmentOpportunity> ready = Admitted().Where(o => !o.IsPreparation).ToList();
+            Assert.That(ready.Select(o => o.Card), Is.EquivalentTo(new[] { dear, cheap }), "both outputs are offered");
+            Assert.That(ready[0].Card, Is.SameAs(cheap), "the cheaper output of the same gain ranks first");
+            Assert.That(ready[0].Rank, Is.GreaterThan(ready[1].Rank));
+            Assert.That(ResourceStarvationRegistry.ForecastOperationalNeed(_player, _snapshot.TurnNumber).Tech,
+                Is.Zero, "the forecast carries the best output's bill, not the first key's");
+        }
+
         [Test]
         public void CardStepsAreRankedByTheirCardScoreAndCarryNoWorldTaskScore()
         {
