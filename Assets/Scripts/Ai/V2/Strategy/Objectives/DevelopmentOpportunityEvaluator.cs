@@ -244,15 +244,26 @@ namespace Game.Ai.V2
                 // One recipient per checkpoint: a single card against every recipient is itself
                 // several frames of work (2026-10-24 profile: 32 verdicts, 534 ms in one frame).
                 // The recipient list is taken once per card; nothing mutates the world in between.
-                foreach (var (card, unit, _) in Recipients(hand.Hand, player).ToList())
+                // EquipmentOpportunities' order: the in-advance recipients only while no required
+                // one is accepted, so nothing is priced that Enumerate never reads.
+                List<(CardData Card, UnitData Unit, ArmyData Army, bool InAdvance)> recipients;
+                using (targets.Enter())
+                    recipients = PricingOrder(snap, hand.Hand, player);
+                bool requiredAccepted = false;
+                foreach (var (card, unit, _, inAdvance) in recipients)
                 {
+                    if (inAdvance && requiredAccepted)
+                        break;
                     if (pacer != null)
                         yield return pacer.Checkpoint();
                     using (new RecipientEvaluationMemo(store))
                     using (targets.Enter())
-                        EvaluateRecipient(source.CardDef, (object)unit ?? card, card, unit, memoised: true,
-                            futureAttachment: true, ignoreApForMeasurement: false, generatedPreview: null,
-                            root, snap, inv, hand.Hand);
+                    {
+                        RecipientVerdict v = EvaluateRecipient(source.CardDef, (object)unit ?? card, card, unit,
+                            memoised: true, futureAttachment: true, ignoreApForMeasurement: false,
+                            generatedPreview: null, root, snap, inv, hand.Hand);
+                        requiredAccepted |= !inAdvance && IsAccepted(v);
+                    }
                 }
             }
         }
@@ -1539,25 +1550,12 @@ namespace Game.Ai.V2
                     inAdvance.Add(opportunity);
             }
 
-            // 2026-11-25 (match Grimm/Brynn/Halden: AI/Dev.RecipientVerdict 36-40k misses a turn) —
-            // the P6a order below drops every in-advance recipient once a required one is accepted,
-            // and a recipient's purpose needs no delta (EquipmentPurposeLabel). So the required
-            // recipients are priced first and the in-advance ones only when none of them is
-            // accepted: the same result without pricing what is thrown away.
-            var recipients = Recipients(cardsInHand, player).ToList();
-            var inAdvanceRecipients = new bool[recipients.Count];
-            for (int i = 0; i < recipients.Count; i++)
-                inAdvanceRecipients[i] = EquipmentUpgradeValuation.EquipmentPurposeLabel(snap,
-                    recipients[i].Card, recipients[i].Unit) == EquipmentUpgradeValuation.InAdvancePurpose;
-            bool requiredAccepted = false;
-            for (int pass = 0; pass < 2; pass++)
-            for (int i = 0; i < recipients.Count; i++)
+            // The P6a order below drops every in-advance recipient once a required one is accepted,
+            // so the in-advance ones are priced only when no required one is (PricingOrder).
+            foreach (var (c, u, army, advance) in PricingOrder(snap, cardsInHand, player))
             {
-                if (pass == 1 && i == 0)
-                    requiredAccepted = result.Count > 0;
-                if (inAdvanceRecipients[i] != (pass == 1) || requiredAccepted)
-                    continue;
-                var (c, u, army) = recipients[i];
+                if (advance && result.Count > 0)
+                    break;
                 if (c != null)
                 {
                     handChecked++;
@@ -1592,6 +1590,21 @@ namespace Game.Ai.V2
                     + (lastReject != null ? $", last reject \"{lastReject}\"" : "");
             return result;
         }
+
+        // The recipients in pricing order: the required ones (any purpose label but in-advance)
+        // first, then the in-advance ones; each group in Recipients order. EquipmentOpportunities
+        // and the warm-up price an in-advance recipient only while no required one is accepted.
+        private static List<(CardData Card, UnitData Unit, ArmyData Army, bool InAdvance)> PricingOrder(
+            WorldSnapshot snap, IReadOnlyList<CardData> cardsInHand, PlayerSetupData player)
+        {
+            var ordered = Recipients(cardsInHand, player).Select(r => (r.Card, r.Unit, r.Army,
+                    InAdvance: EquipmentUpgradeValuation.EquipmentPurposeLabel(snap, r.Card, r.Unit)
+                        == EquipmentUpgradeValuation.InAdvancePurpose)).ToList();
+            return ordered.Where(r => !r.InAdvance).Concat(ordered.Where(r => r.InAdvance)).ToList();
+        }
+
+        // A verdict EquipmentOpportunities turns into an opportunity.
+        private static bool IsAccepted(RecipientVerdict v) => v.Legal && !v.NoNeed && !v.PendingCovers;
 
         // Every recipient EquipmentOpportunities prices, in its order: unit/hero cards in hand
         // (card set), then the living members of own non-prison armies (unit and army set).
