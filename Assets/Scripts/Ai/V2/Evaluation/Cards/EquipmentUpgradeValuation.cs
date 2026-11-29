@@ -902,6 +902,28 @@ namespace Game.Ai.V2
         // enemy near-threatening the own base the recipient holds. None known: the world composition.
         private static List<WorthIt.DefendingArmy> BuildEquipmentOpposition(WorldSnapshot snap, OppositionScope scope)
         {
+            List<WorthIt.DefendingArmy> scoped = ScopedOpposition(snap, scope);
+            return scoped.Count > 0 ? scoped : EquipmentValuationThreats(snap);
+        }
+
+#if UNITY_INCLUDE_TESTS
+        // The fight a recipient is priced against, as ScoreEquipmentDelta reads it (the equipment
+        // stand's report): its purpose, the scoped opposition, and whether the world composition
+        // stood in for an empty scope.
+        internal static (MissionIntent Purpose, HexCoord? DefendedHex, List<WorthIt.DefendingArmy> Opposition,
+            bool WorldComposition) OppositionForTest(WorldSnapshot snap, CardData card, UnitData unit)
+        {
+            MissionIntent purpose = EquipmentPurpose(snap, card, unit);
+            ArmyData army = unit != null ? OwnWorld.Of(snap?.Observer).ArmyContaining(unit) : null;
+            OppositionScope scope = OppositionScopeOf(snap, purpose, army, unit);
+            List<WorthIt.DefendingArmy> scoped = ScopedOpposition(snap, scope);
+            return scoped.Count > 0 ? (purpose, scope.DefendedHex, scoped, false)
+                : (purpose, scope.DefendedHex, EquipmentValuationThreats(snap), true);
+        }
+#endif
+
+        private static List<WorthIt.DefendingArmy> ScopedOpposition(WorldSnapshot snap, OppositionScope scope)
+        {
             var scoped = new List<WorthIt.DefendingArmy>();
             MissionIntent purpose = scope.Purpose;
             if (snap != null)
@@ -921,7 +943,7 @@ namespace Game.Ai.V2
                                 scoped.Add(army);
             }
             scoped.RemoveAll(a => a.Units.Count == 0);
-            return scoped.Count > 0 ? scoped : EquipmentValuationThreats(snap);
+            return scoped;
         }
 
         // One settled Development Enumerate prices many (equipment, recipient) pairs against the

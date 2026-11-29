@@ -18,7 +18,7 @@
 - [ ] Ветка от актуального master; `git status` чист, рабочее дерево не делится с другой сессией.
 - [ ] Baseline: `Tools/ai-verify/compile_check.sh --baseline`, Unity EditMode `!Extended` + стенд модуля
       (если есть) на базовой ревизии в отдельном worktree; сохранить XML как эталон.
-- [ ] Стенд полного хода `Assets/Editor/Tests/AI/TurnStand.cs`: добавить сценарии модуля (`TurnScenario` +
+- [ ] Стенд полного хода `Assets/Editor/Tests/AI/Stands/TurnStand.cs`: добавить сценарии модуля (`TurnScenario` +
       постановка + ожидание), снять эталон дайджестов (`TURN_STAND_OUT`) до изменений. Два режима над
       одними кейсами: решения (`TurnStandTests`, EditMode, ~0.4 с на кейс, без ходов и выкладки карт) и
       исполнение (`TurnStandPlayTests`, один PlayMode-тест на все кейсы, ~45 с: армии ходят, карты
