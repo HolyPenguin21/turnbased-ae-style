@@ -1553,15 +1553,41 @@ namespace Game.Ai.V2
             // The P6a order below drops every in-advance recipient once a required one is accepted,
             // so the in-advance ones are priced only when no required one is (PricingOrder).
             bool? requiredAccepted = null;
+#if UNITY_INCLUDE_TESTS
+            // A READY output's own pricing only: no preview, no nested operator look-ahead.
+            System.Action<RecipientTrace> trace = generation != null
+                && !EquipmentUpgradeValuation.IsOperatorForecast ? RecipientTraceForTest : null;
+            bool stopped = false;
+#endif
             foreach (var (c, u, army, advance) in PricingOrder(snap, cardsInHand, player))
             {
+#if UNITY_INCLUDE_TESTS
+                if (stopped)
+                {
+                    trace?.Invoke(TraceOf(equipment, mode, c, u, advance, false, default, productionScale));
+                    continue;
+                }
+#endif
                 // Decided once, on reaching the in-advance group: what the required ones gave.
                 if (advance && (requiredAccepted ??= result.Count > 0))
+                {
+#if UNITY_INCLUDE_TESTS
+                    if (trace != null)
+                    {
+                        stopped = true;
+                        trace(TraceOf(equipment, mode, c, u, advance, false, default, productionScale));
+                        continue;
+                    }
+#endif
                     break;
+                }
                 if (c != null)
                 {
                     handChecked++;
                     RecipientVerdict v = Evaluate(c, c, null);
+#if UNITY_INCLUDE_TESTS
+                    trace?.Invoke(TraceOf(equipment, mode, c, null, advance, true, v, productionScale));
+#endif
                     if (!v.Legal)
                     { lastReject = v.Why; lastNoNeed = null; continue; }
                     Consider(v, DevRecipientKind.HandCard, c, null, null, $"hand:{c.Definition.displayName}");
@@ -1570,6 +1596,9 @@ namespace Game.Ai.V2
                 {
                     mapChecked++;
                     RecipientVerdict v = Evaluate(u, null, u);
+#if UNITY_INCLUDE_TESTS
+                    trace?.Invoke(TraceOf(equipment, mode, null, u, advance, true, v, productionScale));
+#endif
                     if (!v.Legal)
                     { lastReject = v.Why; lastNoNeed = null; continue; }
                     Consider(v, army.IsGarrison ? DevRecipientKind.GarrisonUnit : DevRecipientKind.FieldUnit,
@@ -1607,6 +1636,42 @@ namespace Game.Ai.V2
 
         // A verdict EquipmentOpportunities turns into an opportunity.
         private static bool IsAccepted(RecipientVerdict v) => v.Legal && !v.NoNeed && !v.PendingCovers;
+
+#if UNITY_INCLUDE_TESTS
+        // Every recipient verdict of a READY output's EquipmentOpportunities, in pricing order, and
+        // the recipients it never priced (the in-advance ones after a required one was accepted).
+        // The equipment stand's report; nothing in the game sets it.
+        internal readonly struct RecipientTrace
+        {
+            internal readonly CardDefinition Equipment;
+            internal readonly ResearchProductionMode Mode;
+            internal readonly CardData Card;
+            internal readonly UnitData Unit;
+            internal readonly bool InAdvance, Priced, Legal, NoNeed, PendingCovers;
+            internal readonly string Why, Purpose;
+            internal readonly EquipmentUpgradeValuation.EquipmentDelta Gain;
+            internal readonly float ProductionScale;
+
+            internal RecipientTrace(CardDefinition equipment, ResearchProductionMode mode, CardData card,
+                UnitData unit, bool inAdvance, bool priced, bool legal, string why,
+                EquipmentUpgradeValuation.EquipmentDelta gain, string purpose, bool noNeed, bool pendingCovers,
+                float productionScale)
+            {
+                Equipment = equipment; Mode = mode; Card = card; Unit = unit; InAdvance = inAdvance;
+                Priced = priced; Legal = legal; NoNeed = noNeed; PendingCovers = pendingCovers;
+                Why = why; Purpose = purpose; Gain = gain; ProductionScale = productionScale;
+            }
+
+            internal bool Accepted => Priced && Legal && !NoNeed && !PendingCovers;
+        }
+
+        internal static System.Action<RecipientTrace> RecipientTraceForTest;
+
+        private static RecipientTrace TraceOf(CardDefinition equipment, ResearchProductionMode mode, CardData card,
+            UnitData unit, bool inAdvance, bool priced, RecipientVerdict v, float productionScale) =>
+            new RecipientTrace(equipment, mode, card, unit, inAdvance, priced, v.Legal, v.Why, v.Gain, v.Purpose,
+                v.NoNeed, v.PendingCovers, productionScale);
+#endif
 
         // Every recipient EquipmentOpportunities prices, in its order: unit/hero cards in hand
         // (card set), then the living members of own non-prison armies (unit and army set).

@@ -242,6 +242,24 @@ namespace Game.EditorTests
                 "the Bio army threatening the base is the garrison's fight");
         }
 
+        // 2026-11-29 (owner: the host's own army must count) — the same body and the same card are
+        // priced with the army the body stands in: a speed upgrade buys nothing while a slower
+        // member sets the army's pace (EquipmentUpgradeValuation.ApplyOwnArmy, OtherSpeedMin).
+        [Test]
+        public void TheHostsOwnArmyIsReadByItsValuation()
+        {
+            var harness = new CardDefinition { cardType = CardType.Equipment, equipment = new EquipmentGrant() };
+            harness.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.MoveMax, amount = 2 });
+            var lone = Body(3); Army(lone);
+            var slow = Body(3); slow.MoveMax = 1; slow.MoveCurrent = 1;
+            var paced = Body(3); Army(paced, slow);
+            WorldSnapshot snap = Snap();
+            float aloneGain = EquipmentUpgradeValuation.EquipmentDeltaParts(harness, lone, snap).Tactical;
+            Assert.That(aloneGain, Is.GreaterThan(0f), "alone, the faster host moves its army faster");
+            float pacedGain = EquipmentUpgradeValuation.EquipmentDeltaParts(harness, paced, snap).Tactical;
+            Assert.That(pacedGain, Is.LessThan(aloneGain), "a slower member sets the pace: the speed is worth less");
+        }
+
         [Test]
         public void RecipientVerdictKeyChangesWhenTheTurnStartInvestmentWindowIsObserved()
         {

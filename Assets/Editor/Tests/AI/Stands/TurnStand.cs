@@ -95,6 +95,13 @@ namespace Game.EditorTests
         internal TurnStandCase(string ownDeck, string enemyDeck, TurnFamilyCase family, bool play)
             : this(ownDeck, enemyDeck, play) => Family = family;
 
+        // Another stand's world (EquipmentStand): this case builds the map, the players, their
+        // bases, the context and the hand, and `stage` places everything else (decisions mode).
+        internal TurnStandCase(string ownDeck, string enemyDeck, Func<TurnStandCase, FamilyKit, bool> stage)
+            : this(ownDeck, enemyDeck, false) => _stage = stage;
+
+        private readonly Func<TurnStandCase, FamilyKit, bool> _stage;
+
         private TurnStandCase(string ownDeck, string enemyDeck, bool play)
         {
             OwnDeck = ownDeck; EnemyDeck = enemyDeck; _play = play;
@@ -150,7 +157,7 @@ namespace Game.EditorTests
             var hexes = new Dictionary<HexCoord, Game.Terrain.TerrainTypeEntry>();
             // Families get room for distances the scenario map has no space for (relief beyond the
             // Citadel's threat horizon).
-            int radius = Family != null ? 8 : 6;
+            int radius = Family != null || _stage != null ? 8 : 6;
             for (int q = -radius; q <= radius; q++)
                 for (int r = -radius; r <= radius; r++)
                     if (HexGridMath.Distance(new HexCoord(0, 0), new HexCoord(q, r)) <= radius)
@@ -211,9 +218,10 @@ namespace Game.EditorTests
             Hand = AiHandRegistry.GetOrCreate(Me, catalog, Ctx.StartingHandSize, Ctx.HandCapacity);
             Hand.SetCurrentTurn(TurnNumber);
             List<CardDefinition> foeBodies = GroundBodies(foeCards, Foe);
-            if (Family != null)
+            if (Family != null || _stage != null)
             {
-                bool staged = StageFamily(new FamilyKit(catalog, ownCards, bodies, foeBodies, hero, recce, Me));
+                var kit = new FamilyKit(catalog, ownCards, bodies, foeBodies, hero, recce, Me);
+                bool staged = _stage != null ? _stage(this, kit) : StageFamily(kit);
                 _unitsBefore = OwnUnits(Me);
                 return staged;
             }
@@ -344,7 +352,7 @@ namespace Game.EditorTests
 
         // The base a match places (CitadelSetupController.FinalizePlayer for the Citadel): the
         // faction's Base building, its airfield container and, for the Citadel, the prison.
-        private BuildingData Base(StartingDeckCatalog catalog, PlayerSetupData owner, HexCoord hex, bool citadel)
+        internal BuildingData Base(StartingDeckCatalog catalog, PlayerSetupData owner, HexCoord hex, bool citadel)
         {
             CardDefinition baseCard = catalog.GetCatalog(owner.Faction)?.ForType(CardType.Base).FirstOrDefault();
             BuildingData building = BuildingData.FromDefinition(baseCard, hex, owner)
@@ -359,18 +367,18 @@ namespace Game.EditorTests
             return building;
         }
 
-        private static List<CardDefinition> Cards(StartingDeckCatalog catalog, StartingDeck deck) =>
+        internal static List<CardDefinition> Cards(StartingDeckCatalog catalog, StartingDeck deck) =>
             deck.cards.Where(e => e != null && e.count > 0).Select(e => catalog.ResolveCard(e.cardKey))
                 .Where(c => c != null).Distinct().OrderBy(c => c.displayName, StringComparer.Ordinal).ToList();
 
-        private static List<CardDefinition> GroundBodies(IEnumerable<CardDefinition> cards, PlayerSetupData owner) =>
+        internal static List<CardDefinition> GroundBodies(IEnumerable<CardDefinition> cards, PlayerSetupData owner) =>
             cards.Where(c => c.cardType == CardType.Unit && !c.isAviation && c.airfieldCapacity <= 0)
                 .Where(c => AiArmyRoles.IsGroundBattleBody(UnitData.FromDefinition(c, owner)))
                 .OrderBy(c => AiPower.ToPowerUnit(UnitData.FromDefinition(c, owner)).BasePower)
                 .ThenBy(c => c.displayName, StringComparer.Ordinal).ToList();
 
         // In execution mode every stand army gets a scene controller with instant steps.
-        private ArmyData Army(PlayerSetupData owner, HexCoord hex, bool garrison, params CardDefinition[] cards)
+        internal ArmyData Army(PlayerSetupData owner, HexCoord hex, bool garrison, params CardDefinition[] cards)
         {
             // The game's capacity rule (ArmyData.RosterFits): a unit that would not fit stays out.
             var army = new ArmyData { Owner = owner, Hex = hex, IsGarrison = garrison };

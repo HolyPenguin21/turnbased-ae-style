@@ -97,7 +97,7 @@ namespace Game.EditorTests
         };
 
         private static ReorganizationPlan Plan(params ReorgContainer[] containers) =>
-            HousekeepingStand.Plan(new LocalForceGroup
+            HousekeepingPlannerRuns.Plan(new LocalForceGroup
             {
                 Containers = containers.ToList(),
             });

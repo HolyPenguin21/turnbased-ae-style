@@ -150,6 +150,12 @@ namespace Game.Setup
             // the active scope plus the per-player verdict store, replaced whenever its input key differs
             new MatchStateEntry("Game.Ai.V2.DevelopmentOpportunityEvaluator.RecipientEvaluationMemo", MatchStateKind.Cache,
                 DevelopmentOpportunityEvaluator.ClearRecipientEvaluationCache),
+#if UNITY_INCLUDE_TESTS
+            // the test-only recipient trace observer: set and cleared around one Enumerate by the
+            // equipment stand; absent from a player build
+            new MatchStateEntry("Game.Ai.V2.DevelopmentOpportunityEvaluator", MatchStateKind.Scoped,
+                resetNote: "test-only observer, set and cleared by its caller"),
+#endif
             // per-player, per-turn equipment deltas reused across verdict stores (+ thread-static
             // read frames); cleared with the verdict stores
             new MatchStateEntry("Game.Ai.V2.EquipmentDeltaCache", MatchStateKind.Cache,

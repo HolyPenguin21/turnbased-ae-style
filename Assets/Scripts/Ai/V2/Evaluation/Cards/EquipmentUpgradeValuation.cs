@@ -288,8 +288,8 @@ namespace Game.Ai.V2
                 BeforeConsumption = beforeConsumption,
                 AfterConsumption = afterConsumption,
                 SingleUseHost = hostUnit != null ? ExplosionAttack.IsSingleUseUnit(hostUnit) : singleUseHost,
-                ExplosionAllies = army?.Members.Where(u => u != hostUnit).Select(WorthIt.FromLiveUnit).ToArray(),
             };
+            ApplyOwnArmy(ctx, army, hostUnit, isHero);
             if (targets.Count > 0 && aviation)
             {
                 // Legacy proxy inputs (aviation hosts only): shares of the known enemies.
@@ -323,26 +323,6 @@ namespace Game.Ai.V2
                     EquipmentTargetMemo.StoreAirContacts(snap, army, hostUnit, contacts);
                 }
                 ctx.AirContacts = contacts;
-            }
-            if (isHero)
-            {
-                var fighters = army?.Members?.Where(m => m != null && !m.IsHero).ToList();
-                if (fighters != null && fighters.Count > 0)
-                    ctx.ArmyAttack = (float)fighters.Average(m => m.Attack);
-                // A garrison is not a field army: its hero is not a battle commander.
-                ctx.CommandsFieldArmy = army != null && !army.IsGarrison && fighters != null && fighters.Count > 0;
-            }
-            if (army?.Members != null)
-            {
-                ctx.HostCommanderInitiative = WorthIt.SideCommander.Of(army.Members).Initiative;
-                foreach (UnitData member in army.Members)
-                {
-                    if (member == null || hostUnit != null && ReferenceEquals(member, hostUnit)) continue;
-                    if (hostUnit != null) ctx.OtherSpeedMin = Mathf.Min(ctx.OtherSpeedMin, member.MoveMax);
-                    ctx.OtherRecceRadius = Mathf.Max(ctx.OtherRecceRadius, AbilityParams.GetBestRecceRadius(member));
-                    ctx.OtherSpotStrength = Mathf.Max(ctx.OtherSpotStrength, AbilityParams.GetBestRecceSpotStrength(member));
-                    if (member.HasAbility(UnitAbilities.AntiAir)) ctx.OtherAntiAirCarriers++;
-                }
             }
             HexCoord? targetHex = purpose?.Attack?.Target.HasValue == true ? purpose.Attack.Target.Hex
                 : purpose?.Raid?.Target.HasValue == true ? purpose.Raid.TargetHex : null;
@@ -868,6 +848,34 @@ namespace Game.Ai.V2
             return IsRequiredEquipmentRecipient(snap, card, unit) ? "required" : InAdvancePurpose;
         }
 
+        // The host's own army as the valuation reads it: the other members for an area attack (the
+        // friendly-fire side), a hero's fighters (Fate value, field command), the commander's
+        // initiative and the other members' speed, vision and anti-air. A hand card has no army.
+        private static void ApplyOwnArmy(EfficiencyContext ctx, ArmyData army, UnitData hostUnit, bool isHero)
+        {
+            ctx.ExplosionAllies = army?.Members.Where(u => u != hostUnit).Select(WorthIt.FromLiveUnit).ToArray();
+            if (isHero)
+            {
+                var fighters = army?.Members?.Where(m => m != null && !m.IsHero).ToList();
+                if (fighters != null && fighters.Count > 0)
+                    ctx.ArmyAttack = (float)fighters.Average(m => m.Attack);
+                // A garrison is not a field army: its hero is not a battle commander.
+                ctx.CommandsFieldArmy = army != null && !army.IsGarrison && fighters != null && fighters.Count > 0;
+            }
+            if (army?.Members != null)
+            {
+                ctx.HostCommanderInitiative = WorthIt.SideCommander.Of(army.Members).Initiative;
+                foreach (UnitData member in army.Members)
+                {
+                    if (member == null || hostUnit != null && ReferenceEquals(member, hostUnit)) continue;
+                    if (hostUnit != null) ctx.OtherSpeedMin = Mathf.Min(ctx.OtherSpeedMin, member.MoveMax);
+                    ctx.OtherRecceRadius = Mathf.Max(ctx.OtherRecceRadius, AbilityParams.GetBestRecceRadius(member));
+                    ctx.OtherSpotStrength = Mathf.Max(ctx.OtherSpotStrength, AbilityParams.GetBestRecceSpotStrength(member));
+                    if (member.HasAbility(UnitAbilities.AntiAir)) ctx.OtherAntiAirCarriers++;
+                }
+            }
+        }
+
         // What a recipient's opposition depends on: its mission, else the own base it holds under
         // a near threat (a live unit only), else nothing (the world composition).
         internal readonly struct OppositionScope : System.IEquatable<OppositionScope>
@@ -902,6 +910,32 @@ namespace Game.Ai.V2
         // enemy near-threatening the own base the recipient holds. None known: the world composition.
         private static List<WorthIt.DefendingArmy> BuildEquipmentOpposition(WorldSnapshot snap, OppositionScope scope)
         {
+            List<WorthIt.DefendingArmy> scoped = ScopedOpposition(snap, scope);
+            return scoped.Count > 0 ? scoped : EquipmentValuationThreats(snap);
+        }
+
+#if UNITY_INCLUDE_TESTS
+        // What a recipient is priced with, through the functions ScoreEquipmentDelta calls (the
+        // equipment stand's report): its purpose, the fight (the scoped opposition, or the world
+        // composition standing in for an empty scope) and its own army's context. The recipient's
+        // army is the one UnitCore passes; a hand card has none (EquipmentDeltaParts' card path).
+        internal static (MissionIntent Purpose, ArmyData Army, HexCoord? DefendedHex,
+            List<WorthIt.DefendingArmy> Opposition, bool WorldComposition, EfficiencyContext OwnArmy)
+            RecipientContextForTest(WorldSnapshot snap, CardData card, UnitData unit)
+        {
+            MissionIntent purpose = EquipmentPurpose(snap, card, unit);
+            ArmyData army = unit != null ? OwnWorld.Of(snap?.Observer).ArmyContaining(unit) : null;
+            OppositionScope scope = OppositionScopeOf(snap, purpose, army, unit);
+            List<WorthIt.DefendingArmy> scoped = ScopedOpposition(snap, scope);
+            var own = new EfficiencyContext();
+            ApplyOwnArmy(own, army, unit, unit != null ? unit.IsHero : card?.Definition?.cardType == CardType.Hero);
+            return scoped.Count > 0 ? (purpose, army, scope.DefendedHex, scoped, false, own)
+                : (purpose, army, scope.DefendedHex, EquipmentValuationThreats(snap), true, own);
+        }
+#endif
+
+        private static List<WorthIt.DefendingArmy> ScopedOpposition(WorldSnapshot snap, OppositionScope scope)
+        {
             var scoped = new List<WorthIt.DefendingArmy>();
             MissionIntent purpose = scope.Purpose;
             if (snap != null)
@@ -921,7 +955,7 @@ namespace Game.Ai.V2
                                 scoped.Add(army);
             }
             scoped.RemoveAll(a => a.Units.Count == 0);
-            return scoped.Count > 0 ? scoped : EquipmentValuationThreats(snap);
+            return scoped;
         }
 
         // One settled Development Enumerate prices many (equipment, recipient) pairs against the

@@ -605,33 +605,8 @@ namespace Game.EditorTests
             };
         }
 
-        // Runs a paced AI routine to its end, nested routines included.
-        internal static void Drain(IEnumerator routine)
-        {
-            var stack = new Stack<IEnumerator>();
-            stack.Push(routine);
-            while (stack.Count > 0)
-            {
-                IEnumerator top = stack.Peek();
-                if (!top.MoveNext()) { stack.Pop(); continue; }
-                if (top.Current is IEnumerator nested) stack.Push(nested);
-            }
-        }
-
-        // The day plan / night plan of one hex, run to the end (tests of the pure planners).
-        internal static ReorganizationPlan Plan(LocalForceGroup group)
-        {
-            var plan = new ReorganizationPlan();
-            Drain(ArmyReorganizationPlanner.PlanRoutine(group, null, plan));
-            return plan;
-        }
-
-        internal static NightFoldPlan PlanNight(LocalForceGroup group)
-        {
-            var plan = new NightFoldPlan();
-            Drain(HousekeepingNightFold.PlanRoutine(group, null, plan));
-            return plan;
-        }
+        // A paced AI routine run to its end (the shared runner of the pure Housekeeping planners).
+        internal static void Drain(IEnumerator routine) => HousekeepingPlannerRuns.Drain(routine);
 
         // One owner's end-of-turn Housekeeping on the live world, with the standing checks.
         public StandTurn EndTurn(string note = null)
@@ -645,7 +620,7 @@ namespace Game.EditorTests
             turn.GarrisonFloor = AiArmyRoles.GarrisonDefenceFloor(Me, Home, isCitadel);
 
             ArmyReorgAnalysis preview = ArmyReorgAnalyzer.Analyze(Me, commitments, snapshot, Ctx);
-            turn.Plans = preview.Groups.Select(Plan).ToList();
+            turn.Plans = preview.Groups.Select(HousekeepingPlannerRuns.Plan).ToList();
             turn.Inputs = preview.Groups.SelectMany(g => g.Containers).Select(c =>
                 $"#{c.ArmyId} {c.Role}{(c.MissionLabel != null ? "/" + c.MissionLabel : "")} recv={(c.CanReceive ? 1 : 0)} "
                 + $"give={(c.CanDonate ? 1 : 0)} mp>={c.MovementFloor}"
@@ -674,7 +649,7 @@ namespace Game.EditorTests
             WorldSnapshot again = Snapshot();
             ActorCommitments againCommitments = ActorCommitments.FromIntents(again.AllIntents, again, null);
             ArmyReorgAnalysis nextAnalysis = ArmyReorgAnalyzer.Analyze(Me, againCommitments, again, Ctx);
-            foreach (ReorganizationPlan p in nextAnalysis.Groups.Select(Plan)
+            foreach (ReorganizationPlan p in nextAnalysis.Groups.Select(HousekeepingPlannerRuns.Plan)
                          .Where(p => !p.IsEmpty))
             {
                 var back = new List<string>();
