@@ -48,12 +48,23 @@ namespace Game.Ai.V2
 
         // The current near-threat threshold on the base hex `army` holds: an honest positioned
         // hostile that can damage it within ActiveDefence's withdraw ETA.
-        private static bool UnderNearThreat(WorldSnapshot snap, ArmyData army) => army != null
-            && (snap?.Self?.BaseHexes?.Contains(army.Hex) == true)
-            && (snap.Threat?.Threats ?? Array.Empty<AssetThreatSnapshot>()).Any(t =>
-                ActiveDefenceObjectiveEvaluator.IsHonestPositionedHostile(t) && t.CanDamage
-                && t.Asset.Hex.Equals(army.Hex) && t.EnemyEta.HasValue
-                && t.EnemyEta.Value <= AiConfigV2.activeDefenceWithdrawMaxEnemyEta);
+        private static bool UnderNearThreat(WorldSnapshot snap, ArmyData army) =>
+            army != null && NearThreatArmyIds(snap, army.Hex).Count > 0;
+
+        // The enemy armies of those near threats on an own base hex, ascending.
+        internal static List<int> NearThreatArmyIds(WorldSnapshot snap, HexCoord baseHex)
+        {
+            var ids = new List<int>();
+            if (snap?.Self?.BaseHexes?.Contains(baseHex) != true) return ids;
+            foreach (AssetThreatSnapshot t in snap.Threat?.Threats ?? Array.Empty<AssetThreatSnapshot>())
+                if (ActiveDefenceObjectiveEvaluator.IsHonestPositionedHostile(t) && t.CanDamage
+                    && t.Asset.Hex.Equals(baseHex) && t.EnemyEta.HasValue
+                    && t.EnemyEta.Value <= AiConfigV2.activeDefenceWithdrawMaxEnemyEta
+                    && !ids.Contains(t.Contact.Army.ArmyId))
+                    ids.Add(t.Contact.Army.ArmyId);
+            ids.Sort();
+            return ids;
+        }
 
         private static HashSet<object> SelectRosterRecipients(WorldSnapshot snap,
             IReadOnlyList<StrikeRosterSlot> roster, MissionIntent operation)
