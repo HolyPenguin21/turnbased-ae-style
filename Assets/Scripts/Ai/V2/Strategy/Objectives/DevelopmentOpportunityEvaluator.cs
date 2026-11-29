@@ -1552,9 +1552,11 @@ namespace Game.Ai.V2
 
             // The P6a order below drops every in-advance recipient once a required one is accepted,
             // so the in-advance ones are priced only when no required one is (PricingOrder).
+            bool? requiredAccepted = null;
             foreach (var (c, u, army, advance) in PricingOrder(snap, cardsInHand, player))
             {
-                if (advance && result.Count > 0)
+                // Decided once, on reaching the in-advance group: what the required ones gave.
+                if (advance && (requiredAccepted ??= result.Count > 0))
                     break;
                 if (c != null)
                 {
