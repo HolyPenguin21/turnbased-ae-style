@@ -11,30 +11,32 @@ namespace Game.Net.Steam
     // map, biome, timer, pwd, state, mpsave); "game" is always SteamConfig.GameKey (AppID 480 is shared), and a lobby
     // without it is never listed or joined. Lobby id = the lobby's SteamID64 in decimal.
     // Callbacks are invoked from SteamAPI.RunCallbacks (SteamBootstrap.Update) on the main thread. A newer request of
-    // the same kind (or Leave for Create/Join) ends the previous one with an error instead of leaving it unanswered.
+    // the same kind (or Leave for Create/Join) ends the previous one with an error instead of leaving it unanswered;
+    // Steam still completes the abandoned call, so a lobby it created or entered is left as soon as its result arrives.
+    // A call Steam refuses to start (no connection) fails at once.
     public sealed class SteamLobbyService : ILobbyService, IDisposable
     {
         public const string KeyGame = "game";
         public const int MaxSearchResults = 50;
         // Friend lobbies are read one by one (RequestLobbyData); a friend's lobby that does not answer is skipped.
         public const long FriendLobbyTimeoutMs = 5000;
-        private const string LaunchLobbyArgument = "+connect_lobby";
 
         private readonly IPlatformIdentity identity;
         private readonly Stopwatch clock = Stopwatch.StartNew();
-        private readonly CallResult<LobbyCreated_t> createResult;
-        private readonly CallResult<LobbyMatchList_t> listResult;
-        private readonly CallResult<LobbyEnter_t> enterResult;
+        // One CallResult per Steam call in flight: CallResult.Set on a reused object would drop the earlier result.
+        private readonly List<IDisposable> calls = new List<IDisposable>();
         private readonly Callback<LobbyDataUpdate_t> dataUpdated;
         private readonly Callback<GameLobbyJoinRequested_t> joinRequested;
 
         private CSteamID lobby = CSteamID.Nil;   // the lobby this client created or joined; Nil outside
         private bool isOwner;
-        private string launchLobbyId;            // "+connect_lobby <id>" from a launch through an invite
 
         private Action<bool, string, string> createDone;
         private LobbyCreateRequest createRequest;
         private Action<bool, LobbyInfo, string> joinDone;
+        private CSteamID joining = CSteamID.Nil;
+        // Bumped when a request ends early (cancelled or replaced): its Steam result then arrives stale.
+        private int createSerial, joinSerial, searchSerial;
 
         // The running search: the public list and the friends' lobbies are merged by id.
         private sealed class SearchState
@@ -51,19 +53,15 @@ namespace Game.Net.Steam
         private SearchState search;
 
         // Requires an initialized Steam API (SteamNetPlatform.TryInitialize).
-        public SteamLobbyService(IPlatformIdentity identity, string[] commandLineArgs)
+        public SteamLobbyService(IPlatformIdentity identity)
         {
             this.identity = identity ?? throw new ArgumentNullException(nameof(identity));
-            createResult = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
-            listResult = CallResult<LobbyMatchList_t>.Create(OnLobbyList);
-            enterResult = CallResult<LobbyEnter_t>.Create(OnLobbyEntered);
             dataUpdated = Callback<LobbyDataUpdate_t>.Create(OnLobbyDataUpdated);
             joinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnJoinRequested);
-            launchLobbyId = ArgumentValue(commandLineArgs, LaunchLobbyArgument);
         }
 
-        // Steam overlay invites (GameLobbyJoinRequested_t) and a launch through an invite (+connect_lobby, raised on the
-        // first Tick that has a subscriber).
+        // Steam overlay invites while the game runs (GameLobbyJoinRequested_t). A launch through an invite
+        // ("+connect_lobby <id>") is read by the bridge (S05 MultiplayerServices.LaunchLobbyId), not here.
         public event Action<string> JoinRequestedExternally;
 
         public void Create(LobbyCreateRequest request, Action<bool, string, string> done)
@@ -71,9 +69,11 @@ namespace Game.Net.Steam
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (done == null) throw new ArgumentNullException(nameof(done));
             Leave();
+            int serial = ++createSerial;
             createRequest = request;
             createDone = done;
-            createResult.Set(SteamMatchmaking.CreateLobby(ToSteam(request.Visibility), request.MaxMembers));
+            Call<LobbyCreated_t>(SteamMatchmaking.CreateLobby(ToSteam(request.Visibility), request.MaxMembers),
+                (created, ioFailure) => OnLobbyCreated(serial, created, ioFailure));
         }
 
         public void Search(LobbySearchFilter filter, Action<IReadOnlyList<LobbyInfo>, string> done)
@@ -89,7 +89,10 @@ namespace Game.Net.Steam
             SteamMatchmaking.AddRequestLobbyListDistanceFilter(ELobbyDistanceFilter.k_ELobbyDistanceFilterWorldwide);
             SteamMatchmaking.AddRequestLobbyListResultCountFilter(MaxSearchResults);
             if (!filter.ShowFull) SteamMatchmaking.AddRequestLobbyListFilterSlotsAvailable(1);
-            listResult.Set(SteamMatchmaking.RequestLobbyList());
+            int serial = ++searchSerial;
+            Call<LobbyMatchList_t>(SteamMatchmaking.RequestLobbyList(),
+                (list, ioFailure) => OnLobbyList(serial, list, ioFailure));
+            if (search == null) return; // Steam refused the call: already answered
 
             // Friends' lobbies are not in RequestLobbyList (Friends only / Invite only): ask each one for its data.
             int friends = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
@@ -115,8 +118,11 @@ namespace Game.Net.Steam
                 return;
             }
             Leave();
+            int serial = ++joinSerial;
+            joining = new CSteamID(id);
             joinDone = done;
-            enterResult.Set(SteamMatchmaking.JoinLobby(new CSteamID(id)));
+            Call<LobbyEnter_t>(SteamMatchmaking.JoinLobby(joining),
+                (entered, ioFailure) => OnLobbyEntered(serial, entered, ioFailure));
         }
 
         // Leaves the current lobby (the owner's lobby passes to another member or closes) and ends a pending
@@ -133,13 +139,14 @@ namespace Game.Net.Steam
         {
             if (createDone != null)
             {
-                createResult.Cancel();
-                Finish(ref createDone, false, null, "Cancelled.");
+                createSerial++;
                 createRequest = null;
+                Finish(ref createDone, false, null, "Cancelled.");
             }
             if (joinDone != null)
             {
-                enterResult.Cancel();
+                joinSerial++;
+                joining = CSteamID.Nil;
                 Action<bool, LobbyInfo, string> done = joinDone;
                 joinDone = null;
                 done(false, null, "Cancelled.");
@@ -162,12 +169,6 @@ namespace Game.Net.Steam
 
         public void Tick()
         {
-            if (launchLobbyId != null && JoinRequestedExternally != null)
-            {
-                string id = launchLobbyId;
-                launchLobbyId = null;
-                JoinRequestedExternally(id);
-            }
             if (search != null && search.FriendLobbies.Count > 0 && clock.ElapsedMilliseconds >= search.FriendDeadlineMs)
             {
                 search.FriendLobbies.Clear();
@@ -176,29 +177,33 @@ namespace Game.Net.Steam
         }
 
         // Drops the Steam callbacks without calling Steam (it may be shut down already); SteamNetPlatform.Shutdown
-        // leaves the lobby first while Steam is up.
+        // leaves the lobby first while Steam is up. Results of calls still in flight are no longer received.
         public void Dispose()
         {
             CancelPending();
             EndSearch("Cancelled.");
             lobby = CSteamID.Nil;
             isOwner = false;
-            createResult.Dispose();
-            listResult.Dispose();
-            enterResult.Dispose();
+            foreach (IDisposable call in calls) call.Dispose();
+            calls.Clear();
             dataUpdated.Dispose();
             joinRequested.Dispose();
         }
 
-        private void OnLobbyCreated(LobbyCreated_t created, bool ioFailure)
+        private void OnLobbyCreated(int serial, LobbyCreated_t created, bool ioFailure)
         {
-            if (createDone == null) return;
+            bool ok = !ioFailure && created.m_eResult == EResult.k_EResultOK;
+            if (serial != createSerial || createDone == null)
+            {
+                if (ok) SteamMatchmaking.LeaveLobby(new CSteamID(created.m_ulSteamIDLobby)); // abandoned request
+                return;
+            }
             LobbyCreateRequest request = createRequest;
             createRequest = null;
-            if (ioFailure || created.m_eResult != EResult.k_EResultOK)
+            if (!ok)
             {
                 Finish(ref createDone, false, null,
-                    "Steam could not create the lobby (" + (ioFailure ? "I/O failure" : created.m_eResult.ToString()) + ").");
+                    "Steam could not create the lobby (" + (ioFailure ? "no answer" : created.m_eResult.ToString()) + ").");
                 return;
             }
             lobby = new CSteamID(created.m_ulSteamIDLobby);
@@ -215,9 +220,9 @@ namespace Game.Net.Steam
             Finish(ref createDone, true, lobby.m_SteamID.ToString(CultureInfo.InvariantCulture), null);
         }
 
-        private void OnLobbyList(LobbyMatchList_t list, bool ioFailure)
+        private void OnLobbyList(int serial, LobbyMatchList_t list, bool ioFailure)
         {
-            if (search == null) return;
+            if (search == null || serial != searchSerial) return;
             if (ioFailure) search.Error = "Steam lobby search failed.";
             else
                 for (int i = 0; i < list.m_nLobbiesMatching; i++)
@@ -235,16 +240,24 @@ namespace Game.Net.Steam
             TryFinishSearch();
         }
 
-        private void OnLobbyEntered(LobbyEnter_t entered, bool ioFailure)
+        private void OnLobbyEntered(int serial, LobbyEnter_t entered, bool ioFailure)
         {
-            if (joinDone == null) return;
             var id = new CSteamID(entered.m_ulSteamIDLobby);
+            bool ok = !ioFailure
+                && entered.m_EChatRoomEnterResponse == (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess;
+            if (serial != joinSerial || joinDone == null)
+            {
+                // Abandoned request: leave, unless this client is joining or already in that same lobby again.
+                if (ok && id != joining && id != lobby) SteamMatchmaking.LeaveLobby(id);
+                return;
+            }
             Action<bool, LobbyInfo, string> done = joinDone;
             joinDone = null;
-            if (ioFailure || entered.m_EChatRoomEnterResponse != (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
+            joining = CSteamID.Nil;
+            if (!ok)
             {
                 done(false, null, "Could not join the lobby ("
-                    + (ioFailure ? "I/O failure" : ((EChatRoomEnterResponse)entered.m_EChatRoomEnterResponse).ToString()) + ").");
+                    + (ioFailure ? "no answer" : ((EChatRoomEnterResponse)entered.m_EChatRoomEnterResponse).ToString()) + ").");
                 return;
             }
             if (SteamMatchmaking.GetLobbyData(id, KeyGame) != SteamConfig.GameKey)
@@ -293,7 +306,7 @@ namespace Game.Net.Steam
         private void EndSearch(string error)
         {
             if (search == null) return;
-            listResult.Cancel();
+            searchSerial++;
             Action<IReadOnlyList<LobbyInfo>, string> done = search.Done;
             search = null;
             done(new List<LobbyInfo>(), error);
@@ -329,6 +342,25 @@ namespace Game.Net.Steam
 
         private static string NullIfEmpty(string s) => string.IsNullOrEmpty(s) ? null : s;
 
+        // Starts a Steam call with its own CallResult. A call Steam did not start (Invalid) is answered at once as failed.
+        private void Call<T>(SteamAPICall_t handle, Action<T, bool> handler) where T : struct
+        {
+            if (handle == SteamAPICall_t.Invalid)
+            {
+                handler(default, true);
+                return;
+            }
+            CallResult<T> call = null;
+            call = CallResult<T>.Create((result, ioFailure) =>
+            {
+                calls.Remove(call);
+                call.Dispose();
+                handler(result, ioFailure);
+            });
+            calls.Add(call);
+            call.Set(handle);
+        }
+
         private static ELobbyType ToSteam(LobbyVisibility visibility)
         {
             switch (visibility)
@@ -344,14 +376,6 @@ namespace Game.Net.Steam
             Action<bool, string, string> callback = done;
             done = null;
             callback(ok, id, error);
-        }
-
-        private static string ArgumentValue(string[] args, string flag)
-        {
-            if (args == null) return null;
-            for (int i = 0; i + 1 < args.Length; i++)
-                if (string.Equals(args[i], flag, StringComparison.Ordinal)) return args[i + 1];
-            return null;
         }
     }
 }

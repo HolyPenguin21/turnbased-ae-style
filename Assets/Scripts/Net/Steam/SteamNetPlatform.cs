@@ -41,7 +41,7 @@ namespace Game.Net.Steam
                 return false;
             }
             identity = new SteamPlatformIdentity();
-            lobbies = new SteamLobbyService(identity, Environment.GetCommandLineArgs());
+            lobbies = new SteamLobbyService(identity);
             Debug.Log("Steam initialized: " + identity.DisplayName);
             return true;
         }
