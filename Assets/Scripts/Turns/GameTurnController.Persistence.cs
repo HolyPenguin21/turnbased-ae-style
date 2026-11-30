@@ -80,7 +80,6 @@ namespace Game.Turns
             _attachModeActive = false;
             _gameOver = false;
             TurnConfirmed = true;
-            _turnConfirmedFrame = Time.frameCount;
             ConfigureStealthTurnProviders();
             VisionSystem.CurrentViewer = human;
             _accountOutcome.Reset();
