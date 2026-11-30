@@ -13,11 +13,13 @@ namespace Game.Map
         internal enum Kind { Human, Energy, Materials, Tech, Housing, Warehouse, Workshop }
         internal const int VariantCount = 4;
         private const int Interval = 2;
-        // A citadel spreads into at most this many neighbours, one per wave (owner, 2026-11-30):
-        // the new neighbour gets all its districts at once, 2-3 of different kinds as the room
-        // on the citadel's side of it allows.
+        // A citadel spreads into at most this many neighbours (owner, 2026-11-30). Each wave picks
+        // one neighbour - a new one or one already started that still has room - and adds 1-2
+        // districts of kinds it lacks, up to 3 per neighbour (2 where the room allows only two).
         private const int CitadelTargetCount = 4, CitadelTargetLimit = 3, ExtractionTargetLimit = 2;
-        private const float Apothem = 0.8660254f, Clearance = 0.02f;
+        private const int CitadelWaveLimit = CitadelTargetCount * CitadelTargetLimit;
+        // EdgeMargin keeps decorations a little inside the hex outline (owner, 2026-11-30).
+        private const float Apothem = 0.8660254f, Clearance = 0.02f, EdgeMargin = 0.03f;
         // Slots on the source's side of the target hex, in units of the outer radius: u along
         // the shared edge's normal toward the source, v along that edge. Rows nearest the
         // source come first; a decoration never crosses the target's centre line (u >= radius).
@@ -37,15 +39,15 @@ namespace Game.Map
         // of the source as seen from the target (30/210, 90/270, 150/330 degrees).
         private static readonly int[][] CitadelLayouts =
         {
-            new[] { SlotAt(0.60f, -0.22f), SlotAt(0.60f, 0.26f), SlotAt(0.26f, -0.56f) },
-            new[] { SlotAt(0.52f, -0.40f), SlotAt(0.52f, 0.40f) },
-            new[] { SlotAt(0.60f, 0.22f), SlotAt(0.60f, -0.26f), SlotAt(0.26f, 0.56f) },
+            new[] { SlotAt(0.58f, -0.22f), SlotAt(0.58f, 0.26f), SlotAt(0.24f, -0.54f) },
+            new[] { SlotAt(0.52f, -0.38f), SlotAt(0.52f, 0.38f) },
+            new[] { SlotAt(0.58f, 0.22f), SlotAt(0.58f, -0.26f), SlotAt(0.24f, 0.54f) },
         };
         private static readonly int[][] ExtractionLayouts =
         {
-            new[] { SlotAt(0.58f, 0.18f), SlotAt(0.54f, -0.36f) },
-            new[] { SlotAt(0.44f, -0.42f), SlotAt(0.44f, 0.42f) },
-            new[] { SlotAt(0.58f, -0.18f), SlotAt(0.54f, 0.36f) },
+            new[] { SlotAt(0.54f, 0.10f), SlotAt(0.38f, -0.42f) },
+            new[] { SlotAt(0.38f, -0.42f), SlotAt(0.38f, 0.42f) },
+            new[] { SlotAt(0.54f, -0.10f), SlotAt(0.38f, 0.42f) },
         };
 
         [Serializable] internal sealed class SavedState { public SavedSource[] Sources; }
@@ -109,9 +111,9 @@ namespace Game.Map
         internal static bool IsExtraction(BuildingData building) =>
             building != null && !building.IsBase && !building.IsStartingCitadel && !building.HasTieredUnlock;
         private static bool IsSource(BuildingData building) => building != null && (building.IsStartingCitadel || IsExtraction(building));
-        private static int WaveLimit(BuildingData building) => building.IsStartingCitadel ? CitadelTargetCount : 2;
+        private static int WaveLimit(BuildingData building) => building.IsStartingCitadel ? CitadelWaveLimit : 2;
         internal static bool IsCitadel(Kind kind) => kind >= Kind.Housing;
-        internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.23f : 0.26f;
+        internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.22f : 0.26f;
         private static int TargetLimit(Kind kind) => IsCitadel(kind) ? CitadelTargetLimit : ExtractionTargetLimit;
 
         // Slot position relative to the target hex centre, in map x/z units of the outer radius.
@@ -224,18 +226,28 @@ namespace Game.Map
             }
             if (building.IsStartingCitadel)
             {
-                // One new neighbour per wave, filled with one district of each kind that fits.
-                var occupiedTargets = source.Decorations.Select(entry => entry.Target).Distinct().ToList();
-                if (occupiedTargets.Count >= CitadelTargetCount)
-                    return false;
-                foreach (HexCoord target in candidates)
+                // One neighbour per wave: a started one with room or, while fewer than
+                // CitadelTargetCount are started, a new one - chosen at random.
+                var started = source.Decorations.Select(entry => entry.Target).Distinct().ToList();
+                var options = started.Where(target => Occupancy(target) < CitadelTargetLimit).ToList();
+                if (started.Count < CitadelTargetCount)
+                    options.AddRange(candidates.Where(target => !started.Contains(target)));
+                for (int i = options.Count - 1; i > 0; i--)
                 {
-                    if (occupiedTargets.Contains(target))
-                        continue;
-                    bool grew = false;
-                    for (int i = 0; i < CitadelTargetLimit; i++)
-                        grew |= PlaceAt(source, CitadelKind(seed, target, i), target, ref random);
-                    if (grew)
+                    int j = random.Next(i + 1);
+                    (options[i], options[j]) = (options[j], options[i]);
+                }
+                foreach (HexCoord target in options)
+                {
+                    int wanted = 1 + random.Next(2), added = 0;
+                    for (int i = 0; i < CitadelTargetLimit && added < wanted; i++)
+                    {
+                        Kind district = CitadelKind(seed, target, i);
+                        if (!source.Decorations.Exists(entry => entry.Target.Equals(target) && entry.Kind == district)
+                            && PlaceAt(source, district, target, ref random))
+                            added++;
+                    }
+                    if (added > 0)
                         return true;
                 }
                 return false;
@@ -316,7 +328,7 @@ namespace Game.Map
             for (int i = 0; i < 6; i++)
             {
                 double angle = Math.PI * i / 3;
-                if (u * Math.Cos(angle) + v * Math.Sin(angle) + radius + Clearance > Apothem)
+                if (u * Math.Cos(angle) + v * Math.Sin(angle) + radius + Clearance + EdgeMargin > Apothem)
                     return false;
             }
             var point = Offset(source, target, slot);
