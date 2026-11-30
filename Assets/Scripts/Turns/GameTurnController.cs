@@ -535,44 +535,7 @@ namespace Game.Turns
                 endTurnButton.interactable = TurnConfirmed && !InputBlocked && !_attachModeActive;
         }
 
-        // The same physical Enter press that just dismissed popupPanel's "Your turn, X"
-        // popup — Unity's own Submit action fires on Enter too, straight to whichever Selectable
-        // is currently selected, entirely separate from PopupPanelUI's own Update (that one
-        // only polls Space, see its own comment) — must never ALSO end the turn below in that
-        // same frame. OnTurnConfirmed flips endTurnButton.interactable to true synchronously as
-        // part of handling that Submit, so without this guard the Enter-key poll right below sees
-        // an already-interactable button and a still-true wasPressedThisFrame for the very same
-        // keypress, ending the turn before the player ever got to act on it (see the user's own
-        // report: one Enter both dismissed the turn-start message and skipped the turn outright).
-        private int _turnConfirmedFrame = -1;
-
-        // Enter ends the human's turn whenever the button itself would currently accept a
-        // click — active AND interactable, so this can't fire during an AI/Neutral pass or
-        // before the button's own listener is wired up for the new current player. Only the
-        // keyboard poll itself has to stay per-frame (Unity's Input System has no "was this key
-        // pressed" event to subscribe to) — the button's own interactable state above no longer
-        // does.
-        private void Update()
-        {
-            UIFocusUtility.KeepFocusWithinModal();
-            if (UIFocusUtility.IsGameplayShortcutBlocked) return;
-            if (endTurnButton == null || !endTurnButton.gameObject.activeInHierarchy || !endTurnButton.interactable)
-                return;
-            if (Keyboard.current == null)
-                return;
-            if (!Keyboard.current.enterKey.wasPressedThisFrame && !Keyboard.current.numpadEnterKey.wasPressedThisFrame)
-                return;
-            // Typing an army's new name (RenameArmyPopupUI) can easily include a space or land
-            // on Enter — this must never also end the turn. Checked only once Enter is
-            // actually confirmed pressed, not every frame — the EventSystem/GetComponent
-            // lookup isn't free.
-            if (UIFocusUtility.IsTextFieldFocused())
-                return;
-            if (_turnConfirmedFrame == Time.frameCount)
-                return;
-            Game.Audio.GameAudioManager.Instance?.PlayClick();
-            OnEndTurnClicked();
-        }
+        private void Update() => UIFocusUtility.KeepFocusWithinModal();
 
         // Called once, right after every player has placed their citadel.
         internal void InitializeNewMatchState()
@@ -920,7 +883,6 @@ namespace Game.Turns
         {
             PlayerRootRegistry.FindFor(CurrentPlayer)?.BeginTradeTurn();
             TurnConfirmed = true;Phase=StrategicTurnPhase.Ready;
-            _turnConfirmedFrame = Time.frameCount;
             // OnTurnConfirmed already hid the handoff. Do not hide a report that may have
             // opened since then, and respect any still-open modal when enabling End Turn.
             if (CurrentPlayer != null)
@@ -951,8 +913,14 @@ namespace Game.Turns
 
         private void OnEndTurnClicked()
         {
+            // End Turn is a mouse action only: a keyboard Submit (Enter) on a selected button never ends the turn.
+            var kb = Keyboard.current;
+            if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) return;
             if (!TurnConfirmed || InputBlocked || _attachModeActive || UIFocusUtility.ClosedThisFrame
                 || UIFocusUtility.Blocks(ModalBlock.EndTurn)) return;
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events != null && endTurnButton != null && events.currentSelectedGameObject == endTurnButton.gameObject)
+                events.SetSelectedGameObject(null);
             Game.UI.TutorialHintController.Complete(Game.UI.TutorialHintId.EndTurn);
             AdvanceToNextPlayer();
         }

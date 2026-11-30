@@ -69,7 +69,6 @@ namespace Game.Turns
                 if (CurrentPlayer != human) return;
                 popupPanel?.Hide();
                 TurnConfirmed = true;
-                _turnConfirmedFrame = Time.frameCount;
                 RecomputeBlockedState();
                 TurnStateChanged?.Invoke();
             });
