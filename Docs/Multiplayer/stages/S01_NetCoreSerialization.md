@@ -164,7 +164,9 @@ namespace Game.Net
    любое `NetProtocolException`/`InvalidDataException` → `false` с текстом.
 4. `NetChunker.Split`: кадр делится на куски по `ChunkSize`; каждый кусок — сообщение `Chunk`
    (`Messages.md` §3.1, класс `Chunk` объявить здесь же в `Messages/SessionMessages.cs` — остальные сообщения сессии в S02);
-   `Sha256` всего кадра — только в куске `Index == 0`. `NetChunkAssembler.TryAdd`: ключ `TransferId`; собирает по `Index`;
+   `Sha256` всего кадра — только в куске `Index == 0`. **Один экземпляр `NetChunkAssembler` собирает передачи одного
+   соединения** (сессия держит по сборщику на соединение — S02; `TransferId` уникален только в пределах отправителя).
+   `NetChunkAssembler.TryAdd`: ключ `TransferId`; собирает по `Index`;
    когда все `Count` получены — склеивает, сверяет `TotalLength` и sha256 (`System.Security.Cryptography.SHA256`);
    `DropExpired` удаляет передачи старше `ChunkTimeoutMs`.
 5. Не делать никаких сообщений, кроме `Chunk` (остальные — S02 и далее).

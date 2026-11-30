@@ -70,7 +70,8 @@ namespace Game.Multiplayer
     public static class MatchSnapshotApplier
     {
         public static bool CanApplyInPlace(out string why);   // false: идёт бой/анимация движения/модальное окно решения
-        public static void ApplyInPlace(MatchSnapshotEnvelope e, bool mayAct);
+        public static void ApplyInPlace(MatchSnapshotEnvelope e, bool mayAct,
+            Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled);
     }
 }
 ```
@@ -103,11 +104,11 @@ namespace Game.Multiplayer
        ClearSelection();   // существующий метод снятия выделения гекса (найти; если нет — сбросить поля выделения)
    }
    ```
-4. **`ApplyInPlace(e, mayAct)`:**
+4. **`ApplyInPlace(e, mayAct, validation)`:**
    ```text
-   result = TryAccept(e, out source, out err)                   // вся проверка ДО очистки сцены
+   result = TryAccept(e, validation, out source, out err)       // вся проверка ДО очистки сцены, с режимом вызывающего
    IgnoredDuplicate → return; Rejected → CanonRequest; return
-   if (!CanApplyInPlace(out why)) → ApplyByReload(e, mayAct); return
+   if (!CanApplyInPlace(out why)) → ApplyByReload(e, mayAct, validation); return
    SceneLoadCurtain: затемнение 0.15 с без картинки (существующий API кривой затемнения; без нового UI)
    try:
        foreach reset in список шага 3: reset.ResetForSnapshot()
@@ -116,7 +117,7 @@ namespace Game.Multiplayer
        GameSession.TryPrepareRestore(source, config, out err, e.Phase, mayAct) — ошибка → throw
        MatchRestoreCoordinator.RestoreInto(GameSession.PendingRestore, …)   // внутри CompleteRestore, MarkRunning, OnRestoreCompleted
    catch ex:
-       лог; ApplyByReload(e, mayAct)                             // ApplyByReload ЗАНОВО декодирует e.SaveBytes (источник одноразовый)
+       лог; ApplyByReload(e, mayAct, validation)                 // ЗАНОВО декодирует e.SaveBytes с тем же режимом (источник одноразовый)
    finally: снять затемнение
    ```
    Поколение матча: `ResetForNewMatch` идёт через путь, который увеличивает `GameSession.Generation` (проверить; если нет —
@@ -131,6 +132,7 @@ namespace Game.Multiplayer
 ## 5. Тесты
 | Тест | Дано → Действие → Ожидание |
 |---|---|
+| `FinalSubmissionApplyPathsTests` (приёмка S11b для обоих путей) | победный снимок (`TurnSubmitted.Final`) применяется на хосте (а) на месте, (б) через откат на перезагрузку (искусственное исключение после очистки) → оба раза восстановление проходит (режим `FinalTurnSubmission` дошёл до каждого `Decode`), `MatchFinished` разослан ровно один раз |
 | `InPlaceApplyRulesTests.CannotApplyDuringBattle` | условия с идущим боем → `CanApplyInPlace == false` |
 | `…FallbackRedecodes` (фиктивный применитель, исключение после очистки) | `ApplyByReload` получил конверт и декодировал заново (счётчик вызовов `Decode` = 2) |
 | существующие `MatchRestore*`, `MatchSave*` | зелёные (рефактор шага 2) |

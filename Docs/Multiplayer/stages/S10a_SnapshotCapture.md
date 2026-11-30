@@ -25,6 +25,7 @@
 | Файл | Содержимое |
 |---|---|
 | `Assets/Scripts/Turns/SnapshotPhase.cs` | `enum SnapshotPhase { Settled = 0, AwaitingConfirmation = 1 }` |
+| `Assets/Scripts/Saves/MatchSaveValidation.cs` | `enum MatchSaveValidation { Settled, FinalTurnSubmission }` — режим проверки снимка; правило для `FinalTurnSubmission` добавит S11b, здесь — только протаскивание параметра |
 | `Assets/Scripts/Net/Core/Messages/CanonMessages.cs` | `SnapshotEnvelopeDto` + сообщения `Messages.md` §3.4 (регистрация) |
 | `Assets/Scripts/Multiplayer/MatchSnapshotService.cs` | захват, упаковка, приём (без применения — S10b) |
 | `Assets/Editor/Tests/Core/MatchSaveTestWorld.cs` | общие помощники, вынесенные из `MatchSaveIntegrationTests` (если нужны двум файлам) |
@@ -69,7 +70,8 @@ namespace Game.Multiplayer
         public static MatchSnapshotEnvelope Capture(Game.Turns.SnapshotPhase phase, string leaseHolderPlayerId);
         public enum AcceptResult { Accepted, IgnoredDuplicate, Rejected }
         // Проверки Protocol.md §5 по порядку; при Accepted — декодированный источник с уже применённым OnlineControlMapper
-        public static AcceptResult TryAccept(MatchSnapshotEnvelope e, out Game.Setup.IMatchRestoreSource source, out string error);
+        public static AcceptResult TryAccept(MatchSnapshotEnvelope e, Game.Saves.MatchSaveValidation validation,
+            out Game.Setup.IMatchRestoreSource source, out string error);
     }
 }
 ```
@@ -105,8 +107,15 @@ namespace Game.Multiplayer
    result.CurrentViewerId = perspective != null ? perspective.PlayerId : vision.CurrentViewerId;
    ```
    `MatchSaveCodec.Capture(GameConfig, HexMap, GameTurnController, HexSelectionController, SnapshotPhase phase = Settled,
-   PlayerSetupData perspective = null)`: `turns.CanSaveMatch(out reason, phase)` (оба вызова), `turns.CaptureTurnState(phase)`,
-   `MatchPresentationCodec.Capture(..., perspective)`. `VisionSystem.CurrentViewer` **не меняется**.
+   PlayerSetupData perspective = null, MatchSaveValidation validation = MatchSaveValidation.Settled)`:
+   `turns.CanSaveMatch(out reason, phase)` (оба вызова), `turns.CaptureTurnState(phase)`,
+   `MatchPresentationCodec.Capture(..., perspective)`, самопроверка `Decode(bytes, config, validation)`.
+   `VisionSystem.CurrentViewer` **не меняется**.
+   **Режим проверки протаскивается через весь путь декодирования** (каждое декодирование снимка получает режим явно):
+   `MatchSaveCodec.Decode(byte[] bytes, GameConfig config, MatchSaveValidation validation = Settled)` →
+   `new MatchFileRestoreSource(data, config, validation)` → `MatchSaveCodec.ValidateData(data, config, validation)`
+   (проверка идёт в конструкторе источника; `GameSession.ValidateRestore` её не повторяет). В этом этапе `ValidateData`
+   параметр только принимает; правило для `FinalTurnSubmission` — S11b. Все существующие вызовы — режим по умолчанию.
 5. **`MatchSnapshotService.Capture(phase, leaseHolder)`:** сцену находит так же, как `MatchSaveApplication.ForScene`
    (`GameConfig`, `HexMap`, `GameTurnController`, `HexSelectionController`):
    ```csharp
@@ -122,7 +131,7 @@ namespace Game.Multiplayer
    if e.MatchId != NetMatchContext.MatchId → Rejected
    if e.SchemaHash != MatchSaveSchema.Hash → Rejected
    if Sha256(e.SaveBytes) != e.Sha256 → Rejected
-   try source = MatchSaveCodec.Decode(e.SaveBytes, config) catch → Rejected
+   try source = MatchSaveCodec.Decode(e.SaveBytes, config, validation) catch → Rejected
    if source.MatchId != e.MatchId || source.Turn.CurrentPlayerId != e.PerspectivePlayerId → Rejected
    OnlineControlMapper.Apply(source.Players, NetMatchContext.LocalPlayerId)
    → Accepted   (LastAppliedCanonSeq обновляет S10b после успешного применения)

@@ -67,9 +67,14 @@ internal static bool PendingResumeMayAct { get; }
 ```
 `MatchSnapshotService` (добавить):
 ```csharp
-public static MatchSnapshotEnvelope PublishCanon(MatchSnapshotEnvelope e);   // только хост: CanonSeq = ++lastPublished, LastPublished = e
-public static MatchSnapshotEnvelope LastPublished { get; }                    // хост: для переподключения и сейва
-public static void ApplyByReload(MatchSnapshotEnvelope e, bool mayAct);      // всегда заново декодирует e.SaveBytes
+// Нумерация и канон на хосте — две операции:
+public static long ReserveCanonSeq();                                         // только хост: ++lastSeq; LastPublished НЕ меняется
+public static void CommitCanon(MatchSnapshotEnvelope e);                       // только хост: LastPublished = e (e.CanonSeq уже зарезервирован)
+// Снимок текущего мира самого хоста (он уже канон): Reserve + Commit сразу.
+public static MatchSnapshotEnvelope PublishCanon(MatchSnapshotEnvelope e);   // e.CanonSeq = ReserveCanonSeq(); CommitCanon(e); return e
+public static MatchSnapshotEnvelope LastPublished { get; }                    // только принятый и восстановленный канон: переподключение, сейв
+public static void ApplyByReload(MatchSnapshotEnvelope e, bool mayAct,
+    Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled);   // всегда заново декодирует e.SaveBytes с этим режимом
 public static event System.Action<long> CanonApplied;                         // после OnRestoreCompleted, аргумент — seq
 ```
 
@@ -130,9 +135,9 @@ public static event System.Action<long> CanonApplied;                         //
    turns.TurnAuthority?.OnRestoreCompleted(phase);   // НОВОЕ: единственная точка после полного восстановления
    ```
    (фазу запомнить в локальной переменной до `CompleteRestore`, который сбрасывает pending-поля).
-4. **`ApplyByReload(e, mayAct)`:**
+4. **`ApplyByReload(e, mayAct, validation)`:**
    ```text
-   result = TryAccept(e, out source, out err)
+   result = TryAccept(e, validation, out source, out err)
    IgnoredDuplicate → return; Rejected → лог + CanonRequest(LastAppliedCanonSeq) + return
    NetMatchContext.EndsWithSession = false            // ClearMatch при смене сцены не завершает онлайн-контекст
    GameSession.TryPrepareRestore(source, config, out err, e.Phase, mayAct)
@@ -141,7 +146,10 @@ public static event System.Action<long> CanonApplied;                         //
    (после загрузки: OnRestoreCompleted → LastAppliedCanonSeq = pendingSeq; EndsWithSession = true; CanonApplied(seq))
    ```
    Источник одноразовый (`MatchRestoreCoordinator` «consumes the source once») — повторная попытка всегда заново
-   декодирует `e.SaveBytes`.
+   декодирует `e.SaveBytes` **с тем же режимом `validation`**.
+   `PublishCanon` используется только для снимков текущего мира хоста (начало хода его человека и т.п.). Снимок, который хост
+   ещё только применяет (сдача хода клиента, S11a), получает номер через `ReserveCanonSeq`, а каноном (`CommitCanon`)
+   становится лишь после успешного `OnRestoreCompleted`.
 5. **`OnlineTurnCoordinator : ITurnAuthority`** (в этом этапе):
    - `OnHumanTurnStarting(player)`: хост и `player.Control == LocalHuman` → `e = Capture(AwaitingConfirmation, null)` →
      `PublishCanon(e)` → `Host.Broadcast(CanonUpdate{e})`. (Удалённый человек — S11a.)

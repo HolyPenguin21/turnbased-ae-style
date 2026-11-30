@@ -22,7 +22,6 @@
 ### Создать
 | Файл | Содержимое |
 |---|---|
-| `Assets/Scripts/Saves/MatchSaveValidation.cs` | `enum MatchSaveValidation { Settled, FinalTurnSubmission }` |
 | `Assets/Scripts/Net/Core/Messages/ResultMessages.cs` | `PlayerEliminated`, `MatchFinished` (+ регистрация) |
 | тесты §5 | |
 ### Изменить
@@ -30,7 +29,7 @@
 |---|---|
 | `Turns/GameTurnController.cs` | разделить `EliminatePlayer`; `ConcludeRemoteTurn` с выбыванием |
 | `Turns/ITurnAuthority.cs` | `OnPlayerEliminated`, `OnMatchFinished`, `IsLeaseHolderClient`, `RequestAutoSubmit` |
-| `Saves/MatchSaveCodec.cs`, `Saves/MatchFileRestoreSource.cs` | режим проверки |
+| `Saves/MatchSaveCodec.cs` | правило для `FinalTurnSubmission` в `ValidateData` (параметр протянут в S10a) |
 | `Multiplayer/MatchSnapshotService.cs`, `TurnLeaseRules.cs`, `OnlineTurnCoordinator.cs` | финальная сдача, рассылка итога |
 ### Запрещено трогать
 `StrategicTurnEffects.Eliminate` (правила выбывания), `ExplosionAttack`, награды (S20).
@@ -124,8 +123,10 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    if ((!finalTurn && living.Length < 2) || living.Any(p => !data.turn.PlayerOrder.Contains(p.PlayerId)))
        throw new ArgumentException("The saved turn omits a living participant or the match has finished.");
    ```
-   Протащить `validation`: `Capture` → `Decode(bytes, config, validation)` → `new MatchFileRestoreSource(data, config, validation)` →
-   `ValidateData(data, config, validation)`. Все существующие вызовы — режим по умолчанию.
+   Параметр `validation` уже протянут через `Capture` → `Decode` → `MatchFileRestoreSource` → `ValidateData` и через
+   `TryAccept` → `ApplyByReload` (S10a, S10b) и `ApplyInPlace` (S12) — здесь меняется только условие выше. Проверить поиском,
+   что **каждый** вызов `Decode` на пути принятия финальной сдачи получает режим из `TurnSubmitted.Final` (`AcceptSubmission`,
+   `ApplyByReload`, `ApplyInPlace` и их откат на перезагрузку).
 4. **Финальная сдача у клиента.** `OnlineTurnCoordinator.RequestAutoSubmit(final)`: каждый кадр, пока не сдано,
    `if (turns.CanSaveMatch(out _))` → как `TrySubmitLocalTurn`, но `Capture(..., validation: final ? FinalTurnSubmission : Settled)`
    и `TurnSubmitted.Final = final`. Ход блокируется (`Phase = ExternalTurn`) так же, как при End Turn.
@@ -134,8 +135,8 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    `TurnLeaseRules.Validate` дополнительно: `m.Final` допустим, только если в каноне начала хода живых было ≥ 2
    (`lease.EliminatedBefore.Length <= players - 2`) и в снимке остался один живой — арендатор; иначе `StateMismatch`.
    Применение и порядок — как обычно (S11a); `ConcludeRemoteTurn` даёт `MatchFinished`; `AdvanceAfterRemoteTurn` не вызывается;
-   канон после этого не публикуется. Применение финального снимка на хосте: `TryPrepareRestore` использует источник,
-   декодированный с тем же режимом (`ApplyByReload` получает режим параметром).
+   канон после этого не публикуется. Применение финального снимка на хосте идёт с режимом `FinalTurnSubmission` по всему
+   пути (S11a `applyContext.validation`).
 6. **Рассылка итога** (`OnlineTurnCoordinator`, хост): `OnPlayerEliminated(p)` → `Broadcast(PlayerEliminated{p.PlayerId, round})`
    + `ChatBridge.PostSystem("<name> was eliminated")`; `OnMatchFinished(w)` → `Broadcast(MatchFinished{w?.PlayerId, round})`.
    Клиент: `PlayerEliminated` → `ShowSpawnHint`-текст и строка чата; `MatchFinished` → попап «<ник> wins» / «You win» /

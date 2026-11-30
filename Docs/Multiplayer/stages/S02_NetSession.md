@@ -168,9 +168,14 @@ namespace Game.Net
    для каждого события:
      Connected    → OnConnected(conn, ev.RemotePeer)
      Disconnected → OnDisconnected(conn, ev.Reason)
-     Data         → если тип кадра Chunk: assembler.TryAdd(...); если собран — обработать собранный кадр
+     Data         → если тип кадра Chunk: assemblers[conn].TryAdd(...); если собран — обработать собранный кадр
                     codec.TryDecode(frame) ? Dispatch(message, PeerOf(conn)) : Close(conn, "protocol")
-   assembler.DropExpired(nowMs); OnTick(nowMs)
+   для каждого сборщика: DropExpired(nowMs); OnTick(nowMs)
+   ```
+   Сборщик фрагментов — **на соединение**: `Dictionary<NetConnectionId, NetChunkAssembler> assemblers` (создаётся на
+   `Connected`, удаляется на `Disconnected`). `TransferId` уникален только у отправителя: два клиента могут одновременно
+   прислать кадры с одинаковым id, и общий сборщик смешал бы их фрагменты.
+   ```text
    ```
    Диспетчер — `Dictionary<Type, List<Delegate>>`; неизвестный тип — лог через `Action<string> Log` (поле, по умолчанию null).
 4. **`HostSession`:**
@@ -213,6 +218,7 @@ namespace Game.Net
 | `…ReconnectSameSlot` | после обрыва `Reconnect(resume)` → тот же `SlotIndex`, `MemberReturned` с тем же `resume` |
 | `…TokenWithOtherPeerRejected` | токен A, транспорт с peer B → `Reject(TokenPeerMismatch)` |
 | `…HostLeftIsDistinct` | хост шлёт `Disconnect(HostLeft)` → у клиента `HostLeft`, `ConnectionLost` не вызван |
+| `SessionRelayTests.ParallelSameTransferIdSeparate` | клиенты A и B одновременно шлют хосту по кадру 600 КБ с одинаковым `TransferId`, фрагменты перемешаны → хост собрал оба кадра целыми, содержимое не смешано |
 | `SessionRelayTests.LargeFrameArrives` | клиент A → хост → B кадр 1 МБ → B получил целым |
 | `KickTests.KickRevokesToken` | Kick → клиент получил `Kick`; вход с тем же токеном → `Reject(Kicked)` |
 
