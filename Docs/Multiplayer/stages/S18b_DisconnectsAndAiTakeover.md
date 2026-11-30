@@ -84,6 +84,7 @@ namespace Game.Ai
    начале хода/решения/боя.
 3. **`OnMemberReturned(peer, resume)`** — строго по трём веткам Protocol.md §3.9 (до разбора канон **не** слать):
    ```text
+   0: TrySendFinished(peer) (S11b) → матч окончен: только MatchFinished, ветки не разбираются, MatchResumed не нужен; return
    B: resume.PendingSubmissionId != null → ничего не слать; клиент повторит TurnSubmitted (журнал S11a ответит; Applying — подождёт)
    A: resume.ActiveLeaseId == активная аренда этого игрока → ничего не слать; аренда та же
    C: иначе → CanonUpdate(LastPublished); если игрок — арендатор → новая аренда (как отказ в S11a)
@@ -122,16 +123,22 @@ namespace Game.Ai
    потеряна, а после неё проверка снимка (`ValidateHumanTurn`) не прошла бы:
    ```text
    ReplaceLeaseHolderWithAi(playerId):
-     LeaseRevoked(HostDecision) арендатору (если подключён); journal.Close(lease)
-     replacePending = playerId
-     ApplyByReload(lease.StartCanon, mayAct: false)        // канон начала его хода; S12 — ApplyInPlace; LastPublished не меняется
-   OnRestoreCompleted (replacePending != null):
-     player = GameSession.Players.Find(p => p.PlayerId == replacePending)      // объект ИЗ ВОССТАНОВЛЕННОГО мира
+     если hostRestore != null → отложить (S11a: проверить заново после OnRestoreCompleted; если ход уже принят —
+                                 игрок больше не арендатор → ветка «не арендатор» ниже)
+     lease = journal.Active
+     LeaseRevoked(HostDecision) арендатору (если подключён); journal.Close(lease.LeaseId)
+     hostRestore = { ReplaceWithAi, PlayerId = playerId }                 // до вызова применения (S11a)
+     MatchSnapshotService.RestoreHostCanon(lease.StartCanon)  // откат СВОЕГО мира к канону начала его хода — НЕ ApplyByReload:
+                                                              // после повторной выдачи аренды (S11a RegrantLease) хост уже
+                                                              // применил этот конверт, и ApplyByReload вернул бы IgnoredDuplicate
+                                                              // → OnRestoreCompleted не наступил бы, AI не запустился бы.
+                                                              // S12 — на месте; LastPublished не меняется
+   OnRestoreCompleted, ctx.Kind == ReplaceWithAi (ветка в диспетчере S11a; hostRestore уже сброшен диспетчером):
+     player = GameSession.Players.Find(p => p.PlayerId == ctx.PlayerId)       // объект ИЗ ВОССТАНОВЛЕННОГО мира
      ConvertToAi(player)                                                        // блок ниже
      PlayerRootRegistry.FindFor(player)?.BeginTradeTurn()   // торговля: BeginPlayer открывает её только AI, а в каноне он
                                                             // был человеком; BeginPlayer повторно НЕЛЬЗЯ (движение, ПВО, стелс)
      turns.PresentAiTurnStart(player)                       // AI-ветка без повторных стартовых эффектов
-     replacePending = null
    ```
    **Не арендатор** (его ход сейчас не идёт) — конвертация сразу, без восстановления: `ConvertToAi(GameSession.Players.Find(...))`.
    Блок `ConvertToAi(player)` (общий для обоих случаев и для S19):
@@ -163,11 +170,14 @@ namespace Game.Ai
 | `ReconnectBranchTests.BranchA_NoCanon` | обрыв посреди хода, `ActiveLeaseId` совпадает → хост не шлёт `CanonUpdate`/`LeaseGranted`; действия хода сохранены |
 | `…BranchB_PriorityOverA` | есть и `ActiveLeaseId`, и `PendingSubmissionId` → ветка B; ход принят один раз |
 | `…DropAfterSubmitBeforeAccepted` | обрыв после `TurnSubmitted` до `TurnAccepted` → после возврата тот же `SubmissionId`, ход принят один раз |
-| `…BranchC_CanonAndLease` | пустой `resume` у арендатора → `CanonUpdate` + новая `LeaseGranted` |
+| `…BranchC_CanonAndLease` | пустой `resume` у арендатора → `CanonUpdate` + новая `LeaseGranted` (после `OnRestoreCompleted` отката хоста, S11a `RegrantLease`) |
 | `…DuplicateCanonIgnored` | клиент получил канон с тем же seq → `IgnoredDuplicate`, `CanonRequest` не отправлен |
 | `…HostLeftVsConnectionLost` | `MatchAborted(HostLeft)` → выход; транспортный обрыв → состояние сохранено |
 | `ReplaceWithAiTests.AiPlaysTurn` (EditMode, фикстуры AI) | замена → `AiTurnController.RunTurn` для игрока проходит без исключений; рука перенесена (число карт, ключи, RuntimeId) |
 | `…LeaseHolderReplacedAfterRestore` | арендатор заменён во время своего хода → после восстановления `StartCanon` игрок в `GameSession.Players` (новый объект) имеет `Control == Ai`, рука — `AiHandData`, торговля открыта, ход идёт как AI; старый объект игрока не использовался |
+| `…ReplaceAfterRegrant` (фиктивный применитель с фильтром дубликатов S10a и `LastAppliedCanonSeq` S10b) | отказ → `RegrantLease` (хост применил `e2`, `LastApplied == e2.seq`) → хост выбирает «Replace with AI» → откат хоста **выполнен** (`OnRestoreCompleted` вызван), игрок — AI, `PresentAiTurnStart` вызван один раз; `IgnoredDuplicate` не возникал |
+| `…ReplaceDuringApplyingDeferred` | отправка арендатора в `Applying` → «Replace with AI» → откат не начат; после `OnRestoreCompleted` ход принят, игрок конвертирован как не-арендатор (без отката) |
+| `ReconnectBranchTests.ReturnAfterFinishResultOnly` | матч окончен; возврат с любым `resume` → только `MatchFinished`; нет `CanonUpdate`, `LeaseGranted`, `MatchResumed` |
 | `…TradeOpenedOnStartingTurn` | замена на старте хода → `TradeTurnOpen == true`; первый обмен ресурсов AI проходит; движение/ПВО не сброшены повторно |
 | `…SaveAcceptsReplacedPlayer` | после замены снимок → `Decode` (тип руки = AI при `IsHuman == false`) без ошибок |
 
@@ -177,11 +187,17 @@ namespace Game.Ai
 ## 7. Критерии приёмки
 - [ ] Тесты §5 зелёные. - [ ] Временные строки S11c/S13b сняты в PROGRESS.md.
 - [ ] Канон при возврате отправляется только в ветке C (поиск отправок `CanonUpdate` в обработчике возврата).
+- [ ] Первая строка обработчика возврата — `TrySendFinished(peer)`.
+- [ ] Замена арендатора откатывает мир только через `RestoreHostCanon` (в `DisconnectCoordinator`/`AiTakeover`/`OnlineTurnCoordinator`
+  нет `ApplyByReload(lease.StartCanon` и `ApplyInPlace(lease.StartCanon`).
 
 ## 8. Ручная проверка (владелец)
 Закрыть клиента посреди своего хода → пауза у всех; запуск → Rejoin → ход заново. Выдернуть сеть на 20 с посреди хода → ход
 продолжается с теми же действиями. Выдернуть сеть сразу после End Turn → после возврата ход принят один раз. «Replace with AI» →
 AI доигрывает, торговля у него работает. Хост закрыл игру → клиенты в меню с сообщением.
+Повторная выдача аренды, затем откат (два отдельных прогона, лобби с таймером 2 мин): закрыть клиента посреди своего хода →
+Rejoin → новая аренда (повторная выдача) → (а) снова закрыть клиента → «Replace with AI» → AI ходит, матч идёт дальше;
+(б) после Rejoin бездействовать до дедлайна + 90 с (автосдачу отключить отладкой) → ход пропущен у всех, следующий ход начался.
 
 ## 9. Стоп-условия
 `RestoreCanonical` не принимает существующие экземпляры карт → стоп. Ход AI после замены падает → стоп с логом.

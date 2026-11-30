@@ -33,7 +33,7 @@
 | `Turns/GameTurnController.cs` | вынести `PresentHumanTurnStart`; вызов `TurnAuthority?.OnHumanTurnStarting` в `BeginPlayerTurn`; свойство `TurnAuthority` |
 | `Core/GameSession.Restore.cs` | `TryPrepareRestore(..., phase, mayAct)`, `PendingResumePhase/MayAct` |
 | `Setup/MatchRestoreCoordinator.cs` | передать фазу/право в `ResumeGame`; вызвать `TurnAuthority?.OnRestoreCompleted` после `MarkRunning` |
-| `Multiplayer/MatchSnapshotService.cs` | `PublishCanon`, `ApplyByReload`, `CanonApplied` |
+| `Multiplayer/MatchSnapshotService.cs` | `ReserveCanonSeq`, `CommitCanon`, `PublishCanon`, `ApplyByReload`, `RestoreHostCanon`, `CanonApplied` |
 ### Запрещено трогать
 Аренда хода и End Turn клиента (S11a), формат сейва, хотсит-ветки (`ResumeSeatAfterLoad` — только офлайн, без изменений).
 
@@ -74,7 +74,13 @@ public static void CommitCanon(MatchSnapshotEnvelope e);                       /
 public static MatchSnapshotEnvelope PublishCanon(MatchSnapshotEnvelope e);   // e.CanonSeq = ReserveCanonSeq(); CommitCanon(e); return e
 public static MatchSnapshotEnvelope LastPublished { get; }                    // только принятый и восстановленный канон: переподключение, сейв
 public static void ApplyByReload(MatchSnapshotEnvelope e, bool mayAct,
-    Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled);   // всегда заново декодирует e.SaveBytes с этим режимом
+    Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled,   // всегда заново декодирует e.SaveBytes с этим режимом
+    bool hostRollback = false);                                                          // true передаёт только RestoreHostCanon
+// Только хост: ЯВНЫЙ откат собственного мира к уже опубликованному канону (повторная выдача аренды, ошибка применения
+// сдачи, таймаут хода S18a, замена арендатора на AI S18b). Не проходит фильтр дубликатов входящих снимков: хост мог уже
+// применить этот же конверт (тот же CanonSeq), и откат всё равно обязан выполниться и закончиться OnRestoreCompleted.
+// = ApplyByReload(e, mayAct: false, Settled, hostRollback: true); S12 переключает на ApplyInPlace с тем же флагом.
+public static void RestoreHostCanon(MatchSnapshotEnvelope e);
 public static event System.Action<long> CanonApplied;                         // после OnRestoreCompleted, аргумент — seq
 ```
 
@@ -135,16 +141,24 @@ public static event System.Action<long> CanonApplied;                         //
    turns.TurnAuthority?.OnRestoreCompleted(phase);   // НОВОЕ: единственная точка после полного восстановления
    ```
    (фазу запомнить в локальной переменной до `CompleteRestore`, который сбрасывает pending-поля).
-4. **`ApplyByReload(e, mayAct, validation)`:**
+4. **`ApplyByReload(e, mayAct, validation, hostRollback)`:**
    ```text
-   result = TryAccept(e, validation, out source, out err)
-   IgnoredDuplicate → return; Rejected → лог + CanonRequest(LastAppliedCanonSeq) + return
+   result = TryAccept(e, validation, out source, out err, hostRollback)
+   IgnoredDuplicate → return                          // при hostRollback сюда не попасть: фильтр пропущен
+   Rejected:
+     hostRollback → Debug.LogError("[MP] host rollback rejected: " + err); throw InvalidOperationException(err)
+                    // байты своего же канона уже проходили проверку — это ошибка кода; CanonRequest хост не шлёт
+     иначе        → лог + CanonRequest(LastAppliedCanonSeq) + return
    NetMatchContext.EndsWithSession = false            // ClearMatch при смене сцены не завершает онлайн-контекст
    GameSession.TryPrepareRestore(source, config, out err, e.Phase, mayAct)
    pendingSeq = e.CanonSeq
    SceneLoadCurtain.LoadScene(SceneNames.Game, null)
-   (после загрузки: OnRestoreCompleted → LastAppliedCanonSeq = pendingSeq; EndsWithSession = true; CanonApplied(seq))
+   (после загрузки: OnRestoreCompleted → LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, pendingSeq);
+    EndsWithSession = true; CanonApplied(seq))        // Max: откат к старому канону номер не уменьшает
    ```
+   **`RestoreHostCanon(e)`** — одна строка: `ApplyByReload(e, mayAct: false, MatchSaveValidation.Settled, hostRollback: true)`.
+   Это **единственный** вызов с `hostRollback: true`; все откаты мира хоста к своему канону (S11a, S18a, S18b) идут только
+   через него, входящие `CanonUpdate`/`LeaseGranted` — только через `ApplyByReload` без флага. `LastPublished` откат не меняет.
    Источник одноразовый (`MatchRestoreCoordinator` «consumes the source once») — повторная попытка всегда заново
    декодирует `e.SaveBytes` **с тем же режимом `validation`**.
    `PublishCanon` используется только для снимков текущего мира хоста (начало хода его человека и т.п.). Снимок, который хост
@@ -198,6 +212,7 @@ public static event System.Action<long> CanonApplied;                         //
 ## 7. Критерии приёмки
 - [ ] Захват снимка нигде не вызывается из `ResumeGame`/`PresentHumanTurnStart` (поиск `Capture(` в `Turns/`).
 - [ ] `OnRestoreCompleted` вызывается только из `MatchRestoreCoordinator`.
+- [ ] `hostRollback: true` передаётся только из `RestoreHostCanon` (поиск `hostRollback: true`).
 - [ ] Тесты §5 зелёные; офлайн-тесты зелёные.
 
 ## 8. Ручная проверка (владелец)

@@ -130,7 +130,7 @@ CanonUpdate      { SnapshotEnvelopeDto Envelope; }
 LeaseGranted     { string LeaseId; long BaseCanonSeq; long DeadlineUtcMs; SnapshotEnvelopeDto Envelope; }
 TurnSubmitted    { string LeaseId; string SubmissionId; long BaseCanonSeq; bool Final; SnapshotEnvelopeDto Envelope; }
 TurnRejected     { string LeaseId; string SubmissionId; LeaseRejectReason Reason; string Text; }
-TurnAccepted     { string LeaseId; string SubmissionId; long AcceptedCanonSeq; }
+TurnAccepted     { string LeaseId; string SubmissionId; long AcceptedCanonSeq; }   // 0 — финальная сдача (каноном не стала, S11b)
 LeaseRevoked     { string LeaseId; LeaseRevokeReason Reason; }
 TurnTimer        { string PlayerId; long DeadlineUtcMs; bool Paused; }
 CanonRequest     { long LastKnownSeq; }

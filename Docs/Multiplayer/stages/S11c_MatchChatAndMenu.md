@@ -3,7 +3,7 @@
 | Поле | Значение |
 |---|---|
 | Цель | в матче работает чат (Overlay), меню паузы ведёт себя по-онлайн, обрыв клиента не роняет матч (ожидание до S18b) |
-| Зависит от | S11a |
+| Зависит от | S11a, S11b (`TrySendFinished` — повтор итога при возврате) |
 | Масштаб | изменение поведения UI |
 | Объём | ~0–1 новый файл, ~4 изменённых, ~250 строк |
 | Офлайн-поведение | не меняется |
@@ -13,7 +13,7 @@
 |---|---|
 | `UI/Panels/GameMenuPanelUI.cs` | кнопки Save/Exit, путь выхода |
 | поиск «hold» в `Turns/GameTurnController.cs` и `UI/Panels/GameMenuPanelUI.cs` | удержание AI при открытом меню (память владельца: observer game menu) |
-| результат S06 (`ChatPanelUI`, `ChatBridge`), S11a (`OnlineTurnCoordinator`) | |
+| результат S06 (`ChatPanelUI`, `ChatBridge`), S11a (`OnlineTurnCoordinator`, `RegrantLease`), S11b (`TrySendFinished`) | |
 | `UI_Assembly.md` §3–§4 | объект `ChatPanel (match)` |
 
 ## 2. Границы
@@ -50,7 +50,8 @@
    - клиент `ConnectionLost`: состояние **не** сбрасывать; показать «Connection lost — reconnecting…»; `Reconnect(resume)`
      каждые 5 с с `ResumeInfo { LastAppliedCanonSeq, ActiveLeaseId = myLease?.LeaseId, PendingSubmissionId = pending?.SubmissionId }`.
    - хост `MemberLost(peer)`: если это арендатор — `popupPanel.ShowForOther(player, "Connection lost — waiting")`; ждать без таймера.
-   - хост `MemberReturned(peer, resume)`: если `resume.PendingSubmissionId != null` → ничего не слать (клиент повторит
+   - хост `MemberReturned(peer, resume)`: если матч окончен → только `MatchFinished` (`TrySendFinished`, S11b), дальше ничего;
+     если `resume.PendingSubmissionId != null` → ничего не слать (клиент повторит
      `TurnSubmitted`, журнал ответит); если `resume.ActiveLeaseId == активная аренда` → ничего не слать; иначе —
      `CanonUpdate(LastPublished)` и, если он арендатор, новая аренда (как отказ в S11a).
    - клиент после `Connected` повторно шлёт `pending` (если есть).
@@ -59,6 +60,7 @@
    ```csharp
    private void OnMemberReturned(NetPeerId peer, ResumeInfo resume)
    {
+       if (TrySendFinished(peer)) return;                                           // матч окончен: только итог (S11b)
        var player = NetMatchContext.PlayerOf(peer);
        var lease = journal.Active;
        bool isHolder = lease != null && lease.PlayerId == player?.PlayerId;
@@ -67,7 +69,7 @@
        var last = MatchSnapshotService.LastPublished;
        if (last != null && resume.LastAppliedCanonSeq < last.CanonSeq)
            MultiplayerServices.Host.SendTo(peer, new CanonUpdate { Envelope = last.ToDto() });   // ветка C / отставший
-       if (isHolder) RegrantLease(lease, LeaseRejectReason.WrongLease);              // новая аренда — тем же путём, что отказ (S11a)
+       if (isHolder) RegrantLease(lease);                                            // новая аренда — тем же путём, что отказ (S11a)
    }
    ```
    Клиент:
@@ -92,7 +94,8 @@
 |---|---|
 | `ReconnectInterimTests.PendingSubmissionResentAfterReconnect` (Loopback) | клиент сдал ход, обрыв до `TurnAccepted`, `Reconnect` → тот же `TurnSubmitted` повторно; хост принял один раз |
 | `…AliveLeaseNotOverwritten` | обрыв посреди хода (`ActiveLeaseId` совпадает) → хост не шлёт `CanonUpdate`/`LeaseGranted` |
-| `…RestartedGetsCanonAndLease` | `resume` пустой у арендатора → `CanonUpdate` + новая `LeaseGranted` |
+| `…RestartedGetsCanonAndLease` | `resume` пустой у арендатора → `CanonUpdate` + новая `LeaseGranted` (после `OnRestoreCompleted` отката хоста, S11a `RegrantLease`) |
+| `…ReturnAfterMatchFinished` | матч окончен финальной сдачей; возвращаются (а) не-арендатор с отставшим `LastAppliedCanonSeq`, (б) арендатор с пустым `resume` → каждому только `MatchFinished`; `CanonUpdate` и `LeaseGranted` не отправлены |
 UI-тестов нет.
 
 ## 6. Ожидаемый результат
@@ -104,7 +107,8 @@ UI-тестов нет.
 ## 8. Ручная проверка (владелец)
 Чат в матче в обе стороны, сворачивается в Overlay; Enter открывает чат (вне модальных окон); Save у клиента неактивна;
 Exit клиента — остальные продолжают; Exit хоста — у клиентов «The host left the match». Выдернуть сеть у клиента посреди хода
-на 20 с → после возврата ход продолжается с теми же действиями.
+на 20 с → после возврата ход продолжается с теми же действиями. Три игрока: у наблюдателя C выдернуть сеть, B побеждает взрывом
+последней цитадели, вернуть сеть C → у C «B wins», ошибок канона в логе нет.
 
 ## 9. Стоп-условия
 Нет способа модального подтверждения в меню без нового UI → стоп (спросить владельца о префабе).
