@@ -13,8 +13,9 @@ namespace Game.Map
         internal enum Kind { Human, Energy, Materials, Tech, Housing, Warehouse, Workshop }
         internal const int VariantCount = 4;
         private const int Interval = 2;
-        // A citadel spreads into at most this many neighbours, one district per neighbour and
-        // wave: 2-3 in the end, as the room on the citadel's side of each neighbour allows.
+        // A citadel spreads into at most this many neighbours, one per wave (owner, 2026-11-30):
+        // the new neighbour gets all its districts at once, 2-3 of different kinds as the room
+        // on the citadel's side of it allows.
         private const int CitadelTargetCount = 4, CitadelTargetLimit = 3, ExtractionTargetLimit = 2;
         private const float Apothem = 0.8660254f, Clearance = 0.02f;
         // Slots on the source's side of the target hex, in units of the outer radius: u along
@@ -108,7 +109,7 @@ namespace Game.Map
         internal static bool IsExtraction(BuildingData building) =>
             building != null && !building.IsBase && !building.IsStartingCitadel && !building.HasTieredUnlock;
         private static bool IsSource(BuildingData building) => building != null && (building.IsStartingCitadel || IsExtraction(building));
-        private static int WaveLimit(BuildingData building) => building.IsStartingCitadel ? 3 : 2;
+        private static int WaveLimit(BuildingData building) => building.IsStartingCitadel ? CitadelTargetCount : 2;
         internal static bool IsCitadel(Kind kind) => kind >= Kind.Housing;
         internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.23f : 0.26f;
         private static int TargetLimit(Kind kind) => IsCitadel(kind) ? CitadelTargetLimit : ExtractionTargetLimit;
@@ -223,21 +224,21 @@ namespace Game.Map
             }
             if (building.IsStartingCitadel)
             {
-                // One district of this wave's kind in every neighbour the citadel already
-                // occupies, then new neighbours until it holds CitadelTargetCount of them.
-                Kind district = CitadelKind(seed, hex, source.Waves);
+                // One new neighbour per wave, filled with one district of each kind that fits.
                 var occupiedTargets = source.Decorations.Select(entry => entry.Target).Distinct().ToList();
-                bool grew = false;
-                foreach (HexCoord target in occupiedTargets.ToArray())
-                    grew |= PlaceAt(source, district, target, ref random);
+                if (occupiedTargets.Count >= CitadelTargetCount)
+                    return false;
                 foreach (HexCoord target in candidates)
-                    if (occupiedTargets.Count < CitadelTargetCount && !occupiedTargets.Contains(target)
-                        && PlaceAt(source, district, target, ref random))
-                    {
-                        occupiedTargets.Add(target);
-                        grew = true;
-                    }
-                return grew;
+                {
+                    if (occupiedTargets.Contains(target))
+                        continue;
+                    bool grew = false;
+                    for (int i = 0; i < CitadelTargetLimit; i++)
+                        grew |= PlaceAt(source, CitadelKind(seed, target, i), target, ref random);
+                    if (grew)
+                        return true;
+                }
+                return false;
             }
 
             if (!map.TryGetTerrainAt(hex, out var sourceTerrain))
@@ -348,6 +349,7 @@ namespace Game.Map
         internal static int MainArtVariant(string matchId, HexCoord hex) =>
             (int)(SandstormRandom.Mix(Seed(matchId) ^ CoordinateKey(hex)) % 3UL);
 
+        // The i-th district kind for a hex: a seed-dependent order of the three kinds.
         private static Kind CitadelKind(ulong seed, HexCoord hex, int wave)
         {
             int order = (int)(SandstormRandom.Mix(seed ^ CoordinateKey(hex)) % 6UL);

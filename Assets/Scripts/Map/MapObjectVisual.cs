@@ -41,45 +41,27 @@ namespace Game.Map
         public bool IsFrozenRememberedAppearance { get; private set; }
 
         internal const float GrowthShadowOpacity = 0.44f;
-        private SpriteRenderer extractionShadow;
 
+        // Where a growth cable meets this marker: the middle of its artwork (the cable runs
+        // beneath the art, so it visibly reaches the building).
         internal Vector3 GrowthCableAnchor => objectImage != null && objectImage.sprite != null
-            ? MapGrowthGroundAnchor(objectImage) : transform.position;
+            ? ArtCentre(objectImage) : transform.position;
 
-        internal static Vector3 MapGrowthGroundAnchor(SpriteRenderer renderer)
+        internal static Vector3 ArtCentre(SpriteRenderer renderer)
         {
-            Bounds bounds = renderer.sprite.bounds;
-            float x = renderer.flipX ? -bounds.center.x : bounds.center.x;
-            return renderer.transform.TransformPoint(new Vector3(x, bounds.min.y, 0f));
+            Vector3 centre = renderer.sprite.bounds.center;
+            if (renderer.flipX) centre.x = -centre.x;
+            return renderer.transform.TransformPoint(centre);
         }
 
-        // The site's own artwork is always shown as drawn, never mirrored (owner, 2026-11-30).
-        internal void ApplyExtractionGroundArt(Sprite shadow)
-        {
-            if (objectImage == null || objectImage.sprite == null)
-                return;
-            if (shadow == null || extractionShadow != null)
-                return;
-
-            extractionShadow = CreateGrowthShadow(objectImage, shadow);
-            int index = auxiliaryRenderers?.Length ?? 0;
-            System.Array.Resize(ref auxiliaryRenderers, index + 1);
-            auxiliaryRenderers[index] = extractionShadow;
-        }
-
-        // Fit the common soft texture to the artwork and tuck its centre under the feet.
+        // A decoration's soft contact shadow, in the artwork's own units (owner's tuning,
+        // 2026-11-30). The extraction site's shadow is part of MapObject_Facility.prefab.
         internal static SpriteRenderer CreateGrowthShadow(SpriteRenderer art, Sprite shadow)
         {
             var node = new GameObject("Contact Shadow");
             node.transform.SetParent(art.transform, false);
-            Bounds artBounds = art.sprite.bounds;
-            Bounds shadowBounds = shadow.bounds;
-            float width = artBounds.size.x * 1.12f / Mathf.Max(shadowBounds.size.x, 0.0001f);
-            float height = artBounds.size.y * 1.02f / Mathf.Max(shadowBounds.size.y, 0.0001f);
-            node.transform.localScale = new Vector3(width, height, 1f);
-            float x = art.flipX ? -artBounds.center.x : artBounds.center.x;
-            node.transform.localPosition = new Vector3(x - shadowBounds.center.x * width,
-                artBounds.center.y - artBounds.extents.y * 0.50f - shadowBounds.center.y * height, 0f);
+            node.transform.localPosition = new Vector3(0f, -0.25f, 0f);
+            node.transform.localScale = new Vector3(2f, 2.5f, 1f);
 
             var renderer = node.AddComponent<SpriteRenderer>();
             renderer.sprite = shadow;
