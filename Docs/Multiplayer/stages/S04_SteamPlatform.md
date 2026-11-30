@@ -62,6 +62,18 @@ Valve, поддерживает Mono и IL2CPP, ставится Unity-паке�
      через приглашение — аргумент `+connect_lobby <id>` (мост S05 читает его на старте).
    - `LobbyChatUpdate_t` — только как сигнал «участник ушёл» (чат идёт по своему каналу, S06).
 9. `SteamInvites`: `ShowInviteOverlay(lobbyId)` → `SteamFriends.ActivateGameOverlayInviteDialog`.
+10. **Лобби «только друзья» не приходят в `RequestLobbyList`** (так устроен Steam). `SteamLobbyService.Search`
+    дополнительно собирает лобби друзей: `SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate)` →
+    для каждого `GetFriendByIndex` → `GetFriendGamePlayed(friend, out FriendGameInfo_t info)`; если
+    `info.m_gameID` = наш AppID и `info.m_steamIDLobby` валиден → `RequestLobbyData(lobby)` →
+    `LobbyDataUpdate_t` → данные лобби (фильтр `game`/`ver` тот же). Результат помечается `IsFriendLobby`
+    (поле в `LobbyInfo`). Лобби «по приглашению» в поиск не попадают вообще — только через приглашение.
+11. `SteamNetPlatform : INetPlatform` + саморегистрация внутри `#if STEAMWORKS_NET`:
+    ```csharp
+    [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Register() => NetPlatformRegistry.Register("steam", () => new SteamNetPlatform());
+    ```
+    Нигде за пределами этой сборки `STEAMWORKS_NET` не проверяется.
 
 ## Тесты
 Steam в тестах недоступен — автотестов на этот модуль нет. Компиляция проверяется:

@@ -22,9 +22,13 @@
 4. `DevPlatformIdentity : IPlatformIdentity`: из аргументов командной строки
    `-mpname <ник>` и `-mpid <число>` (передаются конструктору списком аргументов — чтение
    `Environment.GetCommandLineArgs()` делает мост S05); по умолчанию — `Environment.UserName + случайное число`, id случайный.
-5. Документ `Docs/Multiplayer/DevTesting.md`: как запустить хост в редакторе и клиент из сборки
+5. `DevNetPlatform : INetPlatform` (транспорт + лобби + личность) и регистрация
+   `NetPlatformRegistry.Register("dev", …)` — вызывает мост (S05), т.к. сборка без UnityEngine не имеет
+   `RuntimeInitializeOnLoadMethod`.
+6. Документ `Docs/Multiplayer/DevTesting.md`: как запустить хост в редакторе и клиент из сборки
    (`Rustmarch.exe -mpdev -mpname Bob`), как два клиента из сборок, как смотреть логи
-   (`%USERPROFILE%/AppData/LocalLow/<company>/<product>/Player.log`).
+   (`%USERPROFILE%/AppData/LocalLow/<company>/<product>/Player.log`). Обязательно указать: каждый
+   экземпляр запускается со своим `-mpid` — иначе они делят один профиль коллекции (S05 шаг 2а).
 
 ## Тесты
 - `TcpDevTransportTests` (реальный localhost, порт 0 = свободный): соединение, 1000 сообщений по

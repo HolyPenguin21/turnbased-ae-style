@@ -17,9 +17,20 @@ AI / свой экран / хотсит / сеть. Снимает времен�
      чтением `AaChoicePopupUI`: имена, ключи арта, числа, шансы) и `static AaChoiceView From(UnitData, ArmyData)`.
      `Show(AaChoiceView view, Action onAttack, Action onSkip, Action onCancelled)`. Вызов в
      `AviationCombatPresenter` строит вид через `From`. Сериализация вида — `DecisionPayloadCodec` (шаг 3).
-   - То же для `InitiativeBuyPanelUI.Show(human, root)` → `InitiativeBuyView` (ресурсы, цена жетона,
-     текущие жетоны, максимум — по фактическому использованию в панели) + `From(PlayerSetupData, PlayerRoot)`.
-     Применение покупки остаётся **одним** методом `PlayerRoot.PurchaseInitiativeToken` (как у AI).
+   - Покупка инициативы — **не число жетонов**: панель (`InitiativeBuyPanelUI.OnBuy/OnRefund`) вносит по одной
+     единице конкретного ресурса (`PlayerRoot.PurchaseInitiativeToken(ResourceType)`), допускает смешанную оплату
+     H/E/M/T и возврат последнего взноса (`RefundLastInitiativeToken(type)`); порядок взносов хранится в
+     `PlayerRoot` (`InitiativeContributions`). Ввести `Map/IInitiativePurchase.cs`
+     (`bool TryBuy(ResourceType)`, `bool TryRefundLast(ResourceType)`, `int Stock(ResourceType)`,
+     `int BonusTokens`, `int NextTokenCost`, `IReadOnlyList<ResourceType> Contributions`, `event Changed`) с двумя
+     реализациями: `PlayerRootInitiativePurchase` (офлайн/хотсит/локальный хост — прямо поверх `PlayerRoot`,
+     поведение как сейчас) и `DraftInitiativePurchase` (у удалённого владельца — черновик поверх присланного
+     состояния: запасы, текущие жетоны, взносы; цена по `InitiativeRules.NextBonusTokenCost`, как в `PlayerRoot`).
+     `InitiativeBuyPanelUI.Show(IInitiativePurchase purchase)` — одна панель для обоих. Ответ владельца —
+     **упорядоченный список взносов** этого окна; хост применяет его по одному `PurchaseInitiativeToken(type)` к
+     настоящему `PlayerRoot`; если любой взнос не прошёл — откат применённых (`RefundLastInitiativeToken`) в
+     обратном порядке, покупка считается пустой (0 жетонов), владельцу — сообщение «Initiative purchase was rejected». Применение покупки остаётся
+     методами `PlayerRoot` (как у AI) — второй логики цены не появляется.
 2. **Единый маршрут решения** — `PlayerDecisionRouter`:
    ```csharp
    public static IEnumerator Decide<TChoice>(PlayerSetupData owner, string handoffReason,
@@ -35,19 +46,28 @@ AI / свой экран / хотсит / сеть. Снимает времен�
    отключении владельца или таймауте → `aiChoice`. Ожидание — объекта решения (`MatchDecision`), не попапа.
    `AviationCombatPresenter.Present` и `TurnOrderPopupUI` переписать на `Decide` — ручные
    `TakeScreenFor/GiveScreenBack` в этих местах удалить (одна реализация).
-3. `Multiplayer/DecisionPayloadCodec.cs`: `Encode/Decode` для `AaChoiceView`, `bool` (fire), `InitiativeBuyView`,
-   `int` (жетоны). `NetWriter/NetReader`.
+3. `Multiplayer/DecisionPayloadCodec.cs`: `Encode/Decode` для `AaChoiceView`, `bool` (fire), состояния
+   `DraftInitiativePurchase` (запасы, жетоны, взносы), `ResourceType[]` (выбор). `NetWriter/NetReader`.
 4. `Core/IRemoteDecisionChannel.cs` (из S05) дополнить:
    `IEnumerator Request(DecisionKind kind, PlayerSetupData owner, byte[] payload, float timeoutSeconds,
-   Action<byte[]> onResponse, Func<bool> cancelled)`. Реализация `Multiplayer/RemoteDecisionChannel.cs`:
-   - арендатор: `DecisionRequest` (через хоста) → ждёт `DecisionResponse` с тем же `decisionId`;
-     показывает ожидание «Waiting for <ник>'s decision… 0:45» (`RemoteDecisionWaitUI`, или
-     `PopupPanelUI`, если умеет показать сообщение без кнопки поверх карты — проверить и переиспользовать);
-     отмена (`cancelled()`, смена поколения матча) → `DecisionCancelled`.
+   Action<byte[]> onResponse, Func<bool> cancelled)` + контекст `DecisionContext { int Round; StrategicTurnPhase Phase;
+   string LeaseId /* null вне аренды */ }`. Реализация `Multiplayer/RemoteDecisionChannel.cs`, строго по
+   Protocol.md §3.5 (жизненный цикл, арбитр — хост):
+   - запрашивающий (арендатор **или хост вне аренды** — покупка инициативы идёт на хосте в фазе
+     `AwaitingOrder`, где аренды нет): `DecisionRequest(context, …)` → ждёт **`DecisionClosed`** (не сам
+     ответ владельца) и применяет только его: `Answered` → выбор, остальное → `aiChoice`; показывает ожидание
+     «Waiting for <ник>'s decision… 0:45» (`RemoteDecisionWaitUI`, или `PopupPanelUI`, если умеет показать
+     сообщение без кнопки поверх карты — проверить и переиспользовать); отмена (`cancelled()`, смена поколения
+     матча) → `DecisionCancelled`.
    - владелец: по `DecisionRequest` показывает попап по виду (`AaChoicePopupUI.Show(view,…)`,
-     `InitiativeBuyPanelUI.Show(view,…)`) поверх своей карты (модально, `UIFocusUtility`), отвечает;
-     `DecisionCancelled` закрывает попап.
-   - хост: ретранслирует; если владелец `Lost` — сразу отвечает арендатору «нет ответа» → `aiChoice`.
+     `InitiativeBuyPanelUI.Show(draft)`) поверх своей карты (модально, `UIFocusUtility`), отвечает
+     `DecisionResponse`; `DecisionClosed` с иным исходом закрывает попап без применения.
+   - хост: реестр решений `decisionId → состояние`; первый пришедший конечный исход (ответ / таймаут 60 с /
+     отмена) фиксируется и рассылается `DecisionClosed` обеим сторонам; всё, что приходит после, — лог и игнор.
+     Устаревший контекст (другой раунд/фаза/аренда) → `Cancelled`.
+   - владелец `Lost`: по единой политике Protocol.md §3.9 решение остаётся `Open` и ждёт паузы/решения хоста —
+     это реализует S18. **До S18 (временно):** `Lost` → немедленно `TimedOut` → `aiChoice`; строка в
+     PROGRESS.md «Временное».
    - таймаут по умолчанию 60 с (`GameConfig`-поле не вводить; константа в `RemoteDecisionChannel`).
 5. **Инициатива на хосте:** в `TurnOrderPopupUI` все люди, кроме локального, покупают **параллельно**
    (запустить `Decide` для каждого удалённого одновременно; локальный — своей панелью); бросок
@@ -59,6 +79,11 @@ AI / свой экран / хотсит / сеть. Снимает времен�
 - `PlayerDecisionRouterDecideTests` (с фиктивным каналом): Ai/Immediate/Handoff/Remote; Remote без
   канала → aiChoice; таймаут → aiChoice; отмена → onChoice не вызывается.
 - `DecisionPayloadCodecTests`: круговой проход видов.
+- `DecisionLifecycleTests` (реестр хоста): ответ после таймаута игнорируется; отмена после ответа игнорируется;
+  устаревший раунд → Cancelled; запрашивающий применяет только `DecisionClosed`.
+- `InitiativeContributionsTests`: черновик со смешанной оплатой и возвратом → список взносов → применение на
+  `PlayerRoot` хоста даёт те же жетоны и запасы, что та же последовательность кликов офлайн; невыполнимый
+  взнос → полный откат.
 - `AaChoiceViewTests`: `From` заполняет поля из фикстуры юнитов (как существующие тесты авиации).
 - Существующие `Aviation*`, `InitiativeBuy*`, `TurnOrder*` — зелёные.
 
