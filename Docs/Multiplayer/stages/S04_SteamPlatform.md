@@ -66,6 +66,45 @@ namespace Game.Net.Steam
 #endif
 ```
 
+### Уточнения реализации (S04, 2026-11-30) — дополняют контракт, не меняют его
+- **Пакет:** тег `2025.165.0` (версия пакета `2025.165.0`, Steamworks SDK 1.65). Имя asmdef пакета —
+  `com.rlabrecque.steamworks.net` (как в §3); `versionDefines` `1.0.0` срабатывает. Пакет сам объявляет
+  `DISABLESTEAMWORKS`, если активная платформа сборки не Standalone/Android: редактор должен стоять на Windows/Linux/macOS
+  Standalone, иначе `Game.Net.Steam` не скомпилируется.
+- **Статики:** в `Game.Net.Steam` статических полей нет (только константы) — новая запись в `MatchStateInventory` не нужна.
+  Поэтому флаг `initialized` из шага 3 — поле **экземпляра** `SteamBootstrap`: `internal static SteamBootstrap Ensure()`
+  находит существующий объект (`FindAnyObjectByType`) или создаёт `new GameObject("SteamBootstrap")` + `DontDestroyOnLoad`;
+  `TryInit`/`IsInitialized` — методы экземпляра. `SteamAPI.Shutdown` — в `OnApplicationQuit` и в `OnDestroy` (следующий
+  `Ensure` инициализирует Steam заново). Саморегистрация (`Register`, лямбда фабрики) статических полей не заводит.
+- **`SteamNetPlatform`:** `Identity`/`Lobbies` — `null` до успешного `TryInitialize`; повторный `TryInitialize` — `true` без
+  повторной инициализации; лог `Steam initialized: <ник>` / `Steam not initialized: <ошибка>`. `CreateTransport` без
+  инициализации → `InvalidOperationException`. `Shutdown` покидает лобби (пока Steam жив) и снимает колбэки; сам Steam API
+  живёт до выхода. Аватары: `SteamNetPlatform.SteamIdentity.TryGetAvatar(peer)`. `ShowInviteOverlay` с неверным id ничего
+  не делает. Ник обрезается `NetProtocol.ClampNickname` (как у Dev).
+- **`SteamSocketsTransport`:** id соединений — свой счётчик (неудачный `Connect` тоже получает id). Колбэк статуса общий на
+  процесс: транспорт берёт только свои исходящие и входящие на **свой** listen-сокет. `Listen`/`ConnectP2P` — с опцией
+  `SendBufferSize = 2 × NetProtocol.MaxBytes` (по умолчанию 512 КБ — пачка кусков снимка была бы отклонена); в плане
+  опции `null`. `Close` — `CloseConnection(…, reason, linger: true)`: удалённая сторона получает все кадры, затем
+  `Disconnected(reason)`. Конец соединения со стороны Steam (`ClosedByPeer`/`ProblemDetectedLocally`) помечается в колбэке,
+  а `Disconnected` выдаётся в `Poll` **после** уже принятых кадров; причина — `m_szEndDebug` (пусто → `"closed"`), до
+  `Connected` — `"unreachable"`/`"unreachable: <текст>"`. Входящее соединение, не дошедшее до `Connected`, закрывается
+  без событий. Кадры читаются только после выдачи `Connected`. Кадр > 512 КБ (`k_cbMaxSteamNetworkingSocketsMessageSizeSend`)
+  → `ArgumentException` (сессия режет на куски по 256 КБ). Отказ Steam принять кадр на открытом соединении →
+  соединение завершается, локально `Disconnected("send failed: <EResult>")`. `Dispose` переносит уже остановленный Steam.
+- **`SteamLobbyService`:** `game` всегда `rustmarch` (`SetData("game")` игнорируется); лобби без него не попадает в поиск и
+  не входится (`Join` → `"Not a Rustmarch lobby."`). `Search`: фильтр `ver` — только при непустом `BuildHash`;
+  `ShowPassworded = false` и (для лобби друзей) `ShowFull`, `ver`, `game` проверяются на клиенте; лобби друзей ждут ответа
+  `RequestLobbyData` не дольше 5 с (`Tick`); дубль по Id получает `IsFriendLobby = true`; результат сортируется по Id.
+  `Owner`/`HostAddress` известны только участнику — заполняются в `Join`. `players`/`max` — из данных лобби, иначе
+  `GetNumLobbyMembers`/`GetLobbyMemberLimit`. Новый запрос того же рода (и `Leave` для `Create`/`Join`) завершает прежний
+  ошибкой (`"Cancelled…"`). `+connect_lobby <id>` из командной строки поднимает `JoinRequestedExternally` на первом `Tick`,
+  когда есть подписчик.
+- **`SteamAppIdPostBuild`:** только `BuildOptions.Development` и Standalone Win64/Linux64/macOS; файл кладётся в папку exe
+  (macOS — рядом с `.app`). Правило `.gitignore` `[Bb]uild/` скрывает `Assets/Editor/Build/` — файлы добавлены
+  `git add -f`; новые файлы в этой папке тоже нужно добавлять с `-f`.
+- Для ручной проверки §8 п. 3: видно ли лобби Invite only через `GetFriendGamePlayed` у друзей — проверить; вход в него без
+  приглашения Steam всё равно отклоняет.
+
 ## 4. Шаги
 1. **Пакет.** Добавить строку в manifest с конкретным тегом (последний релиз). Записать тег и версию Steamworks SDK в
    PROGRESS.md → «Примечания». Открыть Unity — `packages-lock.json` обновится; закоммитить оба файла.
@@ -139,9 +178,9 @@ namespace Game.Net.Steam
 «Steam is not running».
 
 ## 7. Критерии приёмки
-- [ ] `grep -rln "Steamworks" Assets/Scripts | grep -v "Net/Steam"` — пусто.
-- [ ] Все файлы `Net/Steam/*.cs` начинаются с `#if STEAMWORKS_NET`.
-- [ ] ai-verify compile без новых ошибок; Unity компилирует с пакетом.
+- [x] `grep -rln "Steamworks" Assets/Scripts | grep -v "Net/Steam"` — пусто.
+- [x] Все файлы `Net/Steam/*.cs` начинаются с `#if STEAMWORKS_NET`.
+- [x] ai-verify compile без новых ошибок; Unity компилирует с пакетом.
 
 ## 8. Ручная проверка (владелец; после S07, два ПК/аккаунта)
 1. Запуск при открытом Steam → лог инициализации.
@@ -155,4 +194,4 @@ namespace Game.Net.Steam
 Facepunch.Steamworks; `ISteamNetworkingMessages` вместо Sockets; Steam lobby chat вместо своего чата; хранить пароль лобби в данных лобби.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] PROGRESS.md
