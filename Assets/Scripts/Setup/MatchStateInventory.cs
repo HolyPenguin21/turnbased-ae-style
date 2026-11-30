@@ -238,6 +238,8 @@ namespace Game.Setup
             new MatchStateEntry("Game.UI.UIFocusUtility", MatchStateKind.Presentation),
             new MatchStateEntry("Game.Progression.ProgressionContext", MatchStateKind.Profile),
             new MatchStateEntry("Game.Campaign.CampaignMatchBridge", MatchStateKind.Profile),
+            // The profile root: persistentDataPath, or a Dev instance's own folder chosen once at startup (S05).
+            new MatchStateEntry("Game.Core.ProfileStorage", MatchStateKind.Profile),
             new MatchStateEntry("Game.Ai.V2.StrategicEffectRegistry", MatchStateKind.Constant),
             // the immutable empty-weather snapshot; live weather belongs to SandstormState
             new MatchStateEntry("Game.Map.SandstormSnapshot", MatchStateKind.Constant),
