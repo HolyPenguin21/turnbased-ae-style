@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b1a2dfb732cc490d8be10be7bb35ce8a, type: 3}
   m_Name: MatchSaveAssetManifest
   m_EditorClassIdentifier: 
-  ContentFingerprint: 05c76d50751d388d8f995f11ab2da4e459cf79438245acf8d20c9c6d44b2af04
+  ContentFingerprint: 57c768745d0335102e148912d0c09694ea3cf8c28a0ba7231bb8d9b3b1df6105
   Sprites:
   - Key: 0035d98d54df422a88012e7c18be63ab:21300000
     Asset: {fileID: 21300000, guid: 0035d98d54df422a88012e7c18be63ab, type: 3}
@@ -1813,6 +1813,8 @@ MonoBehaviour:
     Asset: {fileID: 2100000, guid: 17858308d7fc88d4ab278bb27ed6fdc2, type: 3}
   - Key: 2e498d1c8094910479dc3e1b768306a4:2180264
     Asset: {fileID: 2180264, guid: 2e498d1c8094910479dc3e1b768306a4, type: 2}
+  - Key: 3d18971a43c74ebaa28b48e12b2b1189:2100000
+    Asset: {fileID: 2100000, guid: 3d18971a43c74ebaa28b48e12b2b1189, type: 2}
   - Key: 79459efec17a4d00a321bdcc27bbc385:2100000
     Asset: {fileID: 2100000, guid: 79459efec17a4d00a321bdcc27bbc385, type: 2}
   - Key: 8f586378b4e144a9851e7b34d9b748ee:2180264

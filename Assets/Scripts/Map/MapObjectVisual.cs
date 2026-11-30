@@ -53,11 +53,11 @@ namespace Game.Map
             return renderer.transform.TransformPoint(new Vector3(x, bounds.min.y, 0f));
         }
 
-        internal void ApplyExtractionGroundArt(bool mirror, Sprite shadow)
+        // The site's own artwork is always shown as drawn, never mirrored (owner, 2026-11-30).
+        internal void ApplyExtractionGroundArt(Sprite shadow)
         {
             if (objectImage == null || objectImage.sprite == null)
                 return;
-            objectImage.flipX = mirror;
             if (shadow == null || extractionShadow != null)
                 return;
 

@@ -58,9 +58,17 @@ internal static class IntegrationProgram
     private static int Main()
     {
         string directory=Path.Combine(Path.GetTempPath(),"full-file-"+Guid.NewGuid().ToString("N"));
-        try { VerifyGrowth();Run(directory);Console.WriteLine("PASS "+checks+" full-file production codec/transaction checks (native creation, UI and rendering adapted; no Unity scene executed)");return 0; }
+        try { VerifyGrowth();VerifyGrowthLayouts();Run(directory);Console.WriteLine("PASS "+checks+" full-file production codec/transaction checks (native creation, UI and rendering adapted; no Unity scene executed)");return 0; }
         catch(Exception ex){Console.WriteLine("FAIL full-file integration: "+ex);return 1;}
         finally { if(Directory.Exists(directory))Directory.Delete(directory,true); }
+    }
+    // Distance of a decoration's centre from its target's centre line, toward the source.
+    private static float SourceSide(MapGrowth.Decoration entry)
+    {
+        var offset = MapGrowth.Offset(entry.Source, entry.Target, entry.Slot);
+        float dq = entry.Source.Q - entry.Target.Q, dr = entry.Source.R - entry.Target.R;
+        float x = 1.5f * dq, z = 1.7320508f * (dr + dq * 0.5f), length = (float)Math.Sqrt(x * x + z * z);
+        return (offset.x * x + offset.z * z) / length;
     }
     private static void VerifyGrowth()
     {
@@ -92,18 +100,23 @@ internal static class IntegrationProgram
             map.Growth.AdvanceRound(2);
             Check(map.Growth.AtSource(citadelHex).Count == 0, "citadel grew before round 3");
             map.Growth.AdvanceRound(3);
-            Check(map.Growth.AtSource(citadelHex).Count == 2, "first citadel wave missing in round 3");
+            Check(map.Growth.AtSource(citadelHex).Count == 4 && map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 4,
+                "first citadel wave must open four neighbours in round 3");
             map.Growth.AdvanceRound(5);
-            Check(map.Growth.AtSource(citadelHex).Count == 4, "second citadel wave missing in round 5");
+            Check(map.Growth.AtSource(citadelHex).Count == 8 && map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 4,
+                "second citadel wave must add one district to each of its four neighbours");
             BuildingRegistry.Register(Home, site);
             map.Growth.AdvanceRound(6);
             Check(map.Growth.AtSource(Home).Count == 0, "growth on placement round + 1");
             map.Growth.AdvanceRound(7);
             var districts = map.Growth.AtSource(citadelHex);
-            Check(districts.Count == 6 && districts.Select(x => x.Target).Distinct().Count() == 6,
-                "the three citadel waves must spread into all six free neighbours");
-            Check(districts.GroupBy(x => x.Kind).Count() == 3 && districts.GroupBy(x => x.Kind).All(g => g.Count() == 2),
-                "each citadel wave must place up to two groups of its own kind");
+            Check(districts.Select(x => x.Target).Distinct().Count() == 4,
+                "a citadel spreads into at most four neighbours");
+            Check(districts.GroupBy(x => x.Target).All(g => g.Count() >= 2 && g.Count() <= 3 && g.Select(x => x.Kind).Distinct().Count() == g.Count()),
+                "each citadel neighbour holds 2-3 districts, one per wave");
+            Check(districts.GroupBy(x => x.Kind).Count() == 3, "each citadel wave places its own kind");
+            Check(districts.All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
+                "a district must stay on the citadel's side of its hex, short of the centre");
             Check(map.Growth.AtSource(Home).Count == 0, "placed on an ineligible hex");
             var failed = map.Growth.Capture().Sources.Single(x => x.Hex.Equals(Home));
             Check(failed.Waves == 0 && failed.NextRound == 9, "blocked attempt consumed a wave");
@@ -112,6 +125,8 @@ internal static class IntegrationProgram
             map.Growth.AdvanceRound(9);
             Check(map.Growth.AtSource(Home).Select(x => x.Kind).Distinct().Count() == 2 && map.Growth.AtSource(Home).Count == 2,
                 "a wave must place each resource once and check shared target occupancy");
+            Check(map.Growth.AtSource(Home).All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
+                "an extraction prop must stay on its site's side of the hex, short of the centre");
             var mirror = map.Growth.Decorations.ToDictionary(
                 x => (x.Source, x.Target, x.Slot), x => x.MirrorX);
             Check(mirror.Values.Distinct().Count() == 2, "growth should use both sprite orientations");
@@ -124,12 +139,13 @@ internal static class IntegrationProgram
             // Scenery never rejects a save: what no longer fits is dropped and schedules are clamped.
             var damaged = MatchSaveJson.Deserialize<MapGrowth.SavedState>(first);
             var damagedCitadel = damaged.Sources.Single(x => x.Hex.Equals(citadelHex));
+            int citadelPlacements = damagedCitadel.Placements.Length;
             damagedCitadel.Waves = 99; damagedCitadel.NextRound = 1; damagedCitadel.Placements[0].Variant = 99;
             damaged.Sources = damaged.Sources.Where(x => !x.Hex.Equals(Home)).ToArray();
             using (MatchRestoreScope.Begin()) map.Growth.Restore(damaged, "growth", 9);
             var repaired = map.Growth.Capture();
             var repairedCitadel = repaired.Sources.Single(x => x.Hex.Equals(citadelHex));
-            Check(repairedCitadel.Waves == 3 && repairedCitadel.NextRound == 0 && repairedCitadel.Placements.Length == 5,
+            Check(repairedCitadel.Waves == 3 && repairedCitadel.NextRound == 0 && repairedCitadel.Placements.Length == citadelPlacements - 1,
                 "invalid citadel growth was not repaired");
             var restarted = repaired.Sources.Single(x => x.Hex.Equals(Home));
             Check(restarted.Waves == 0 && restarted.NextRound == 11 && restarted.Placements.Length == 0,
@@ -165,6 +181,41 @@ internal static class IntegrationProgram
             BuildingRegistry.GrowthSiteChanged -= map.Growth.SiteChanged;
             BuildingRegistry.Clear();
         }
+    }
+    // Each neighbour direction alone: a citadel fills it with 3 districts (2 straight above or
+    // below, beside the resource row and the label), an extraction site with 2 props.
+    private static void VerifyGrowthLayouts()
+    {
+        var plain = new TerrainTypeEntry { terrainName = "Plain", resourceYields = new ResourceYields { energy = 1, materials = 1 } };
+        var centre = new HexCoord(0, 0);
+        foreach (var (dq, dr) in HexGridMath.NeighborDirectionsByEdge)
+            foreach (bool citadel in new[] { true, false })
+            {
+                var map = IntegrationNative.New<HexMap>();
+                var neighbour = new HexCoord(dq, dr);
+                map.SetData(1, 1, new Dictionary<HexCoord, TerrainTypeEntry> { { centre, plain }, { neighbour, plain } });
+                var building = citadel ? new BuildingData { Hex = centre, IsBase = true, IsStartingCitadel = true }
+                    : new BuildingData { Hex = centre, HasTieredUnlock = false };
+                if (!citadel) { building.Abilities.Add(UnitAbilities.CollectEnergy); building.Abilities.Add(UnitAbilities.CollectMaterials); }
+                BuildingRegistry.GrowthSiteChanged += map.Growth.SiteChanged;
+                try
+                {
+                    BuildingRegistry.Register(centre, building);
+                    map.Growth.EnsureStarted("layout", 1);
+                    for (int round = 2; round <= 7; round++) map.Growth.AdvanceRound(round);
+                    int expected = citadel && dq == 0 ? 2 : citadel ? 3 : 2;
+                    var placed = map.Growth.AtSource(centre);
+                    Check(placed.Count == expected && placed.All(x => x.Target.Equals(neighbour)),
+                        $"{(citadel ? "citadel" : "extraction")} layout toward ({dq},{dr}) holds {placed.Count}, expected {expected}");
+                }
+                finally
+                {
+                    BuildingRegistry.GrowthSiteChanged -= map.Growth.SiteChanged;
+                    BuildingRegistry.Clear();
+                }
+            }
+        checks++;
+        Console.WriteLine("PASS growth layouts: citadel 3 per neighbour (2 above/below), extraction 2, on the source's side");
     }
 
     private static HexMap Map(GameConfig config,HexMapLayout layout)

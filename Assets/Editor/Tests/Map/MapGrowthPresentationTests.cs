@@ -26,6 +26,7 @@ namespace Game.EditorTests
             var config = ScriptableObject.CreateInstance<GameConfig>();
             var texture = new Texture2D(4, 4);
             Sprite sprite = Sprite.Create(texture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
+            var cableMaterial = new Material(Shader.Find("Rustmarch/GrowthCable"));
             root.SetActive(false);
             var map = root.AddComponent<HexMap>();
             BuildingRegistry.GrowthSiteChanged += map.Growth.SiteChanged;
@@ -37,6 +38,7 @@ namespace Game.EditorTests
                 map.SetData(1, 1f, new Dictionary<HexCoord, TerrainTypeEntry> { { source, terrain }, { target, terrain } });
                 config.growthEnergy = new[] { sprite };
                 config.growthContactShadow = sprite;
+                config.growthCableMaterial = cableMaterial;
                 var selection = root.AddComponent<HexSelectionController>();
                 Set(selection, "map", map);
                 Set(selection, "gameConfig", config);
@@ -67,24 +69,49 @@ namespace Game.EditorTests
                 Assert.That(shadow.sortingOrder, Is.LessThan(prop.sortingOrder));
                 Assert.That(prop.color.a, Is.EqualTo(config.growthDecorationTint.a).Within(0.001f));
                 Assert.That(prop.flipX, Is.EqualTo(map.Growth.Decorations.Single().MirrorX));
-                var cable = prop.GetComponentInChildren<LineRenderer>();
-                Assert.That(cable.enabled, Is.True);
-                Assert.That(cable.positionCount, Is.EqualTo(2));
-                Assert.That(map.WorldToHex(cable.GetPosition(1)), Is.EqualTo(target));
+                var cable = prop.GetComponentInChildren<MeshFilter>();
+                Mesh mesh = cable.sharedMesh;
+                Assert.That(cable.GetComponent<MeshRenderer>().enabled, Is.True);
+                // Fogged source: decoration -> shared edge, ending on the target hex; already grown.
+                Assert.That(mesh.vertexCount, Is.EqualTo(4));
+                Assert.That(map.WorldToHex(RibbonPoint(cable, 1)), Is.EqualTo(target));
+                Assert.That(CableStart(mesh), Is.LessThan(0f));
                 Assert.That(prop.GetComponentInChildren<Collider>(), Is.Null);
 
                 SetVision(selection, viewer, source, target);
-                Assert.That(cable.positionCount, Is.EqualTo(3));
-                Assert.That(map.WorldToHex(cable.GetPosition(2)), Is.EqualTo(source));
+                Assert.That(mesh.vertexCount, Is.EqualTo(6));
+                Assert.That(map.WorldToHex(RibbonPoint(cable, 2)), Is.EqualTo(source));
                 SetVision(selection, new PlayerSetupData { PlayerId = "other-seat" }, source);
                 Assert.That(prop.gameObject.activeInHierarchy, Is.False);
                 SetVision(selection, viewer, target);
+                selection.RefreshGrowthVisibility();
+                // Fog, seat changes and repeated refreshes reuse the one prop, cable and mesh.
                 Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.EquivalentTo(new[] { prop, shadow }));
+                Assert.That(root.GetComponentsInChildren<MeshFilter>(true), Is.EquivalentTo(new[] { cable }));
+                Assert.That(cable.sharedMesh, Is.SameAs(mesh));
 
                 BuildingRegistry.Unregister(source);
                 Assert.That(map.Growth.Decorations, Is.Empty);
                 Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.Empty);
-                Assert.That(root.GetComponentsInChildren<LineRenderer>(true), Is.Empty);
+                Assert.That(root.GetComponentsInChildren<MeshRenderer>(true), Is.Empty);
+                Assert.That((bool)mesh, Is.False, "razing must destroy the cable mesh asset too");
+                Assert.That(root.transform.Find("Map Growth"), Is.Null);
+
+                // A new site grows animated: the cable waits for the prop, then starts in the shader.
+                var rebuilt = new BuildingData { Hex = source, HasTieredUnlock = false };
+                rebuilt.Abilities.Add(UnitAbilities.CollectEnergy);
+                BuildingRegistry.Register(source, rebuilt);
+                map.Growth.AdvanceRound(5);
+                var grown = root.GetComponentsInChildren<MeshFilter>(true);
+                Assert.That(grown, Has.Length.EqualTo(1));
+                Assert.That(CableStart(grown[0].sharedMesh), Is.GreaterThan(1000f));
+                selection.FinishGrowthAnimations();
+                Assert.That(CableStart(grown[0].sharedMesh), Is.LessThan(0f));
+                mesh = grown[0].sharedMesh;
+                // Map reuse (SetData/exit) clears records and every scene object and mesh.
+                map.ClearGrowth();
+                Assert.That(root.GetComponentsInChildren<MeshFilter>(true), Is.Empty);
+                Assert.That((bool)mesh, Is.False);
                 Assert.That(root.transform.Find("Map Growth"), Is.Null);
             }
             finally
@@ -94,9 +121,23 @@ namespace Game.EditorTests
                 Object.DestroyImmediate(sprite);
                 Object.DestroyImmediate(texture);
                 Object.DestroyImmediate(config);
+                Object.DestroyImmediate(cableMaterial);
                 BuildingRegistry.Clear();
                 VisionSystem.Clear();
             }
+        }
+
+        private static Vector3 RibbonPoint(MeshFilter cable, int point)
+        {
+            var vertices = cable.sharedMesh.vertices;
+            return cable.transform.TransformPoint((vertices[2 * point] + vertices[2 * point + 1]) * 0.5f);
+        }
+
+        private static float CableStart(Mesh mesh)
+        {
+            var timing = new List<Vector3>();
+            mesh.GetUVs(1, timing);
+            return timing[0].x;
         }
 
         // Every growth kind is content of its own hex: a citadel district shows on a seen hex
