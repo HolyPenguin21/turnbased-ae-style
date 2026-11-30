@@ -218,6 +218,12 @@ namespace Game.Setup
             new MatchStateEntry("Game.Map.HexShaderHighlight", MatchStateKind.Wiring),
             // Network platform factories by name, registered by the platforms (S04, S05); outlives every match.
             new MatchStateEntry("Game.Net.NetPlatformRegistry", MatchStateKind.Wiring),
+            // The network platform, codec and current session (S05); set up by the lobby, closed by Shutdown.
+            new MatchStateEntry("Game.Multiplayer.MultiplayerServices", MatchStateKind.Wiring),
+            // This machine's role in an online match (S05). No Reset: ResetForNewMatch runs on every scene load and
+            // the online match must survive a reload for a canon (S10b).
+            new MatchStateEntry("Game.Multiplayer.NetMatchContext", MatchStateKind.Wiring,
+                resetNote: "Online session: cleared by NetMatchContext.End from GameSession.ClearMatch when EndsWithSession."),
             new MatchStateEntry("Game.Audio.GameAudioManager", MatchStateKind.Presentation),
             // Whose private UI this screen shows. Never saved: a load seats the saved current human.
             new MatchStateEntry("Game.Players.LocalSeat", MatchStateKind.Presentation,

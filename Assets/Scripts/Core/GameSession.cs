@@ -130,6 +130,7 @@ namespace Game.Core
             SetupError = null;
             CampaignContext = null;
             FinalResult = null;
+            if (Game.Multiplayer.NetMatchContext.EndsWithSession) Game.Multiplayer.NetMatchContext.End();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
