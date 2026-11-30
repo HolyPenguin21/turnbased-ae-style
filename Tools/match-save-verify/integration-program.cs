@@ -101,17 +101,19 @@ internal static class IntegrationProgram
             Check(map.Growth.AtSource(citadelHex).Count == 0, "citadel grew before round 3");
             map.Growth.AdvanceRound(3);
             Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 1
-                && map.Growth.AtSource(citadelHex).Count >= 2 && map.Growth.AtSource(citadelHex).Count <= 3,
-                "the first citadel wave must fill exactly one neighbour with 2-3 districts in round 3");
+                && map.Growth.AtSource(citadelHex).Count >= 1 && map.Growth.AtSource(citadelHex).Count <= 2,
+                "the first citadel wave must add 1-2 districts to one neighbour in round 3");
+            int before = map.Growth.AtSource(citadelHex).Count;
             map.Growth.AdvanceRound(5);
-            Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 2,
-                "the second citadel wave must open exactly one more neighbour");
+            Check(map.Growth.AtSource(citadelHex).Count - before >= 1 && map.Growth.AtSource(citadelHex).Count - before <= 2
+                && map.Growth.AtSource(citadelHex).Skip(before).Select(x => x.Target).Distinct().Count() == 1,
+                "the second citadel wave must add 1-2 districts to one neighbour");
             BuildingRegistry.Register(Home, site);
             map.Growth.AdvanceRound(6);
             Check(map.Growth.AtSource(Home).Count == 0, "growth on placement round + 1");
             map.Growth.AdvanceRound(7);
-            Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 3,
-                "the third citadel wave must open exactly one more neighbour");
+            Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() <= 3,
+                "three waves reach at most three neighbours");
             Check(map.Growth.AtSource(Home).Count == 0, "placed on an ineligible hex");
             var failed = map.Growth.Capture().Sources.Single(x => x.Hex.Equals(Home));
             Check(failed.Waves == 0 && failed.NextRound == 9, "blocked attempt consumed a wave");
@@ -119,14 +121,11 @@ internal static class IntegrationProgram
             map.Growth.AdvanceRound(9);
             map.Growth.AdvanceRound(9);
             var districts = map.Growth.AtSource(citadelHex);
-            Check(districts.Select(x => x.Target).Distinct().Count() == 4,
-                "four waves fill four neighbours, one per wave");
-            Check(districts.GroupBy(x => x.Target).All(g => g.Count() >= 2 && g.Count() <= 3 && g.Select(x => x.Kind).Distinct().Count() == g.Count()),
-                "each citadel neighbour holds 2-3 districts of different kinds");
+            Check(districts.Select(x => x.Target).Distinct().Count() <= 4
+                && districts.GroupBy(x => x.Target).All(g => g.Count() <= 3 && g.Select(x => x.Kind).Distinct().Count() == g.Count()),
+                "a citadel holds at most four neighbours, each with up to 3 districts of different kinds");
             Check(districts.All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
                 "a district must stay on the citadel's side of its hex, short of the centre");
-            Check(map.Growth.Capture().Sources.Single(x => x.Hex.Equals(citadelHex)).NextRound == 0,
-                "a citadel stops after four neighbours");
             Check(map.Growth.AtSource(Home).Select(x => x.Kind).Distinct().Count() == 2 && map.Growth.AtSource(Home).Count == 2,
                 "a wave must place each resource once and check shared target occupancy");
             Check(map.Growth.AtSource(Home).All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
@@ -149,7 +148,7 @@ internal static class IntegrationProgram
             using (MatchRestoreScope.Begin()) map.Growth.Restore(damaged, "growth", 9);
             var repaired = map.Growth.Capture();
             var repairedCitadel = repaired.Sources.Single(x => x.Hex.Equals(citadelHex));
-            Check(repairedCitadel.Waves == 4 && repairedCitadel.NextRound == 0 && repairedCitadel.Placements.Length == citadelPlacements - 1,
+            Check(repairedCitadel.Waves == 12 && repairedCitadel.NextRound == 0 && repairedCitadel.Placements.Length == citadelPlacements - 1,
                 "invalid citadel growth was not repaired");
             var restarted = repaired.Sources.Single(x => x.Hex.Equals(Home));
             Check(restarted.Waves == 0 && restarted.NextRound == 11 && restarted.Placements.Length == 0,
@@ -186,6 +185,47 @@ internal static class IntegrationProgram
             BuildingRegistry.Clear();
         }
     }
+    // Six free neighbours: every wave adds 1-2 districts to one neighbour, started neighbours
+    // are picked again, and the citadel ends with four full neighbours (3, or 2 above/below).
+    private static void VerifyCitadelWaves()
+    {
+        var plain = new TerrainTypeEntry { terrainName = "Plain" };
+        var centre = new HexCoord(0, 0);
+        var map = IntegrationNative.New<HexMap>();
+        var cells = HexGridMath.Neighbors(centre).ToDictionary(hex => hex, _ => plain);
+        cells.Add(centre, plain);
+        map.SetData(1, 1, cells);
+        BuildingRegistry.GrowthSiteChanged += map.Growth.SiteChanged;
+        try
+        {
+            BuildingRegistry.Register(centre, new BuildingData { Hex = centre, IsBase = true, IsStartingCitadel = true });
+            map.Growth.EnsureStarted("waves", 1);
+            var grownIn = new Dictionary<HexCoord, int>();
+            int count = 0;
+            for (int round = 2; round <= 60; round++)
+            {
+                map.Growth.AdvanceRound(round);
+                var all = map.Growth.AtSource(centre);
+                if (all.Count == count) continue;
+                var added = all.Skip(count).ToArray();
+                Check(added.Length <= 2 && added.Select(x => x.Target).Distinct().Count() == 1,
+                    "round " + round + ": a wave must add 1-2 districts to a single neighbour");
+                grownIn[added[0].Target] = grownIn.TryGetValue(added[0].Target, out int waves) ? waves + 1 : 1;
+                count = all.Count;
+            }
+            var final = map.Growth.AtSource(centre);
+            Check(final.Select(x => x.Target).Distinct().Count() == 4, "the citadel must end with four neighbours");
+            Check(final.GroupBy(x => x.Target).All(g => g.Select(x => x.Kind).Distinct().Count() == g.Count()
+                && g.Count() == (g.Key.Q == 0 ? 2 : 3)), "each neighbour must end full: 3, or 2 straight above/below");
+            Check(grownIn.Values.Any(waves => waves > 1), "a started neighbour must be picked again by a later wave");
+        }
+        finally
+        {
+            BuildingRegistry.GrowthSiteChanged -= map.Growth.SiteChanged;
+            BuildingRegistry.Clear();
+        }
+    }
+
     // Each neighbour direction alone: a citadel fills it with 3 districts (2 straight above or
     // below, beside the resource row and the label), an extraction site with 2 props.
     private static void VerifyGrowthLayouts()
@@ -206,7 +246,7 @@ internal static class IntegrationProgram
                 {
                     BuildingRegistry.Register(centre, building);
                     map.Growth.EnsureStarted("layout", 1);
-                    for (int round = 2; round <= 7; round++) map.Growth.AdvanceRound(round);
+                    for (int round = 2; round <= 30; round++) map.Growth.AdvanceRound(round);
                     int expected = citadel && dq == 0 ? 2 : citadel ? 3 : 2;
                     var placed = map.Growth.AtSource(centre);
                     Check(placed.Count == expected && placed.All(x => x.Target.Equals(neighbour)),
@@ -218,8 +258,9 @@ internal static class IntegrationProgram
                     BuildingRegistry.Clear();
                 }
             }
+        VerifyCitadelWaves();
         checks++;
-        Console.WriteLine("PASS growth layouts: citadel 3 per neighbour (2 above/below), extraction 2, on the source's side");
+        Console.WriteLine("PASS growth layouts: citadel 3 per neighbour (2 above/below), extraction 2, on the source's side; citadel waves");
     }
 
     private static HexMap Map(GameConfig config,HexMapLayout layout)

@@ -40,7 +40,7 @@ namespace Game.Map
         // handing it to the remembered-visual importer. Never hand that importer a live marker.
         public bool IsFrozenRememberedAppearance { get; private set; }
 
-        internal const float GrowthShadowOpacity = 0.44f;
+        internal const float GrowthShadowOpacity = 0.85f;
 
         // Where a growth cable meets this marker: the middle of its artwork (the cable runs
         // beneath the art, so it visibly reaches the building).
