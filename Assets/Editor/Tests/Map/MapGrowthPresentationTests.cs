@@ -36,6 +36,7 @@ namespace Game.EditorTests
                 var terrain = new TerrainTypeEntry { resourceYields = new ResourceYields { energy = 1 } };
                 map.SetData(1, 1f, new Dictionary<HexCoord, TerrainTypeEntry> { { source, terrain }, { target, terrain } });
                 config.growthEnergy = new[] { sprite };
+                config.growthContactShadow = sprite;
                 var selection = root.AddComponent<HexSelectionController>();
                 Set(selection, "map", map);
                 Set(selection, "gameConfig", config);
@@ -50,7 +51,14 @@ namespace Game.EditorTests
 
                 var viewer = new PlayerSetupData { PlayerId = "growth-viewer" };
                 SetVision(selection, viewer, target);
-                var prop = root.GetComponentsInChildren<SpriteRenderer>(true).Single();
+                var renderers = root.GetComponentsInChildren<SpriteRenderer>(true);
+                Assert.That(renderers, Has.Length.EqualTo(2));
+                var prop = renderers.Single(r => r.transform.name != "Contact Shadow");
+                var shadow = renderers.Single(r => r.transform.name == "Contact Shadow");
+                Assert.That(shadow.transform.parent, Is.SameAs(prop.transform));
+                Assert.That(shadow.sortingOrder, Is.LessThan(prop.sortingOrder));
+                Assert.That(prop.color.a, Is.EqualTo(config.growthDecorationTint.a).Within(0.001f));
+                Assert.That(prop.flipX, Is.EqualTo(map.Growth.Decorations.Single().MirrorX));
                 var cable = prop.GetComponentInChildren<LineRenderer>();
                 Assert.That(cable.enabled, Is.True);
                 Assert.That(cable.positionCount, Is.EqualTo(2));
@@ -63,7 +71,7 @@ namespace Game.EditorTests
                 SetVision(selection, new PlayerSetupData { PlayerId = "other-seat" }, source);
                 Assert.That(prop.gameObject.activeInHierarchy, Is.False);
                 SetVision(selection, viewer, target);
-                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true).Single(), Is.SameAs(prop));
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.EquivalentTo(new[] { prop, shadow }));
 
                 BuildingRegistry.Unregister(source);
                 Assert.That(map.Growth.Decorations, Is.Empty);

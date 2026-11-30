@@ -12,6 +12,7 @@ namespace Game.Map
     {
         internal enum Kind { Human, Energy, Materials, Tech, Housing, Warehouse, Workshop }
         internal const int VariantCount = 4;
+        private const int CitadelGroupsPerWave = 2;
         private const int Interval = 2, SlotCount = 12, TargetLimit = 2;
         private const float OuterSlotRadius = 0.53f, Clearance = 0.02f;
         private static readonly (float x, float z)[] Slots = CreateSlots();
@@ -35,14 +36,16 @@ namespace Game.Map
             internal readonly HexCoord Source, Target;
             internal readonly Kind Kind;
             internal readonly int Slot, Variant;
+            internal readonly bool MirrorX;
 
-            internal Decoration(HexCoord source, SavedPlacement placement)
+            internal Decoration(HexCoord source, SavedPlacement placement, bool mirrorX = false)
             {
                 Source = source;
                 Target = placement.Target;
                 Kind = placement.Kind;
                 Slot = placement.Slot;
                 Variant = placement.Variant;
+                MirrorX = mirrorX;
             }
 
             internal SavedPlacement Capture() =>
@@ -176,7 +179,13 @@ namespace Game.Map
                 (candidates[i], candidates[j]) = (candidates[j], candidates[i]);
             }
             if (building.IsStartingCitadel)
-                return Place(source, CitadelKind(seed, hex, source.Waves), candidates, ref random);
+            {
+                Kind district = CitadelKind(seed, hex, source.Waves);
+                int placedGroups = 0;
+                while (placedGroups < CitadelGroupsPerWave && Place(source, district, candidates, ref random))
+                    placedGroups++;
+                return placedGroups > 0;
+            }
 
             if (!map.TryGetTerrainAt(hex, out var sourceTerrain))
                 return false;
@@ -201,6 +210,10 @@ namespace Game.Map
                 {
                     targets.TryGetValue(target, out var occupied);
                     if ((occupied?.Count ?? 0) != occupancy)
+                        continue;
+                    // Each citadel expands into different neighbouring hexes.
+                    if (IsCitadel(kind) && occupied != null
+                        && occupied.Exists(entry => entry.Source.Equals(source.Building.Hex)))
                         continue;
                     for (int i = 0; i < SlotCount; i++)
                     {
@@ -272,6 +285,9 @@ namespace Game.Map
         internal static int MainArtVariant(string matchId, HexCoord hex) =>
             (int)(SandstormRandom.Mix(Seed(matchId) ^ CoordinateKey(hex)) % 3UL);
 
+        internal static bool MainArtMirrored(string matchId, HexCoord hex) =>
+            (SandstormRandom.Mix(Seed(matchId) ^ CoordinateKey(hex) ^ 0xA71D63851E4B965FUL) & 1UL) != 0;
+
         private static Kind CitadelKind(ulong seed, HexCoord hex, int wave)
         {
             int order = (int)(SandstormRandom.Mix(seed ^ CoordinateKey(hex)) % 6UL);
@@ -297,7 +313,11 @@ namespace Game.Map
 
         private void Add(Source source, SavedPlacement place, bool publish = true)
         {
-            var entry = new Decoration(source.Building.Hex, place);
+            HexCoord hex = source.Building.Hex;
+            ulong artKey = (ulong)place.Slot | ((ulong)place.Kind << 4) | ((ulong)place.Variant << 8);
+            ulong targetKey = SandstormRandom.Mix(CoordinateKey(place.Target) ^ (artKey << 48));
+            bool mirror = (SandstormRandom.Mix(seed ^ CoordinateKey(hex) ^ targetKey) & 1UL) != 0;
+            var entry = new Decoration(hex, place, mirror);
             source.Decorations.Add(entry);
             if (!targets.TryGetValue(entry.Target, out var entries))
                 targets.Add(entry.Target, entries = new List<Decoration>(TargetLimit));
@@ -343,7 +363,7 @@ namespace Game.Map
                 if (source.Waves < 0 || source.Waves > limit || source.Placements == null
                     || (source.Waves == limit ? source.NextRound != 0
                         : source.NextRound <= currentRound || source.NextRound > (long)currentRound + Interval)
-                    || source.Placements.Length > source.Waves * (citadel ? 1 : 4))
+                    || source.Placements.Length > source.Waves * (citadel ? CitadelGroupsPerWave : 4))
                     throw new ArgumentException("Invalid map growth schedule.");
                 var counts = new int[7];
                 foreach (var place in source.Placements)
@@ -352,7 +372,7 @@ namespace Game.Map
                         || place.Slot < 0 || place.Slot >= SlotCount || place.Variant < 0 || place.Variant >= VariantCount
                         || !terrain.TryGetValue(place.Target, out var targetTerrain) || !IsEligibleTerrain(targetTerrain)
                         || buildings.ContainsKey(place.Target) || HexGridMath.Distance(source.Hex, place.Target) != 1
-                        || ++counts[(int)place.Kind] > (citadel ? 1 : source.Waves))
+                        || ++counts[(int)place.Kind] > (citadel ? CitadelGroupsPerWave : source.Waves))
                         throw new ArgumentException("Invalid map growth placement.");
                     if (citadel && !Enumerable.Range(0, source.Waves).Any(w => CitadelKind(seed, source.Hex, w) == place.Kind))
                         throw new ArgumentException("Invalid citadel wave decoration.");

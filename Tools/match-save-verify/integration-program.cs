@@ -92,14 +92,18 @@ internal static class IntegrationProgram
             map.Growth.AdvanceRound(2);
             Check(map.Growth.AtSource(citadelHex).Count == 0, "citadel grew before round 3");
             map.Growth.AdvanceRound(3);
-            Check(map.Growth.AtSource(citadelHex).Count == 1, "first citadel wave missing in round 3");
+            Check(map.Growth.AtSource(citadelHex).Count == 2, "first citadel wave missing in round 3");
             map.Growth.AdvanceRound(5);
-            Check(map.Growth.AtSource(citadelHex).Count == 2, "second citadel wave missing in round 5");
+            Check(map.Growth.AtSource(citadelHex).Count == 4, "second citadel wave missing in round 5");
             BuildingRegistry.Register(Home, site);
             map.Growth.AdvanceRound(6);
             Check(map.Growth.AtSource(Home).Count == 0, "growth on placement round + 1");
             map.Growth.AdvanceRound(7);
-            Check(map.Growth.AtSource(citadelHex).Select(x => x.Kind).Distinct().Count() == 3, "third distinct citadel wave missing");
+            var districts = map.Growth.AtSource(citadelHex);
+            Check(districts.Count == 6 && districts.Select(x => x.Target).Distinct().Count() == 6,
+                "the three citadel waves must spread into all six free neighbours");
+            Check(districts.GroupBy(x => x.Kind).Count() == 3 && districts.GroupBy(x => x.Kind).All(g => g.Count() == 2),
+                "each citadel wave must place up to two groups of its own kind");
             Check(map.Growth.AtSource(Home).Count == 0, "placed on an ineligible hex");
             var failed = map.Growth.Capture().Sources.Single(x => x.Hex.Equals(Home));
             Check(failed.Waves == 0 && failed.NextRound == 9, "blocked attempt consumed a wave");
@@ -108,12 +112,21 @@ internal static class IntegrationProgram
             map.Growth.AdvanceRound(9);
             Check(map.Growth.AtSource(Home).Select(x => x.Kind).Distinct().Count() == 2 && map.Growth.AtSource(Home).Count == 2,
                 "a wave must place each resource once and check shared target occupancy");
+            var mirror = map.Growth.Decorations.ToDictionary(
+                x => (x.Source, x.Target, x.Slot), x => x.MirrorX);
+            Check(mirror.Values.Distinct().Count() == 2, "growth should use both sprite orientations");
             var first = MatchSaveJson.Serialize(map.Growth.Capture());
             var saved = MatchSaveJson.Deserialize<MapGrowth.SavedState>(first);
             var buildings = BuildingRegistry.AllBuildings().ToDictionary(x => x.Hex);
             MapGrowth.Validate(saved, "growth", 9, buildings, cells);
             using (MatchRestoreScope.Begin()) map.Growth.Restore(saved, "growth", 9);
             Check(MatchSaveJson.Serialize(map.Growth.Capture()) == first, "growth layout changed on restore");
+            Check(map.Growth.Decorations.All(x => mirror[(x.Source, x.Target, x.Slot)] == x.MirrorX),
+                "restoring growth must retain sprite orientation");
+            var legacy = MatchSaveJson.Deserialize<MapGrowth.SavedState>(first);
+            var legacyCitadel = legacy.Sources.Single(x => x.Hex.Equals(citadelHex));
+            legacyCitadel.Placements = legacyCitadel.Placements.GroupBy(x => x.Kind).Select(g => g.First()).ToArray();
+            MapGrowth.Validate(legacy, "growth", 9, buildings, cells);
 
             using (var mutation = VisionSystem.BeginMutation())
             {

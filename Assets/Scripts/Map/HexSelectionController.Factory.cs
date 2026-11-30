@@ -148,6 +148,7 @@ namespace Game.Map
             if (variant > 0 && alternatives != null && variant <= alternatives.Length && alternatives[variant - 1] != null)
                 icon = alternatives[variant - 1];
             building.Visual = CreateBuildingMarker(building.Hex, building.Owner, gameConfig.facilityMarkerPrefab, icon);
+            building.Visual.ApplyExtractionGroundArt(MapGrowth.MainArtMirrored(GameSession.MatchId, building.Hex), gameConfig.growthContactShadow);
         }
 
         private MapObjectVisual CreateBuildingMarker(HexCoord hex, PlayerSetupData owner, MapObjectVisual prefab, Sprite icon = null)
