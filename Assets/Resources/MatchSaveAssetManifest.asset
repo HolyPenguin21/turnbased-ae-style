@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b1a2dfb732cc490d8be10be7bb35ce8a, type: 3}
   m_Name: MatchSaveAssetManifest
   m_EditorClassIdentifier: 
-  ContentFingerprint: a57a8ffb3de3716d09a5f9b30aa95aab4e4e11da2aa0e382faf3d7a9e747fa33
+  ContentFingerprint: 85117918688b5ac012d74635b26489d8232e279e7fa0d41d64ded72fab9bb429
   Sprites:
   - Key: 0035d98d54df422a88012e7c18be63ab:21300000
     Asset: {fileID: 21300000, guid: 0035d98d54df422a88012e7c18be63ab, type: 3}
