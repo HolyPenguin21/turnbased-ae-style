@@ -1,0 +1,7 @@
+{
+    "name": "Game.Net.Core",
+    "rootNamespace": "Game.Net",
+    "references": [],
+    "noEngineReferences": true,
+    "autoReferenced": true
+}
