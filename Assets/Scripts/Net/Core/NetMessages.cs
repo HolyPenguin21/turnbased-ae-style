@@ -1,0 +1,22 @@
+using System;
+
+namespace Game.Net
+{
+    // The message catalogue: every message that exists is registered here (Messages.md §1).
+    public static class NetMessages
+    {
+        public static void RegisterAll(NetMessageCodec codec)
+        {
+            if (codec == null) throw new ArgumentNullException(nameof(codec));
+            codec.Register(NetMessageType.Hello, Hello.Read);
+            codec.Register(NetMessageType.Welcome, Welcome.Read);
+            codec.Register(NetMessageType.Reject, Reject.Read);
+            codec.Register(NetMessageType.Disconnect, Disconnect.Read);
+            codec.Register(NetMessageType.Chunk, Chunk.Read);
+            codec.Register(NetMessageType.Ping, Ping.Read);
+            codec.Register(NetMessageType.Pong, Pong.Read);
+            codec.Register(NetMessageType.RosterUpdate, RosterUpdate.Read);
+            codec.Register(NetMessageType.Kick, Kick.Read);
+        }
+    }
+}
