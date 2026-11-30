@@ -274,6 +274,7 @@ SteamID хранятся в сетевом конверте `MatchSnapshotEnvelo
 | `InitiativeBuyPanelUI` + `IInitiativePurchase` | одна панель поверх `PlayerRoot` (локально) или черновика (удалённо); выбор — упорядоченные взносы | S13 |
 | `MatchMapContentPlanner.PlanEvents` | параметр «без событий с наградой в коллекцию»; онлайн Библиотека не размещается | S09 |
 | `MapObservationSystem.CaptureDeparture` | правило «что видно при уходе в туман» вынести в функцию, общую с лентой | S14 |
+| `MatchSaveCodec.Capture`/`Decode`/`ValidateData`, `MatchFileRestoreSource` | режим проверки `MatchSaveValidation` (по умолчанию `Settled`; `FinalTurnSubmission` — только финальная сдача хода) | S11 |
 | `GameTurnController.EliminatePlayer` | разделить на `ApplyElimination` (мир) и `ConcludeElimination` (итог); онлайн-клиент — только первое | S11 |
 | `MatchRestoreCoordinator` | `ITurnAuthority.OnRestoreCompleted` после `CompleteRestore`/`MarkRunning` — единственная точка отложенных действий после восстановления | S10 |
 | `BattleEncounterCoordinator`, `BattleScreenUI.Combat` (финализация) | разделить «итог боя» и «применение итога в мир»; у зеркала применения нет | S17 |
@@ -362,7 +363,11 @@ S03 идёт до S04 намеренно: вся разработка и руч�
   канона никогда не делается из `ResumeGame` — только из `BeginPlayerTurn` или после `OnRestoreCompleted`.
 - Личность участника — из транспорта (Steam: подтверждённый SteamID соединения); токен возврата привязан к ней.
 - Возврат игрока разбирается по `Hello.resume` до любой отправки канона; дубликат канона на клиенте игнорируется.
-- Замена игрока на AI при продолжении сейва — только после восстановления снимка.
+- Замена игрока на AI при продолжении сейва — только после восстановления снимка и до начала следующего хода.
+- Законченный матч в обычном сейве недопустим (офлайн-валидатор не меняется); единственное исключение — режим
+  проверки `FinalTurnSubmission` для финальной сдачи хода онлайн.
+- Транспортный обрыв у клиента не завершает матч и не стирает его локальное состояние; матч завершает только явный
+  `HostLeft`.
 
 ---
 

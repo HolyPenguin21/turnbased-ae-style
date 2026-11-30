@@ -44,11 +44,15 @@
    (`popupPanel.ShowHint` или существующий способ подсказок) и выйти; при успехе — `TurnConfirmed = false`,
    `Phase = ExternalTurn`, `RefreshEndTurnInteractable()`, `popupPanel.ShowForOther(CurrentPlayer, "Ending turn…")`,
    **не** вызывать `AdvanceToNextPlayer`. Хост и офлайн — как сейчас.
-5. Метод хоста для продолжения: `internal void CompleteRemoteTurn(PlayerSetupData player, IReadOnlyCollection<string> eliminatedBefore)` —
-   проверяет `CurrentPlayer == player && Phase == ExternalTurn`; для каждого игрока, у которого `IsEliminated`
-   теперь `true`, а в каноне начала хода не был (`eliminatedBefore`), выполняет «итог выбывания» (шаг 13); если
-   матч закончен — стоп; иначе `AdvanceToNextPlayer()`. Единственный путь конца хода — `AdvanceToNextPlayer`
-   (как у человека и AI).
+5. Завершение принятого хода на хосте — **два** метода, чтобы между ними можно было выполнить замены на AI (S19):
+   - `internal bool ConcludeRemoteTurn(PlayerSetupData player, IReadOnlyCollection<string> eliminatedBefore)` —
+     проверяет `CurrentPlayer == player && Phase == ExternalTurn`; для каждого игрока, у которого `IsEliminated`
+     теперь `true`, а в каноне начала хода не был (`eliminatedBefore`), выполняет «итог выбывания» (шаг 13);
+     возвращает `false`, если матч закончен;
+   - затем, если матч продолжается, — `AdvanceToNextPlayer()` (существующий метод). Единственный путь конца хода —
+     `AdvanceToNextPlayer` (как у человека и AI). В обычном принятии хода (шаг 6) оба вызываются подряд; ниже по
+     тексту «`CompleteRemoteTurn`» = эта пара. `eliminatedBefore` хост берёт из канона начала хода, выданного в аренду
+     (хранится в записи аренды).
 6. `Multiplayer/OnlineTurnCoordinator.cs : ITurnAuthority`:
    - хост `BeginRemoteTurn`: `leaseId = Guid`, `Capture(AwaitingConfirmation)` → `LeaseGranted` арендатору,
      `CanonUpdate` остальным, `TurnStarted` всем (новое сообщение 57, добавить в Protocol.md §3.4:
@@ -67,7 +71,7 @@
      хеш раскладки карты, perspective = арендатор). Порядок — строго Protocol.md §3.4 п. 3:
      `Applying` (новый `canonSeq`) → применить у себя (перезагрузкой; S12 — на месте) → в
      `ITurnAuthority.OnRestoreCompleted` (сцена восстановлена и привязана): `Accepted`, `TurnAccepted` арендатору →
-     `CompleteRemoteTurn(арендатор, eliminatedBefore)` → `Completed`. Повтор той же отправки в `Applying` ждёт
+     `ConcludeRemoteTurn(арендатор, eliminatedBefore)` + `AdvanceToNextPlayer` (шаг 5) → `Completed`. Повтор той же отправки в `Applying` ждёт
      результата. Ошибка применения → `Rejected(ApplyFailed)`, хост заново применяет канон начала хода из байтов,
      `TurnRejected` + новая аренда. Каждый шаг выполняется ровно один раз (состояние в журнале).
      Отказ проверки → `TurnRejected` + **новая** аренда (новый leaseId, канон начала хода с новым canonSeq).
@@ -106,11 +110,26 @@
       `OnPlayerEliminated`/`OnMatchFinished`, проверка выживших, `_gameOver`). Офлайн и на хосте —
       оба подряд, как сейчас.
     - Онлайн-клиент под арендой: только `ApplyElimination` + локальное сообщение; если не осталось живых
-      соперников — `TurnAuthority.RequestAutoSubmit()`: сдать ход, как только `CanSaveMatch(out _)` истинно
+      соперников — `TurnAuthority.RequestAutoSubmit(final: true)`: сдать ход, как только `CanSaveMatch(out _)` истинно
       (дождаться окончания взрыва/боя). Этот же метод потом использует таймер S18 — не писать второй.
-    - Хост: `ConcludeElimination` для новых выбывших — в `CompleteRemoteTurn` (шаг 5).
+    - Хост: `ConcludeElimination` для новых выбывших — в `ConcludeRemoteTurn` (шаг 5).
+    - **Финальная сдача проходит проверку сейва** (Protocol.md §3.4 п. 6). `MatchSaveCodec.Capture` вызывает
+      `Decode` для самопроверки, а `ValidateData` отклоняет снимок с одним живым участником. Ввести режим проверки
+      `Saves/MatchSaveValidation.cs` (`enum { Settled, FinalTurnSubmission }`) и протащить параметром (по умолчанию
+      `Settled`): `MatchSaveCodec.Capture(..., MatchSaveValidation validation)` → `Decode(bytes, config, validation)` →
+      `new MatchFileRestoreSource(data, config, validation)` → `ValidateData(data, config, validation)` (проверка
+      выполняется в конструкторе источника). В `FinalTurnSubmission` вместо условия «живых ≥ 2» — «живой ровно один, и
+      это текущий человек»; остальные проверки без изменений. Используют режим только `RequestAutoSubmit(final: true)`
+      у клиента и приём этой отправки у хоста (`TurnLeaseRules` разрешает его, только если в каноне начала хода
+      живых было ≥ 2, а в снимке остался один — арендатор). Все прочие вызовы — `Settled`.
 
 ## Тесты
+- `FinalSubmissionValidationTests`: снимок с одним живым (текущий человек) — `Settled` отклоняет (офлайн-сейв по-прежнему
+  невозможен), `FinalTurnSubmission` принимает; один живой, но не текущий — отклоняет в обоих режимах; хеш схемы не изменился.
+- `FinalTurnEndToEndTests` (приёмка блокера): взрыв уничтожает последнюю вражескую стартовую цитадель в ход клиента →
+  `ApplyElimination` → `RequestAutoSubmit(final: true)` → `Capture` (самопроверка `Decode` проходит) → `TurnSubmitted` →
+  хост `AcceptSubmission` → `TurnAccepted` → `ConcludeRemoteTurn` → ровно **один** `MatchFinished`, следующий ход не начат,
+  канон не опубликован.
 - `RemoteEliminationTests`: снимок, где у игрока `IsEliminated` стал `true` в ход клиента → хост после принятия
   рассылает `PlayerEliminated`; если выживший один — `MatchFinished`, `AdvanceToNextPlayer` не вызывается.
   Клиент после уничтожения цитадели: `_gameOver` не выставлен, `CanSaveMatch` разрешает снимок.

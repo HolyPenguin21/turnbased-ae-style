@@ -16,7 +16,7 @@
    `BattleNetSession`) и во время `MatchPaused`.
 3. Показ: в свой ход — `UI/Multiplayer/TurnTimerUI.cs` (метка рядом с End Turn, поле — UI_Assembly.md;
    последние 30 с — красным, звук `GameAudioManager` 10 с); в чужой — остаток в `popupPanel.ShowForOther(player, "1:23")`.
-4. Истечение у клиента-арендатора: `TurnAuthority.RequestAutoSubmit()` из S11 шаг 13 (сдать ход, как только
+4. Истечение у клиента-арендатора: `TurnAuthority.RequestAutoSubmit(final: false)` из S11 шаг 13 (сдать ход, как только
    `CanSaveMatch(out _)` истинно — тот же путь, что кнопка End Turn; во время боя — дождаться его конца).
    Второй реализации автосдачи не писать. У хоста для своего человека — то же через `OnEndTurnClicked`.
 5. Жёсткий срок на хосте: дедлайн + 90 с без `TurnSubmitted` → `LeaseRevoked(Timeout)` → канон начала хода
@@ -62,9 +62,17 @@
    указать владельцу в отчёте.
 8. Вернувшийся после замены — наблюдатель (Q3 по умолчанию): `LocalPlayer` — тот же id, вид — его туман,
    аренды нет, ходит AI.
-9. **Выход хоста:** клиент — `HostLost` или `MatchAborted(HostLeft)` → сообщение «The host left the match»
-   → в меню; `NetMatchContext.End`, `MultiplayerServices.Shutdown`. Миграцию владельца лобби Steam
-   игнорировать (клиенты выходят из лобби).
+9. **Обрыв на стороне клиента и выход хоста** (Protocol.md §3.9 «Обрыв со стороны клиента»):
+   - `ConnectionLost` (транспортный обрыв, тишина) — **не** выход хоста. Клиент сохраняет локальное состояние целиком
+     (мир, активная аренда, неподтверждённый `TurnSubmitted`, открытые бои и решения), показывает
+     «Connection lost — reconnecting…» и переподключается по токену (`ClientSession.Reconnect`) с актуальным
+     `Hello.resume`, пока не истечёт срок ожидания хоста (180 с + 30 с запаса). Пока связи нет, игрок может
+     продолжать свой ход (ветка A сохранит действия); End Turn в это время — снимок и `TurnSubmitted` в очередь
+     (ветка B после возврата). Неудача по сроку → «Could not reconnect» с кнопками «Keep trying» / «Leave».
+   - `HostLeft` (явный `MatchAborted(HostLeft)` / `Disconnect` «хост вышел») → «The host left the match» → в меню;
+     `NetMatchContext.End`, `MultiplayerServices.Shutdown`. Миграцию владельца лобби Steam игнорировать (клиенты
+     выходят из лобби).
+   - Приоритет веток при возврате: есть `pendingSubmissionId` → ветка B, даже если есть и `activeLeaseId`.
 10. Переподключение после перезапуска игры: при входе в онлайн-матч клиент сохраняет в `PlayerPrefs`
     `mp.reconnect.<lobbyId>` = токен + matchId; браузер лобби показывает для лобби `In game` с таким токеном
     кнопку «Rejoin». Токен удаляется при нормальном конце матча/выходе.
@@ -76,6 +84,10 @@
 - `ReplaceWithAiTests` (EditMode, фикстуры AI): после замены `AiTurnController.RunTurn` для этого игрока
   проходит ход без исключений; рука перенесена (число карт и ключи); после замены на старте хода торговля
   открыта (`TradeTurnOpen`) и первый обмен ресурсов AI проходит; движение/ПВО не сброшены повторно.
+- `ConnectionLossKeepsLeaseTests`: обрыв посреди хода (аренда активна) → состояние клиента не сброшено, после
+  переподключения ход продолжается (ветка A) без канона; **обрыв после `TurnSubmitted`, до `TurnAccepted`** → после
+  переподключения ветка B (при наличии и `activeLeaseId`, и `pendingSubmissionId`), повтор той же отправки, ход
+  принят один раз; `MatchAborted(HostLeft)` → выход в меню.
 - `ReconnectBranchTests`: ветки A/B/C — в A и B канон не отправляется (локальные действия хода сохраняются),
   в C — канон и новая аренда; повторный канон с тем же seq на клиенте игнорируется без `CanonRequest`.
 - `ReconnectTests` (Loopback): обрыв арендатора → возврат с тем же leaseId → ход продолжается; без него →

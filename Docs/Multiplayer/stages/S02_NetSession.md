@@ -58,17 +58,22 @@
    веток возврата делает мост (S18). `Ping` раз в 2 с; нет данных
    10 с → `State = Lost`, событие `MemberLost`; `MemberReturned` при переподключении по токену.
    `Broadcast(msg, except)`, `SendTo(peer, msg)`, `Relay(msg, toPeer)`. `Kick(peer, reason)`.
-9. `ClientSession`: `Connect(address, name, passwordHash, reconnectToken)`; состояние
+9. `ClientSession`: `Connect(address, name, passwordHash, reconnectToken, resume)`; состояние
    `Connecting → Connected | Rejected(reason) | Lost`; отвечает `Pong`; хранит ростер из
-   `RosterUpdate`; событие `HostLost` (10 с тишины или Disconnected).
+   `RosterUpdate`. **Два разных события** (Protocol.md §3.9 «Обрыв со стороны клиента»): `HostLeft` — получен
+   `MatchAborted(HostLeft)` или `Disconnect` с причиной «хост вышел»; `ConnectionLost` — транспортный
+   `Disconnected` без такой причины или 10 с тишины. `Reconnect()` — повторное соединение с тем же токеном и
+   актуальным `resume`; сама сессия ничего из верхних слоёв при `ConnectionLost` не очищает.
 10. Время — параметр `nowMs` (тесты управляют им), не `DateTime.Now` внутри логики.
 
 ## Тесты (`Assets/Editor/Tests/Net/`)
 - `HostClientHandshakeTests`: подключение двух клиентов через Loopback → ростер у всех; неверный
   пароль → `Reject(WrongPassword)`; другой buildHash → `Reject(VersionMismatch)`; полное лобби → `LobbyFull`.
-- `SessionHeartbeatTests`: обрыв (`DropConnection`) → через 10 с `Lost` у хоста и `HostLost` у клиента;
+- `SessionHeartbeatTests`: обрыв (`DropConnection`) → через 10 с `Lost` у хоста и `ConnectionLost` у клиента;
   переподключение с токеном → тот же слот, `MemberReturned`; токен, предъявленный с другим peer, → `Reject`.
 - `SessionRelayTests`: клиент A → хост → клиент B; большой (1 МБ) кадр доходит целым.
+- `ClientLossKindTests`: `DropConnection` → `ConnectionLost` (не `HostLeft`); `MatchAborted(HostLeft)` → `HostLeft`;
+  после `ConnectionLost` `Reconnect()` с тем же токеном возвращает тот же слот.
 - `KickTests`: кик → клиент получает `Kick`, соединение закрыто, повторный вход с тем же токеном отклонён.
 
 ## Критерии приёмки
