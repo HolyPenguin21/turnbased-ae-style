@@ -1,0 +1,116 @@
+# S11c — Чат в матче, меню паузы онлайн, временная реакция на обрыв
+
+| Поле | Значение |
+|---|---|
+| Цель | в матче работает чат (Overlay), меню паузы ведёт себя по-онлайн, обрыв клиента не роняет матч (ожидание до S18b) |
+| Зависит от | S11a |
+| Масштаб | изменение поведения UI |
+| Объём | ~0–1 новый файл, ~4 изменённых, ~250 строк |
+| Офлайн-поведение | не меняется |
+
+## 1. Прочитать перед началом
+| Файл | Что |
+|---|---|
+| `UI/Panels/GameMenuPanelUI.cs` | кнопки Save/Exit, путь выхода |
+| поиск «hold» в `Turns/GameTurnController.cs` и `UI/Panels/GameMenuPanelUI.cs` | удержание AI при открытом меню (память владельца: observer game menu) |
+| результат S06 (`ChatPanelUI`, `ChatBridge`), S11a (`OnlineTurnCoordinator`) | |
+| `UI_Assembly.md` §3–§4 | объект `ChatPanel (match)` |
+
+## 2. Границы
+### Изменить
+| Файл | Что |
+|---|---|
+| `UI/Panels/GameMenuPanelUI.cs` | онлайн-поведение Save/Exit |
+| место удержания AI при открытом меню (найти поиском) | онлайн — не удерживать |
+| `Multiplayer/OnlineTurnCoordinator.cs` | подписки `ConnectionLost`/`MemberLost` (временное ожидание) |
+| `Multiplayer/OnlineMatchLauncher.cs` | после загрузки сцены — `ChatPanelUI.Bind` (канал Match) |
+### Запрещено трогать
+Сцены (объект чата в HUD ставит владелец), логику хода.
+
+## 3. Контракты
+Новых типов нет. Используются `ChatPanelUI.Bind/Unbind`, `ChatService.SetChannel(ChatChannel.Match)`.
+
+## 4. Шаги
+1. **Чат в матче.** После загрузки сцены Game в онлайне: найти `ChatPanelUI` в сцене (`FindFirstObjectByType<ChatPanelUI>()`,
+   null → лог и пропуск), `ChatBridge.Service.SetChannel(ChatChannel.Match)`, `Bind(service, peer => NetMatchContext.PlayerOf(peer)?.ColorIndex)`.
+   Офлайн: панель скрывает себя (`gameObject.SetActive(false)` в `Awake`, если `!MultiplayerServices.IsInitialized`).
+   При перезагрузке сцены ради канона панель создаётся заново из сцены и снова привязывается — история приходит из
+   `ChatService.Visible` (не теряется: сервис живёт в `DontDestroyOnLoad`).
+2. **Меню паузы онлайн** (`GameMenuPanelUI`):
+   - «Save»: клиент — `interactable = false`, подсказка «Only the host saves an online match»; хост — тоже неактивна до S19.
+   - «Exit to menu»: подтверждение «Leave the online match?» (существующий способ подтверждения в меню; если его нет —
+     `CollectionScreensUI.ShowMessage` с двумя кнопками нельзя → использовать `PopupPanelUI.ShowHandoff(text, onConfirm)`
+     как модальное подтверждение) → клиент: `Client.Send(Disconnect{Normal})`; хост: `Broadcast(MatchAborted{HostLeft})`;
+     затем `MultiplayerServices.Shutdown()` и обычный выход в меню.
+   - Открытое меню **не** держит AI и не ставит матч на паузу для других: в найденном месте удержания добавить условие
+     `!Game.Players.LocalSeat.IsOnline`.
+3. **`MatchAborted(HostLeft)` у клиента** → `ClientSession` поднимает `HostLeft` (подписаться в `ClientSession`, S02 шаг 5) →
+   сообщение «The host left the match» → выход в меню.
+4. **Временное ожидание при обрыве (до S18b):**
+   - клиент `ConnectionLost`: состояние **не** сбрасывать; показать «Connection lost — reconnecting…»; `Reconnect(resume)`
+     каждые 5 с с `ResumeInfo { LastAppliedCanonSeq, ActiveLeaseId = myLease?.LeaseId, PendingSubmissionId = pending?.SubmissionId }`.
+   - хост `MemberLost(peer)`: если это арендатор — `popupPanel.ShowForOther(player, "Connection lost — waiting")`; ждать без таймера.
+   - хост `MemberReturned(peer, resume)`: если `resume.PendingSubmissionId != null` → ничего не слать (клиент повторит
+     `TurnSubmitted`, журнал ответит); если `resume.ActiveLeaseId == активная аренда` → ничего не слать; иначе —
+     `CanonUpdate(LastPublished)` и, если он арендатор, новая аренда (как отказ в S11a).
+   - клиент после `Connected` повторно шлёт `pending` (если есть).
+   Добавить строку в PROGRESS.md «Временное»: «Обрыв — ожидание без таймера и без замены на AI (S11c → S18b)».
+   Образец (хост, `OnlineTurnCoordinator`):
+   ```csharp
+   private void OnMemberReturned(NetPeerId peer, ResumeInfo resume)
+   {
+       var player = NetMatchContext.PlayerOf(peer);
+       var lease = journal.Active;
+       bool isHolder = lease != null && lease.PlayerId == player?.PlayerId;
+       if (resume.PendingSubmissionId != null) return;                              // ветка B: клиент повторит TurnSubmitted
+       if (isHolder && resume.ActiveLeaseId == lease.LeaseId) return;                // ветка A: ход продолжается у клиента
+       var last = MatchSnapshotService.LastPublished;
+       if (last != null && resume.LastAppliedCanonSeq < last.CanonSeq)
+           MultiplayerServices.Host.SendTo(peer, new CanonUpdate { Envelope = last.ToDto() });   // ветка C / отставший
+       if (isHolder) RegrantLease(lease, LeaseRejectReason.WrongLease);              // новая аренда — тем же путём, что отказ (S11a)
+   }
+   ```
+   Клиент:
+   ```csharp
+   private void OnConnectionLost()
+   {
+       popupPanel?.ShowForOther(NetMatchContext.LocalPlayer, "Connection lost — reconnecting…");
+       reconnectAtMs = clock() + 5000;      // Update: если now >= reconnectAtMs → Client.Reconnect(CurrentResume()); reconnectAtMs += 5000
+   }
+   private ResumeInfo CurrentResume() => new ResumeInfo
+   {
+       LastAppliedCanonSeq = MatchSnapshotService.LastAppliedCanonSeq,
+       ActiveLeaseId = myLease?.LeaseId, PendingSubmissionId = pending?.SubmissionId,
+       ActiveEncounterIds = System.Array.Empty<string>(),     // заполнят S15b/S17b
+   };
+   ```
+5. **Отладочные флаги** (`debugWatchAiTurns`, наблюдатель AI) в онлайне игнорируются (часть уже сделана в S11a шаг 2;
+   проверить показ отладочной руки AI).
+
+## 5. Тесты
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `ReconnectInterimTests.PendingSubmissionResentAfterReconnect` (Loopback) | клиент сдал ход, обрыв до `TurnAccepted`, `Reconnect` → тот же `TurnSubmitted` повторно; хост принял один раз |
+| `…AliveLeaseNotOverwritten` | обрыв посреди хода (`ActiveLeaseId` совпадает) → хост не шлёт `CanonUpdate`/`LeaseGranted` |
+| `…RestartedGetsCanonAndLease` | `resume` пустой у арендатора → `CanonUpdate` + новая `LeaseGranted` |
+UI-тестов нет.
+
+## 6. Ожидаемый результат
+Чат работает в матче; меню не ломает онлайн; обрыв клиента — ожидание и переподключение без потери хода.
+
+## 7. Критерии приёмки
+- [ ] Тесты §5 зелёные. - [ ] Офлайн-меню работает как раньше (сохранение, выход).
+
+## 8. Ручная проверка (владелец)
+Чат в матче в обе стороны, сворачивается в Overlay; Enter открывает чат (вне модальных окон); Save у клиента неактивна;
+Exit клиента — остальные продолжают; Exit хоста — у клиентов «The host left the match». Выдернуть сеть у клиента посреди хода
+на 20 с → после возврата ход продолжается с теми же действиями.
+
+## 9. Стоп-условия
+Нет способа модального подтверждения в меню без нового UI → стоп (спросить владельца о префабе).
+
+## 10. Не делать
+Таймер, паузу с кнопками хоста, замену на AI (S18a/b).
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] тесты - [ ] PROGRESS.md

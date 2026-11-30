@@ -1,78 +1,160 @@
 # S12 — Применение снимка без перезагрузки сцены
 
-**Цель.** Канон применяется в уже открытой сцене за доли секунды: без загрузочного экрана, с
-сохранением камеры, чата и открытого HUD. Перезагрузка сцены остаётся запасным путём при любой ошибке.
-**Зависит от:** S11. **Масштаб:** изменение архитектуры восстановления. Этап из двух частей; часть B
-начинается только после завершения части A (тот же агент или следующий).
-**Читать:** `Setup/MatchRestoreCoordinator.cs`, `Setup/MatchStateInventory.cs` (`ResetForNewMatch`,
-комментарий о состоянии экземпляров), `Core/GameSession.Lifecycle.cs` (`InitializeWorld`, `Generation`,
-`IsCurrent`), `Saves/MatchFileRestoreSource.cs`, `Setup/CitadelSetupController.Restore.cs`,
-`Map/HexSelectionController.Persistence.cs`, `Map/MapObjectVisual*.cs`, `Map/MapResourceDisplay.cs`,
-`Map/MapEventDisplay.cs`, `Map/FogOfWarController.cs`, `Map/SandstormMapLayer.cs`.
+| Поле | Значение |
+|---|---|
+| Цель | канон применяется в открытой сцене за доли секунды: без загрузочного экрана, с сохранением камеры, чата, HUD; перезагрузка — запасной путь |
+| Зависит от | S11a (S11b, S11c желательны) |
+| Масштаб | изменение архитектуры восстановления |
+| Объём | ~2 новых файла, ~10 изменённых, ~600 строк |
+| Офлайн-поведение | не меняется (загрузка сейва идёт тем же `RestoreInto`) |
 
-## Часть A — замер и инвентаризация (код игры не меняется, кроме логов замера)
-1. Замер: время «получен канон → карта показана» при перезагрузке (лог с `Stopwatch` в
-   `MatchSnapshotService`, только `Debug.isDebugBuild`). Записать в PROGRESS.md (средняя / макс, малая и
-   огромная карта, 2 и 4 игрока).
-2. Документ `Docs/Multiplayer/InPlaceApply_Inventory.md` — таблица всего, что сейчас сбрасывает
-   перезагрузка сцены, и как это будет сбрасываться на месте:
-   | Что | Где создаётся | Как сбросить на месте |
-   Обязательные разделы: (а) статические держатели — `MatchStateInventory.All` (уже есть `Reset`);
-   (б) объекты сцены, созданные в рантайме (визуалы армий, зданий, событий, ресурсов, стрелки,
-   подсветки, туман, песчаная буря, эффекты, всплывающие панели); (в) корутины (поиск
-   `StartCoroutine` в `Turns/`, `Map/`, `Aviation/`, `UI/BattleScreen/`, `UI/Cards/`); (г) подписки на
-   статические события (`+=` на static event в компонентах сцены) — что переподписывается в
-   `ResumeGame`/`InitializeMatchPresentation`; (д) состояние экземпляров, перечисленное в комментарии
-   `MatchStateInventory` (`HexMap._hexData`, позиция хода, `PlayerRoot`, `PlayerSetupData`);
-   (е) UI-кэши (рука, ресурсы, выбранный гекс, открытые модальные окна).
-   Для каждого пункта — найден поиском, не по памяти.
+## 1. Прочитать перед началом
+| Файл | Что |
+|---|---|
+| `Setup/MatchRestoreCoordinator.cs` | `RestorePending` (после S10b вызывает `OnRestoreCompleted`) |
+| `Setup/MatchStateInventory.cs` | `ResetForNewMatch`, `CancelWorldOperations` |
+| `Turns/GameTurnController.cs:317–336` | `PrepareForExit` — образец остановки сцены (`StopAllCoroutines`, `CancelWorldOperations`, `CancelForExit` компонентов, скрытие попапов) |
+| `Map/HexSelectionController.cs:189` (`CancelForExit`), `UI/BattleScreen/BattleScreenUI.cs:1178`, `UI/Cards/CardHandUI.cs:473`, `Aviation/AviationCombatPresenter.cs:40` | отмена операций |
+| `Map/HexSelectionController.Visuals.cs:42–57` | словари призраков: `_rememberedBuildingVisuals`, `_rememberedBuildingSources`, `_rememberedArmyVisuals`, `_rememberedArmyVisualsByHex` |
+| `Map/MapEventDisplay.cs:25` (`_markersByHex`), `Map/MapResourceDisplay.cs:30` (`_iconsByHex`, `ClearHex`, `DestroyIcon`) | маркеры |
+| `Map/ArmyData.cs` (`Controller`), `Map/BuildingData.cs:39` (`Visual`) | визуалы живых объектов |
+| `Map/SandstormMapLayer.cs`, `Map/MoveArrowMarker.cs`, `Map/FogOfWarController.cs` | слои карты |
+| `Core/GameSession.Lifecycle.cs` (`Generation`, `IsCurrent`) | гашение корутин по поколению |
 
-## Часть B — реализация
-3. **Рефактор (отдельный коммит):** тело `MatchRestoreCoordinator.RestorePending` вынести в
-   `RestoreInto(IMatchRestoreSource source, GameConfig config, HexMap map, GameTurnController turns,
-   HexSelectionController selection, SnapshotPhase phase)`; `RestorePending` = `RestoreInto(GameSession.PendingRestore, …)`.
-   Загрузка сейва и сетевой канон идут одним методом.
-4. Интерфейс `Setup/IMatchSceneReset.cs`: `void ResetForSnapshot();` — реализуют **только** компоненты
-   из таблицы части A, которые держат рантайм-объекты или корутины (уничтожить свои созданные объекты,
-   остановить свои корутины, очистить кэши выбора). Порядок вызова — явный список в
-   `MatchSnapshotApplier`, не `FindObjectsOfType` в произвольном порядке.
-5. `Multiplayer/MatchSnapshotApplier.cs`:
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Setup/IMatchSceneReset.cs` | интерфейс сброса компонента |
+| `Assets/Scripts/Multiplayer/MatchSnapshotApplier.cs` | применение на месте |
+| `Assets/Editor/Tools/VerifyInPlaceApply.cs` | меню `Tools/Multiplayer/Verify In-Place Apply` (только `UNITY_EDITOR`) |
+### Изменить
+| Файл | Что (реализовать `IMatchSceneReset.ResetForSnapshot`) |
+|---|---|
+| `Turns/GameTurnController.cs` | `StopAllCoroutines`, сброс полей хода как в `PrepareForExit`, **без** `exiting = true` и `GameSession.BeginExit` |
+| `Map/HexSelectionController.cs` (+ `.Visuals.cs`) | `CancelForExit`; уничтожить `ArmyData.Controller.gameObject` всех армий реестра; уничтожить и очистить 4 словаря призраков; снять выделение |
+| `Map/MapEventDisplay.cs` | уничтожить и очистить `_markersByHex` |
+| `Map/MapResourceDisplay.cs` | `ClearHex` для всех ключей `_iconsByHex` |
+| `Map/SandstormMapLayer.cs` | убрать созданные спрайты слоя (восстановление пересоздаст) |
+| `Map/MoveArrowMarker.cs` (владелец стрелок) | скрыть/уничтожить стрелки |
+| `UI/Cards/CardHandUI.cs` | `CancelForExit` + очистить отображаемые карты |
+| `UI/BattleScreen/BattleScreenUI.cs` | `CancelForExit` |
+| `Aviation/AviationCombatPresenter.cs` | `CancelForExit` |
+| `Setup/MatchRestoreCoordinator.cs` | вынести `RestoreInto` |
+| `Multiplayer/MatchSnapshotService.cs` | по умолчанию `ApplyInPlace` |
+Визуалы построек (`BuildingData.Visual`) уничтожает `HexSelectionController` при сбросе — до `MatchStateInventory.ResetForNewMatch`
+(пока реестр построек ещё заполнен).
+### Запрещено трогать
+`FogOfWarController` (туман создаётся один раз и перечитывает видимость по `TurnStateChanged`), камеру, чат, сессию,
+`NetMatchContext`, формат сейва.
+
+## 3. Контракты (C#)
+```csharp
+namespace Game.Setup
+{
+    public interface IMatchSceneReset
+    {
+        // Убрать всё, что компонент создал в рантайме для текущего мира, и остановить свои корутины.
+        // Не трогать сериализованные ссылки и объекты, созданные в редакторе.
+        void ResetForSnapshot();
+    }
+    public static class MatchRestoreCoordinator
+    {
+        public static void RestorePending(GameConfig config, HexMap map, GameTurnController turns, HexSelectionController selection); // = RestoreInto(PendingRestore…)
+        internal static void RestoreInto(IMatchRestoreSource source, GameConfig config, HexMap map,
+            GameTurnController turns, HexSelectionController selection, Game.Turns.SnapshotPhase phase, bool mayAct);
+    }
+}
+namespace Game.Multiplayer
+{
+    public static class MatchSnapshotApplier
+    {
+        public static bool CanApplyInPlace(out string why);   // false: идёт бой/анимация движения/модальное окно решения
+        public static void ApplyInPlace(MatchSnapshotEnvelope e, bool mayAct);
+    }
+}
+```
+
+## 4. Шаги
+1. **Замер (до кода):** в `MatchSnapshotService.ApplyByReload` — `Stopwatch` от приёма до `OnRestoreCompleted`, лог
+   `[MP] apply-by-reload <ms>` (только `Debug.isDebugBuild`). Записать в PROGRESS.md (малая/огромная карта, 2 и 4 игрока).
+2. **Рефактор (отдельный коммит):** тело `RestorePending` → `RestoreInto(source, …, phase, mayAct)`; `RestorePending` вызывает
+   его с `GameSession.PendingRestore` и pending-фазой/правом. Поведение то же.
+3. **`IMatchSceneReset`** в компонентах из таблицы §2. Порядок вызова — фиксированный список в `MatchSnapshotApplier`:
+   ```text
+   GameTurnController → AviationCombatPresenter → BattleScreenUI → CardHandUI → HexSelectionController
+   → MapEventDisplay → MapResourceDisplay → SandstormMapLayer → MoveArrowMarker(владелец)
    ```
-   ApplyInPlace(envelope, phase, mayAct):
-     source = Decode(envelope.saveBytes); source.Validate(config)  // ВСЯ проверка — ДО очистки сцены;
-                                                                    // отказ → сцена не тронута, CanonRequest
-     if (!CanApplyInPlace(out why)) → ApplyByReload(envelope…)      // идёт бой/анимация/модальное окно решения
-     SceneLoadCurtain (короткое затемнение 0.15 с, без картинки загрузки)
-     GameSession: Generation++ (существующие корутины с проверкой IsCurrent гаснут сами)
-     IMatchSceneReset по списку
-     MatchStateInventory.ResetForNewMatch()                 // тот же сброс, что при новом матче
-     GameSession.TryPrepareRestore(source, config, out err, phase, mayAct)
-     MatchRestoreCoordinator.RestoreInto(...)   // внутри — CompleteRestore, MarkRunning,
-                                                 // ITurnAuthority.OnRestoreCompleted (S10 шаг 6)
-     снять затемнение
-     любая ошибка после очистки → лог + ApplyByReload(envelope…): источник восстановления одноразовый,
-       запасной путь ЗАНОВО декодирует байты конверта (новый source), а не переиспользует частично
-       потреблённый
+   Образец для `HexSelectionController`:
+   ```csharp
+   public void ResetForSnapshot()
+   {
+       CancelForExit();
+       foreach (var army in ArmyRegistry.AllArmies().ToArray())
+           if (army.Controller != null) Destroy(army.Controller.gameObject);
+       foreach (var building in BuildingRegistry.AllBuildings().ToArray())
+           if (building.Visual != null) Destroy(building.Visual.gameObject);
+       foreach (var perViewer in _rememberedArmyVisuals.Values)
+           foreach (var r in perViewer.Values) if (r?.Visual != null) Destroy(r.Visual.gameObject);
+       foreach (var perViewer in _rememberedBuildingVisuals.Values)
+           foreach (var v in perViewer.Values) if (v != null) Destroy(v.gameObject);
+       _rememberedArmyVisuals.Clear(); _rememberedArmyVisualsByHex.Clear();
+       _rememberedBuildingVisuals.Clear(); _rememberedBuildingSources.Clear();
+       ClearSelection();   // существующий метод снятия выделения гекса (найти; если нет — сбросить поля выделения)
+   }
    ```
-   Камера, чат, сессия, `NetMatchContext` не трогаются.
-6. `MatchSnapshotService` по умолчанию вызывает `ApplyInPlace`; `PlayerPrefs "mp.debug.reloadApply"=1`
-   принудительно включает перезагрузку (для сравнения при отладке).
+4. **`ApplyInPlace(e, mayAct)`:**
+   ```text
+   result = TryAccept(e, out source, out err)                   // вся проверка ДО очистки сцены
+   IgnoredDuplicate → return; Rejected → CanonRequest; return
+   if (!CanApplyInPlace(out why)) → ApplyByReload(e, mayAct); return
+   SceneLoadCurtain: затемнение 0.15 с без картинки (существующий API кривой затемнения; без нового UI)
+   try:
+       foreach reset in список шага 3: reset.ResetForSnapshot()
+       MatchStateInventory.CancelWorldOperations()
+       MatchStateInventory.ResetForNewMatch()                   // тот же сброс, что при новом матче
+       GameSession.TryPrepareRestore(source, config, out err, e.Phase, mayAct) — ошибка → throw
+       MatchRestoreCoordinator.RestoreInto(GameSession.PendingRestore, …)   // внутри CompleteRestore, MarkRunning, OnRestoreCompleted
+   catch ex:
+       лог; ApplyByReload(e, mayAct)                             // ApplyByReload ЗАНОВО декодирует e.SaveBytes (источник одноразовый)
+   finally: снять затемнение
+   ```
+   Поколение матча: `ResetForNewMatch` идёт через путь, который увеличивает `GameSession.Generation` (проверить; если нет —
+   вызвать тот же метод, что `InitializeWorld` использует для `Generation++`), чтобы старые корутины с проверкой `IsCurrent` погасли.
+5. **`MatchSnapshotService`** по умолчанию вызывает `ApplyInPlace`; `PlayerPrefs "mp.debug.reloadApply" == 1` → всегда перезагрузка.
+6. **Проверочная команда** `Tools/Multiplayer/Verify In-Place Apply` (в запущенном матче):
+   `Capture()` → `ApplyInPlace` → `Capture()`; сравнить **payload** сейва (поле `payload` конверта сейва, без `savedUtc`,
+   `summary`); 50 повторов → число `FindObjectsByType<Transform>(FindObjectsSortMode.None)` и подписчиков событий
+   `VisionSystem.VisibilityChanged`, `ArmyRegistry.ArmyRelocated`, `BuildingRegistry.BuildingDestroyed` (через рефлексию
+   `GetInvocationList().Length`) не растут. Вывод — в лог; приложить к отчёту.
 
-## Тесты
-- Unity EditMode/PlayMode-эквивалент недоступен для сцены целиком → автоматическая проверка
-  эквивалентности в редакторе: debug-команда (меню `Tools/Multiplayer/Verify In-Place Apply`, только
-  `UNITY_EDITOR`) в запущенном матче: `Capture()` → `ApplyInPlace` → `Capture()`; сравнивается
-  **нормализованное** игровое состояние — полезная нагрузка сейва (`payload`), без полей конверта сейва
-  (`savedUtc` создаётся заново при каждом захвате, `summary`, `payloadSha256` зависит от них не должен —
-  проверить); 50 повторов → число объектов сцены (`FindObjectsByType<Transform>`)
-  и подписчиков ключевых static event не растёт. Результат команды — в лог; приложить к отчёту.
-- Логические части (`CanApplyInPlace` по условиям) — EditMode-тест.
+## 5. Тесты
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `InPlaceApplyRulesTests.CannotApplyDuringBattle` | условия с идущим боем → `CanApplyInPlace == false` |
+| `…FallbackRedecodes` (фиктивный применитель, исключение после очистки) | `ApplyByReload` получил конверт и декодировал заново (счётчик вызовов `Decode` = 2) |
+| существующие `MatchRestore*`, `MatchSave*` | зелёные (рефактор шага 2) |
+Сценарная проверка — команда шага 6 (в Unity).
 
-## Критерии приёмки
-- [ ] InPlaceApply_Inventory.md — каждая строка проверена кодом. - [ ] Проверка эквивалентности: снимки
-  равны, утечек нет. - [ ] Время применения на месте записано в PROGRESS.md. - [ ] При исключении —
-  автоматический откат на перезагрузку (проверено искусственной ошибкой в debug).
+## 6. Ожидаемый результат
+Смена хода онлайн без загрузочного экрана; лог `[MP] apply-in-place <ms>` заметно меньше, чем `apply-by-reload`.
 
-## Ручная проверка (владелец)
-Онлайн 2 человека + AI, 5 раундов: смена хода без загрузочного экрана, камера на месте, чат не
-очищается, туман свой, армии/здания/события на месте, нет «призраков» и дублей объектов.
+## 7. Критерии приёмки
+- [ ] Команда шага 6: payload до/после равны; объекты и подписчики не растут за 50 повторов.
+- [ ] Искусственное исключение (debug) → автоматический переход на перезагрузку, матч продолжается.
+- [ ] Замеры шага 1 и времени на месте — в PROGRESS.md.
+
+## 8. Ручная проверка (владелец)
+Онлайн 2 человека + AI, 5 раундов: смена хода без загрузочного экрана; камера на месте; чат не очищается; туман свой; армии,
+постройки, события, ресурсы на месте; нет дублей и «призраков».
+
+## 9. Стоп-условия
+Найден компонент сцены, создающий объекты мира в рантайме и не перечисленный в §2 (видно по росту объектов в шаге 6) → стоп,
+дописать в список только после подтверждения владельца.
+
+## 10. Не делать
+`FindObjectsOfType` в произвольном порядке вместо фиксированного списка; повторное использование потреблённого источника;
+очистку тумана.
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] тесты - [ ] PROGRESS.md

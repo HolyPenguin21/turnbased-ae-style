@@ -1,64 +1,199 @@
-# S05 — Мост в игру: сервисы, роль машины, маршрут Remote
+# S05 — Мост в игру: сервисы, роль машины, маршрут Remote, профиль Dev
 
-**Цель.** Единственная точка, где игра знает о сети: выбор платформы, контекст онлайн-матча,
-отображение `PlayerControl` по ростеру, маршрут `Remote` в `PlayerDecisionRouter`.
-**Зависит от:** S03 (S04 желателен, но мост обязан работать и без пакета Steam). **Масштаб:** архитектура.
-**Читать:** `Players/LocalSeat.cs`, `Players/PlayerControl.cs`, `Players/PlayerSetupData.cs`,
-`Core/PlayerDecisionRouter.cs`, `Core/GameSession.cs`, `Setup/MatchStateInventory.cs` + его тест
-(`MatchStateInventoryTests`), `Turns/GameTurnController.Handoff.cs`.
+| Поле | Значение |
+|---|---|
+| Цель | единственная точка, где игра знает о сети: выбор платформы, контекст онлайн-матча, отображение `PlayerControl`, маршрут `Remote`, отдельный профиль Dev-экземпляра |
+| Зависит от | S03 (S04 желателен, мост обязан работать без пакета Steam) |
+| Масштаб | изменение архитектуры |
+| Объём | ~5 новых файлов, ~5 изменённых, ~400 строк + тесты |
+| Офлайн-поведение | не меняется (единственное отличие — `ProfileStorage.Root`, который офлайн равен `persistentDataPath`) |
 
-## Шаги
-1. Папка `Assets/Scripts/Multiplayer/`, namespace `Game.Multiplayer` (Assembly-CSharp, без asmdef).
-2. `MultiplayerServices` (static + скрытый `MonoBehaviour`-хост для `Update`, `DontDestroyOnLoad`):
-   - `static bool TryInitialize(out string error)`; платформа: если `-mpdev` в аргументах ИЛИ
-     (редактор/development-сборка И `PlayerPrefs "mp.platform" == "dev"`) → `"dev"` (мост сам регистрирует
-     `DevNetPlatform`), иначе `"steam"` через `NetPlatformRegistry.TryCreate`. Нет регистрации (пакет не
-     установлен) или `TryInitialize` неуспешен → ошибка «Steam is not running». **Никаких `#if STEAMWORKS_NET`
-     в Assembly-CSharp** — define там не существует.
-   - **2а. Отдельный профиль на экземпляр в Dev.** Сейчас профиль коллекции, кампания и сейвы лежат прямо в
-     `Application.persistentDataPath` (`ProgressionContext` → `CollectionProfileStore`, `CampaignMatchBridge.Store`,
-     `MatchSaveApplication`). Ввести одну точку `Core/ProfileStorage.cs`: `public static string Root` —
-     по умолчанию `persistentDataPath`; при `-mpdev -mpid <n>` — `persistentDataPath/DevProfiles/<n>`
-     (создать каталог). Заменить **все** прямые обращения (поиск `persistentDataPath` по `Assets/Scripts`;
-     на 2026-11-29 — `ProgressionContext`, `CampaignMatchBridge`, `MatchSaveApplication` в двух местах)
-     на `ProfileStorage.Root`. Офлайн-путь не меняется.
-   - свойства `Identity`, `Lobbies`, `Transport` (создаётся при создании/входе в лобби), `Session`
-     (`HostSession` или `ClientSession`), `Codec` (`NetMessageCodec` + `NetMessages.RegisterAll`).
-   - `Update` → `Lobbies.Tick()`, `Session?.Tick(nowMs)`.
-   - `Shutdown()` — закрыть сессию/транспорт/лобби (выход в меню, выход из игры).
-   - чтение `+connect_lobby <id>` и `-mpname/-mpid` из `Environment.GetCommandLineArgs()` — здесь.
-3. `NetMatchContext` (static): `IsOnline`, `IsHost`, `MatchId`, `LocalPlayerId`,
-   `IReadOnlyDictionary<string, NetPeerId> PeersByPlayerId`, `PlayerSetupData LocalPlayer`
-   (поиск по `GameSession.Players`), `NetPeerId PeerOf(PlayerSetupData)`, `PlayerSetupData PlayerOf(NetPeerId)`,
-   `Begin(matchId, localPlayerId, peers, isHost)`, `End()`. Добавить запись в
-   `MatchStateInventory` с подходящим `MatchStateKind` (контекст живёт весь онлайн-матч и
-   сбрасывается при выходе из матча: `End` вызывается из `GameSession.ClearMatch` — проверить, что
-   тест инвентаря проходит).
-4. `OnlineControlMapper.Apply(IList<PlayerSetupData> players)`: для каждого человека
-   (`IsHuman`) — `Control = playerId == LocalPlayerId ? LocalHuman : RemoteHuman`; AI не трогать.
-   Вызывается: после построения ростера старта (S09) и после декодирования каждого снимка (S10).
-5. `LocalSeat` в онлайне: `SoleLocalHuman()` уже возвращает единственного `LocalHuman` — с маппером
-   (ровно один `LocalHuman` на машине) сиденье автоматически = локальный игрок. Изменений в
-   `LocalSeat` не требуется; добавить тест, подтверждающий это (2 человека: Local + Remote → `Current` = Local).
-6. `PlayerDecisionRouter` — **переписать** развилку `RemoteHuman`:
-   - `DecisionRoute` + значение `Remote`;
-   - `Route(owner, seat)`: `RemoteHuman` → `DecisionRoute.Remote` (вместо исключения);
-   - `EncounterHandoffTarget`: `RemoteHuman` пропускается (экран ему не передают; участие удалённого
-     человека в бою решает S15/S17) — вместо исключения;
-   - новое свойство `public static IRemoteDecisionChannel Remote { get; set; }` (интерфейс в
-     `Core/IRemoteDecisionChannel.cs`, пустой контракт на этом этапе: `bool IsAvailable { get; }`).
-   - все вызывающие места (`AviationCombatPresenter.Present`, `TurnOrderPopupUI`, `BattleScreenUI`)
-     найти поиском `PlayerDecisionRouter.` и для `Remote` временно выбрать **политику AI** (то же,
-     что ветка `Ai`), отметив в `PROGRESS.md` → «Временное». `TakeScreenFor` при `Remote` — `yield break`.
-7. `GameTurnController.BeginPlayerTurn` пока **не менять** (исключение для `RemoteHuman` остаётся до S11).
+## 1. Прочитать перед началом
+| Файл | Что |
+|---|---|
+| `Assets/Scripts/Players/LocalSeat.cs`, `PlayerControl.cs`, `PlayerSetupData.cs` | сиденье и роли |
+| `Assets/Scripts/Core/PlayerDecisionRouter.cs` | развилки `RemoteHuman` (бросают исключение) |
+| `Assets/Scripts/Core/GameSession.cs` (`ClearMatch`) | сброс матча |
+| `Assets/Scripts/Setup/MatchStateInventory.cs` + тест `MatchStateInventoryTests` | правило: каждый статический держатель — в таблице |
+| `Assets/Scripts/Progression/ProgressionContext.cs:18`, `Campaign/CampaignMatchBridge.cs:65`, `Saves/MatchSaveApplication.cs:24-27` | прямые `persistentDataPath` |
+| вызовы `PlayerDecisionRouter.`: `Aviation/AviationCombatPresenter.cs:126-170`, `UI/BattleScreen/BattleScreenUI.cs:383-423`, `UI/Popups/TurnOrderPopupUI.cs:103-170` | места маршрутизации |
 
-## Тесты
-- `PlayerDecisionRouterTests` (существующие + новые): `RemoteHuman` → `Remote`; `EncounterHandoffTarget`
-  с Remote-участником не бросает и возвращает локального человека/null по правилам.
-- `OnlineControlMapperTests`: 3 человека + AI, локальный — второй → Local/Remote/Remote/Ai.
-- `LocalSeatOnlineTests`: см. шаг 5.
-- `MatchStateInventoryTests` — зелёный.
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Multiplayer/MultiplayerServices.cs` | статический фасад + скрытый MonoBehaviour |
+| `Assets/Scripts/Multiplayer/NetMatchContext.cs` | роль машины в онлайн-матче |
+| `Assets/Scripts/Multiplayer/OnlineControlMapper.cs` | Local/Remote/Ai по ростеру |
+| `Assets/Scripts/Core/IRemoteDecisionChannel.cs` | точка расширения (наполнит S13b) |
+| `Assets/Scripts/Core/ProfileStorage.cs` | единый корень профиля |
+| `Assets/Editor/Tests/Core/OnlineControlMapperTests.cs`, `LocalSeatOnlineTests.cs`, `PlayerDecisionRouterRemoteTests.cs`, `ProfileStorageTests.cs` | тесты |
+### Изменить
+| Файл | Что |
+|---|---|
+| `Core/PlayerDecisionRouter.cs` | `DecisionRoute.Remote`; `Route` и `EncounterHandoffTarget` без исключений; свойство `Remote` |
+| `Aviation/AviationCombatPresenter.cs`, `UI/Popups/TurnOrderPopupUI.cs`, `UI/BattleScreen/BattleScreenUI.cs` | только ветка `Remote` → поведение ветки `Ai` (временно, до S13b/S15b/S17b) |
+| `Progression/ProgressionContext.cs`, `Campaign/CampaignMatchBridge.cs`, `Saves/MatchSaveApplication.cs` | `Application.persistentDataPath` → `ProfileStorage.Root` |
+| `Core/GameSession.cs` (`ClearMatch`) | вызвать `NetMatchContext.End()` **только** если `NetMatchContext.EndsWithSession` (см. §3) |
+| `Setup/MatchStateInventory.cs` | запись для `NetMatchContext` |
+### Запрещено трогать
+`GameTurnController` (исключение для `RemoteHuman` в `BeginPlayerTurn` остаётся до S11a), сцены, UI.
 
-## Критерии приёмки
-- [ ] В игровом коде вне `Assets/Scripts/Multiplayer/` и `Assets/Scripts/UI/Multiplayer/` нет `using Game.Net`. - [ ] Одиночная игра и хотсит — без изменений
-  (существующие тесты роутера/сиденья зелёные). - [ ] PROGRESS.md (+ строка «Временное»).
+## 3. Контракты (C#)
+```csharp
+namespace Game.Core
+{
+    public static class ProfileStorage
+    {
+        // Офлайн и Steam: persistentDataPath. Dev-экземпляр с -mpid: persistentDataPath/DevProfiles/<mpid>.
+        // Лениво: Application.persistentDataPath нельзя трогать в статическом инициализаторе (и вне Unity в тестах).
+        private static string overrideRoot;
+        public static string Root => overrideRoot ?? UnityEngine.Application.persistentDataPath;
+        internal static void UseDevProfile(string mpid);   // overrideRoot = persistentDataPath/DevProfiles/<mpid>; создать каталог
+        internal static void ResetForTests() => overrideRoot = null;
+    }
+
+    public interface IRemoteDecisionChannel { bool IsAvailable { get; } }   // S13b добавит Request(...)
+
+    public enum DecisionRoute { Ai, Immediate, Handoff, Remote }
+}
+
+namespace Game.Multiplayer
+{
+    public static class MultiplayerServices
+    {
+        public static bool IsInitialized { get; }
+        public static Game.Net.INetPlatform Platform { get; }
+        public static Game.Net.NetMessageCodec Codec { get; }
+        public static Game.Net.HostSession Host { get; }            // null у клиента
+        public static Game.Net.ClientSession Client { get; }        // null у хоста
+        public static bool TryInitialize(out string error);         // выбор платформы, см. шаг 2
+        public static void StartHost(Game.Net.ITransport transport, string passwordHash, int maxMembers, string buildHash);
+        public static void StartClient(Game.Net.ITransport transport);
+        public static void Shutdown();                              // закрыть сессию, транспорт, лобби
+        public static string LaunchLobbyId { get; }                 // из +connect_lobby
+    }
+
+    public static class NetMatchContext
+    {
+        public static bool IsOnline { get; private set; }
+        public static bool IsHost { get; private set; }
+        public static string MatchId { get; private set; }
+        public static string LocalPlayerId { get; private set; }
+        public static Game.Players.PlayerSetupData LocalPlayer { get; }   // поиск по GameSession.Players
+        public static bool EndsWithSession { get; set; }                   // false во время перезагрузки ради канона (S10b)
+        public static Game.Net.NetPeerId PeerOf(Game.Players.PlayerSetupData player);
+        public static Game.Players.PlayerSetupData PlayerOf(Game.Net.NetPeerId peer);
+        public static void Begin(string matchId, string localPlayerId,
+            System.Collections.Generic.IReadOnlyDictionary<string, Game.Net.NetPeerId> peersByPlayerId, bool isHost);
+        public static void End();
+    }
+
+    public static class OnlineControlMapper
+    {
+        // Каждый IsHuman: свой LocalPlayerId → LocalHuman, иначе RemoteHuman. AI не трогает.
+        public static void Apply(System.Collections.Generic.IEnumerable<Game.Players.PlayerSetupData> players, string localPlayerId);
+    }
+}
+```
+
+## 4. Шаги
+1. **`ProfileStorage`** и замена прямых `persistentDataPath`:
+   - `ProgressionContext.cs:18`: `new CollectionProfileStore(UnityEngine.Application.persistentDataPath)` → `new CollectionProfileStore(ProfileStorage.Root)`.
+   - `CampaignMatchBridge.cs:65`: `new CampaignStore(Application.persistentDataPath)` → `new CampaignStore(ProfileStorage.Root)`.
+   - `MatchSaveApplication.cs` (`ForScene`, `HasSavedMatches`): `Path.Combine(Application.persistentDataPath,"Matches")` →
+     `Path.Combine(ProfileStorage.Root,"Matches")`.
+   - Повторный поиск `persistentDataPath` по `Assets/Scripts` — остаётся только `ProfileStorage`.
+2. **`MultiplayerServices.TryInitialize`:**
+   ```text
+   args = Environment.GetCommandLineArgs()
+   dev = args содержит "-mpdev" || ((Application.isEditor || Debug.isDebugBuild) && PlayerPrefs.GetString("mp.platform") == "dev")
+   if dev:
+       mpid = значение "-mpid" (если есть) → ProfileStorage.UseDevProfile(mpid)
+       NetPlatformRegistry.Register("dev", () => new DevNetPlatform(args, devLobbyDir, () => nowMs))
+       name = "dev"
+   else name = "steam"
+   if !NetPlatformRegistry.TryCreate(name, out platform) → error = "Steam is not running."; return false
+   if !platform.TryInitialize(out error) → return false
+   Codec = new NetMessageCodec(); NetMessages.RegisterAll(Codec)
+   создать скрытый GameObject "MultiplayerServices" (DontDestroyOnLoad) с компонентом, чей Update:
+       platform.Tick(); Host?.Tick(nowMs); Client?.Tick(nowMs)
+   LaunchLobbyId = значение "+connect_lobby" (если есть)
+   ```
+   **Никаких `#if STEAMWORKS_NET` в Assembly-CSharp** — define существует только внутри `Game.Net.Steam`.
+   Важно: `ProfileStorage.UseDevProfile` вызывается до первого обращения к коллекции — `TryInitialize` вызывается из
+   `MainMenuController.Awake` **до** `ProgressionContext` при наличии `-mpdev` в аргументах (это одна строка в S07; здесь —
+   только метод).
+3. **`NetMatchContext`** — статические поля; `End()` всё обнуляет. Запись в `MatchStateInventory` (вид — тот же, что у
+   других держателей сессии вне мира; выбрать по комментариям таблицы и добиться зелёного `MatchStateInventoryTests`).
+   В `GameSession.ClearMatch()` добавить в конце: `if (Game.Multiplayer.NetMatchContext.EndsWithSession) Game.Multiplayer.NetMatchContext.End();`
+   (`EndsWithSession = true` по умолчанию; S10b выключает его на время перезагрузки сцены ради канона).
+4. **`OnlineControlMapper.Apply`:**
+   ```csharp
+   foreach (var p in players)
+       if (p != null && p.IsHuman)
+           p.Control = p.PlayerId == localPlayerId ? PlayerControl.LocalHuman : PlayerControl.RemoteHuman;
+   ```
+5. **`LocalSeat`** не меняется: `SoleLocalHuman()` возвращает единственного `LocalHuman` → в онлайне сиденье = локальный игрок.
+6. **`PlayerDecisionRouter`** (переписать развилки):
+   Было (`Route`):
+   ```csharp
+   if (owner.Control == PlayerControl.RemoteHuman)
+       throw new NotSupportedException("Decisions of a remote player need the network layer.");
+   ```
+   Стало:
+   ```csharp
+   if (owner.Control == PlayerControl.RemoteHuman) return DecisionRoute.Remote;
+   ```
+   Было (`EncounterHandoffTarget`, в цикле): `if (owner.Control == PlayerControl.RemoteHuman) throw …;`
+   Стало: `if (owner.Control == PlayerControl.RemoteHuman) continue;` (экран удалённому не передают).
+   Добавить `public static IRemoteDecisionChannel Remote { get; set; }`. `TakeScreenFor` при `Route == Remote` — `yield break`.
+7. **Временная ветка `Remote` = политика AI** в трёх местах (строки из §1):
+   - `AviationCombatPresenter.Present`: условие `aa.Reaction.AaOwner?.IsHuman == true && aaChoicePopup != null` →
+     добавить `&& PlayerDecisionRouter.Route(aa.Reaction.AaOwner) != DecisionRoute.Remote`; иначе `aa.Complete(aa.SuggestedFire)`.
+   - `TurnOrderPopupUI`: покупка — только `LocalHuman` (уже `IsLocalHuman`) — проверить, что `RemoteHuman` не попадает в buyers; изменений, вероятно, не нужно (зафиксировать в отчёте).
+   - `BattleScreenUI.cs:383`: `EncounterHandoffTarget` больше не бросает — изменений не требуется (проверить).
+   Добавить строку «Временное: решения удалённого человека — политика AI (S05 → S13b)» в PROGRESS.md.
+
+## 5. Тесты (`Assets/Editor/Tests/Core/`)
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `OnlineControlMapperTests.MapsByLocalId` | люди a, b, c + AI d; local = b → a Remote, b Local, c Remote, d Ai |
+| `LocalSeatOnlineTests.SeatIsTheLocalHuman` | `GameSession.Players` = Local b + Remote a → `LocalSeat.Current == b` |
+| `PlayerDecisionRouterRemoteTests.RemoteRouteDoesNotThrow` | owner Remote → `Route == Remote`; `EncounterHandoffTarget([remote, local])` с сиденьем local → null |
+| `ProfileStorageTests.DefaultIsPersistentDataPath` | без Dev → `Root == Application.persistentDataPath` |
+| существующие `HotseatModelTests`, `HotseatTurnFlowTests`, `MatchStateInventoryTests` | зелёные |
+
+Образец:
+```csharp
+[Test] public void MapsByLocalId()
+{
+    var a = Human("a"); var b = Human("b"); var c = Human("c"); var d = new PlayerSetupData { PlayerId = "d" };
+    OnlineControlMapper.Apply(new[] { a, b, c, d }, "b");
+    Assert.That(a.Control, Is.EqualTo(PlayerControl.RemoteHuman));
+    Assert.That(b.Control, Is.EqualTo(PlayerControl.LocalHuman));
+    Assert.That(c.Control, Is.EqualTo(PlayerControl.RemoteHuman));
+    Assert.That(d.Control, Is.EqualTo(PlayerControl.Ai));
+}
+```
+
+## 6. Ожидаемый результат
+Офлайн всё как раньше; мост готов к лобби (S07).
+
+## 7. Критерии приёмки
+- [ ] `grep -rn "using Game.Net" Assets/Scripts | grep -v "Scripts/Multiplayer/\|Scripts/UI/Multiplayer/\|Scripts/Net/"` — пусто.
+- [ ] `grep -rn "persistentDataPath" Assets/Scripts` — только `Core/ProfileStorage.cs`.
+- [ ] `grep -rn "NotSupportedException" Assets/Scripts/Core/PlayerDecisionRouter.cs` — пусто.
+- [ ] Тесты §5 зелёные; регрессий нет.
+
+## 8. Ручная проверка
+Офлайн-матч, кампания, коллекция — как раньше (профиль на месте).
+
+## 9. Стоп-условия
+`MatchStateInventoryTests` требует вид держателя, которого нет в `MatchStateKind` → стоп.
+
+## 10. Не делать
+Менять `BeginPlayerTurn`; создавать UI; трогать `LocalSeat`.
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md

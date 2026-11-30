@@ -1,80 +1,198 @@
 # S08 — Детальное окно лобби (комната матча)
 
-**Цель.** Окно, где собравшиеся игроки настраивают матч: слоты, фракции, цвета, колоды, AI,
-готовность, настройки хоста, чат, старт. Хост — авторитет состояния лобби.
-**Зависит от:** S07. **Масштаб:** новая функция + рефактор настройки матча.
-**Читать:** `Setup/GameSetupModel.cs`, `Setup/GameSetupController.cs`, `UI/Rows/PlayerRowUI.cs`,
-`Core/GameSession.cs` (`TryPrepareMatch`, `AssignAiDecks`), `Cards/MatchLoadout.cs`,
-`Progression/` (коллекция, `DefaultDeck`, `GetDeck`), Protocol.md §3.2, UI_Assembly.md «LobbyRoomWindow».
+| Поле | Значение |
+|---|---|
+| Цель | собравшиеся игроки настраивают матч: слоты, фракции, цвета, колоды, AI, готовность, настройки хоста, чат, старт |
+| Зависит от | S07 |
+| Масштаб | новая функция + рефактор правил настройки матча |
+| Объём | ~8 новых файлов, 4 изменённых, ~1000 строк + тесты |
+| Офлайн-поведение | не меняется (рефактор правил проверяется существующими тестами) |
 
-## Поведение окна
+## 1. Прочитать перед началом
+| Файл | Что |
+|---|---|
+| `Assets/Scripts/Setup/GameSetupModel.cs` | `PickRandomNickname`, `PickColorIndexForNewPlayer`, `PickRandomUnusedColorIndex`, `NamePool`, `DefaultColorIndicesByOrder` |
+| `Assets/Scripts/Setup/GameSetupController.cs` | `ResolveRandomFactions`, `RandomizableFactions`, `RefreshAllColorOptions` |
+| `Assets/Scripts/UI/Rows/PlayerRowUI.cs` | `Bind`, `ConfigureDeckSelection`, `RefreshDeckOptions`, `RefreshAvailableColors`, поля `nicknameField, colorDropdown, factionDropdown, controllerDropdown, removeButton, deckSelectionRoot, deckDropdown, editDecksButton` |
+| `Assets/Scripts/Core/GameSession.cs` | `TryPrepareMatch` (как колода → `MatchLoadout`) |
+| `Assets/Scripts/Cards/MatchLoadout.cs` | `CaptureState()` → `SavedDeck`, `FromState(SavedDeck, DeckRules)`, `TryBuildPool` |
+| `Assets/Scripts/Saves/MatchSaveJson.cs` | `Serialize<T>` / `Deserialize<T>` (internal, доступны из Assembly-CSharp) |
+| `Assets/Scripts/Saves/MatchWorldCodec.cs:76` | как сейв восстанавливает loadout: `MatchLoadout.FromState(x.loadout, new DeckRules(config.collectionDeckCatalog, config.collectionResearchCatalog))` |
+| `Protocol.md` §3.2, `Messages.md` §3.2, `UI_Assembly.md` §2 | сообщения и окно |
+
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Setup/PlayerSlotRules.cs` | вынесенные правила ника/цвета/фракции |
+| `Assets/Scripts/Net/Core/Lobby/LobbyModel.cs` | `LobbySettings`, `LobbySlot`, `LobbyState`, `LobbyIntent` (типы ядра) |
+| `Assets/Scripts/Net/Core/Lobby/LobbyRules.cs` | единственное место изменения состояния лобби |
+| `Assets/Scripts/Net/Core/Messages/LobbyMessages.cs` | `LobbyStateMsg`, `LobbyIntentMsg` (+ DTO), регистрация |
+| `Assets/Scripts/Multiplayer/LoadoutTransfer.cs` | колода ↔ байты |
+| `Assets/Scripts/Multiplayer/LobbyRoomController.cs` | связка сессии, правил и UI |
+| `Assets/Scripts/UI/Multiplayer/LobbyRoomUI.cs`, `LobbySlotRowUI.cs`, `LobbySettingsPanelUI.cs` | окно |
+| тесты §5 | |
+### Изменить
+| Файл | Что |
+|---|---|
+| `Setup/GameSetupModel.cs` | вызывать `PlayerSlotRules` вместо своих приватных методов |
+| `Setup/GameSetupController.cs` | `ResolveRandomFactions` → `PlayerSlotRules.ResolveRandomFaction` |
+| `UI/Rows/PlayerRowUI.cs` | `SetEditable(...)`, `ShowDeckLabel(...)` |
+| `Core/GameSession.cs` | вынести «колода → MatchLoadout» в `BuildLoadout` |
+### Запрещено трогать
+Сцены (окно собирает владелец), правила баланса, `MatchLoadout`.
+
+## 3. Контракты (C#)
+```csharp
+namespace Game.Setup
+{
+    public static class PlayerSlotRules
+    {
+        public static readonly string[] NamePool;                         // перенос из GameSetupModel
+        public static string PickNickname(System.Collections.Generic.IEnumerable<string> taken, System.Random rng);
+        public static int PickColorIndex(int order, System.Collections.Generic.ICollection<int> taken, System.Random rng);
+        public static Game.Players.Faction ResolveRandomFaction(Game.Players.Faction faction, System.Random rng); // Random → одна из IronConcord/Ashen/Vessels
+        public static bool IsColorFree(int colorIndex, System.Collections.Generic.IEnumerable<int> takenByOthers);
+    }
+}
+namespace Game.Net
+{
+    public enum LobbySlotKind : byte { Open, Closed, Human, Ai }
+    public sealed class LobbySettings { public string Name; public int MapSize, Biome, TimerSeconds, MaxSlots; public LobbyVisibility Visibility; public bool HasPassword; }
+    public sealed class LobbySlot
+    {
+        public int Index; public LobbySlotKind Kind; public NetPeerId Peer; public string Name;
+        public int Faction, ColorIndex; public string DeckName; public bool DeckValid; public byte[] LoadoutBytes;
+        public string AiDeckName; public bool Ready;
+    }
+    public sealed class LobbyState { public LobbySettings Settings; public LobbySlot[] Slots; public string MpSaveMatchId; public LobbyState Clone(); }
+    public sealed class LobbyIntent
+    { public LobbyIntentKind Kind; public int SlotIndex; public int IntValue; public string StringValue; public byte[] Payload; public LobbySettings Settings; }
+
+    public interface ILobbyRuleHooks   // правила, которым нужны данные игры (ядро не видит типов игры)
+    {
+        bool ValidateLoadout(byte[] loadoutBytes, int faction, out string deckName);
+        int PickColor(LobbyState state, int slotIndex);
+        int RandomFaction();            // значение enum Faction для Random
+    }
+
+    public static class LobbyRules
+    {
+        public static bool Apply(LobbyState state, LobbyIntent intent, NetPeerId from, NetPeerId host, ILobbyRuleHooks hooks, out string error);
+        public static bool CanStart(LobbyState state, out string reason);
+        public static int Join(LobbyState state, NetPeerId peer, string name, ILobbyRuleHooks hooks);   // → индекс слота или -1
+        public static void Leave(LobbyState state, NetPeerId peer);
+    }
+}
+namespace Game.Multiplayer
+{
+    public static class LoadoutTransfer
+    {
+        public static bool TryBuild(Game.Players.PlayerSetupData draft, out byte[] bytes, out string deckName, out string error); // из своей коллекции
+        public static bool TryRead(byte[] bytes, Game.Core.GameConfig config, out Game.Cards.MatchLoadout loadout, out string error);
+    }
+}
 ```
-┌ Lobby: <название> ───────────────────── [Invite] [Leave] ┐
-│ Слоты (2–4)                                    │ Настройки (хост правит, другие видят) │
-│ ★ [ава] Ник  Фракция▼ Цвет▼ Колода▼  ✔Ready  42ms │ Map size▼  Biome▼  Turn timer▼        │
-│   [ава] Ник  …                       ✖       [Kick]│ Visibility▼  Password[____]          │
-│   AI  Faction▼ Цвет▼ AI deck▼              [Remove]│                                       │
-│   (open slot)                     [Add AI] (хост) │ Чат (ChatPanel, Docked)               │
-│                                                    │                                       │
-│                             [Ready] / [Start] (хост) │                                    │
-└────────────────────────────────────────────────────────────────────────────────────────────┘
+`PlayerRowUI` (добавить):
+```csharp
+public void SetEditable(bool nickname, bool color, bool faction, bool controller, bool deck, bool remove);
+public void ShowDeckLabel(string deckName);   // режим только чтения: скрыть deckDropdown/editDecksButton, показать имя
 ```
-- Свой слот: ник (из платформы, только чтение), фракция (без Random — Random разрешается хостом при
-  старте, как в `GameSetupController.ResolveRandomFactions`; допускается Random), цвет (только
-  свободные), колода (из своей коллекции, фильтр по фракции, кнопка Edit decks → конструктор колод,
-  как `MainMenuController.OpenDeckBuilderFromSetup`).
-- Чужие слоты: всё только чтение; колода — название.
-- Хост: Add AI в пустой слот, Remove AI, фракция/цвет/колода AI (как сейчас для AI в `PlayerRowUI`),
-  Kick игрока, настройки справа, Start.
-- Ready: игрок подтверждает готовность. **Любое** изменение настроек хостом или своего слота
-  снимает Ready у затронутых (у всех — при смене настроек).
-- Start активен, если: людей ≥ 1 кроме хоста или есть AI (всего ≥ 2 слота занято), все люди Ready,
-  у всех людей валидная колода (хост проверил), цвета уникальны.
-- Invite → оверлей Steam (Dev — скрыта). Leave: клиент выходит; хост — подтверждение «Close the lobby
-  for everyone?» → `Disconnect(HostLeft)` всем.
-- Вход нового игрока: свободный слот, случайный свободный цвет, фракция по умолчанию `IronConcord`.
 
-## Шаги
-1. **Рефактор (отдельный коммит, без смены поведения):** правила из `GameSetupModel` —
-   `PickRandomNickname`, `PickColorIndexForNewPlayer`, `PickRandomUnusedColorIndex`, проверка
-   уникальности цвета — вынести в статический класс `Setup/PlayerSlotRules.cs` (принимает список
-   занятых значений и `System.Random`/функцию случайности). `GameSetupModel` вызывает его. Тесты
-   `GameSetupModel*` зелёные.
-2. Ядро лобби (`Game.Net.Core/Lobby/`, без типов игры): `LobbySettings { mapSize:int, biome:int,
-   timerSeconds, visibility, hasPassword, maxSlots }`, `LobbySlotState { index; kind (Open, Closed, Human, Ai);
-   peer; name; faction:int; colorIndex; deckName; deckValid; aiDeckName; ready; }`, `LobbyState`,
-   `LobbyIntent` (Protocol.md §3.2), `LobbyRules.Apply(state, intent, fromPeer, isHost) → (newState, error)`
-   — **единственное** место изменения состояния лобби (и для хоста, и для клиента-интента).
-   Числа `faction`/`mapSize`/`biome` — значения enum игры, мост приводит типы.
-   `LobbyRules` переиспользует `PlayerSlotRules` через делегат (ядро не видит игру) — либо
-   `PlayerSlotRules` кладётся в ядро, если не зависит от типов игры (предпочтительно: только int).
-3. Колода клиента: при выборе колоды клиент строит `MatchLoadout` из своей коллекции **тем же кодом**,
-   что `GameSession.TryPrepareMatch` (шаг 4 S09 делит этот метод; на этом этапе вынести только
-   «колода → MatchLoadout» в `GameSession.BuildLoadout(PlayerSetupData, out error)` и вызвать из
-   `TryPrepareMatch`). Сериализация loadout в `byte[]` — тем же кодом, что пишет loadout в сейв
-   (найти в `Saves/MatchWorldCapture.cs`/`MatchWorldCodec.cs`; вынести метод, не копировать).
-   Хост: декодировать, проверить фракцию и `TryBuildPool` → `deckValid`.
-4. `Multiplayer/LobbyRoomController.cs`: подписки на `LobbyStateMsg`/`LobbyIntentMsg`; хост
-   применяет `LobbyRules`, рассылает `LobbyStateMsg`, обновляет данные лобби Steam (players/max/настройки);
-   клиент отправляет интенты и рисует присланное состояние.
-5. UI: `UI/Multiplayer/LobbyRoomUI.cs`, `LobbySlotRowUI.cs`, `LobbySettingsPanelUI.cs`.
-   `LobbySlotRowUI` **включает существующий** `PlayerRowUI` (вложенный префаб) для ника/цвета/фракции/
-   колоды и добавляет аватар, Ready, ping, звезду хоста, Kick/Remove. В `PlayerRowUI` добавить
-   `SetEditable(bool nickname, bool color, bool faction, bool controller, bool deck, bool remove)` и
-   `ShowDeckLabel(string)` (режим только чтения); изменения строки уходят через уже существующий
-   колбэк `onChanged` → `LobbySlotRowUI` превращает разницу в `LobbyIntent`. Отдельного «второго»
-   ряда игрока не создавать.
-6. Чат: `ChatPanelUI` в режиме `Docked`, канал `Lobby`.
-7. Start (хост): `LobbyRules.CanStart` → переход к S09 (`OnlineMatchLauncher.StartAsHost(state)`);
-   до S09 кнопка показывает «Not implemented yet» в логе (без игровых последствий).
+## 4. Шаги
+1. **Рефактор (отдельный коммит, поведение офлайн то же):** перенести `NamePool`, `DefaultColorIndicesByOrder` и три
+   приватных метода `GameSetupModel` в `PlayerSlotRules` (случайность — параметр `System.Random`; `GameSetupModel`
+   передаёт `new System.Random()`; было `UnityEngine.Random` — для офлайна разница несущественна, поведение по смыслу то же).
+   `GameSetupController.ResolveRandomFactions` → `PlayerSlotRules.ResolveRandomFaction`.
+   `GameSession.TryPrepareMatch`: тело цикла «колода → `new MatchLoadout(deck, collection.Rules, collection.Owned)`» →
+   `internal static bool BuildLoadout(PlayerSetupData p, out MatchLoadout loadout, out SavedDeck deck, out string error)`.
+2. **`LoadoutTransfer`:**
+   ```csharp
+   public static bool TryBuild(PlayerSetupData draft, out byte[] bytes, out string deckName, out string error)
+   {
+       bytes = null; deckName = null;
+       if (!GameSession.BuildLoadout(draft, out var loadout, out var deck, out error)) return false;
+       bytes = System.Text.Encoding.UTF8.GetBytes(Game.Saves.MatchSaveJson.Serialize(loadout.CaptureState()));
+       deckName = deck.name; return true;
+   }
+   public static bool TryRead(byte[] bytes, GameConfig config, out MatchLoadout loadout, out string error)
+   {
+       loadout = null; error = null;
+       try
+       {
+           var state = Game.Saves.MatchSaveJson.Deserialize<Game.Progression.SavedDeck>(System.Text.Encoding.UTF8.GetString(bytes));
+           var rules = new DeckRules(config.collectionDeckCatalog, config.collectionResearchCatalog);
+           loadout = MatchLoadout.FromState(state, rules);
+           if (!loadout.TryBuildPool(rules, out _, out error)) { loadout = null; return false; }
+           return true;
+       }
+       catch (System.Exception ex) { error = ex.Message; return false; }
+   }
+   ```
+   (Имя поля названия колоды в `SavedDeck` сверить с классом; если оно иное — использовать его.)
+3. **`LobbyRules.Apply`** — таблица разрешений:
+   | Интент | Кто может | Проверки | Эффект |
+   |---|---|---|---|
+   | `SetFaction` | владелец слота (человек) / хост (AI-слот) | значение — enum `Faction` | `Faction`, `DeckValid = false`, `Ready = false` |
+   | `SetColor` | то же | `IsColorFree` | `ColorIndex`, `Ready = false` |
+   | `SetDeck` | владелец слота | `hooks.ValidateLoadout(payload, faction)` | `LoadoutBytes`, `DeckName`, `DeckValid`, `Ready = false` |
+   | `SetReady` | владелец слота | для `true`: `DeckValid` | `Ready` |
+   | `AddAi` | хост | слот `Open` | `Kind = Ai`, цвет `hooks.PickColor`, фракция Random |
+   | `RemoveSlot` | хост | слот `Ai` | `Kind = Open` |
+   | `SetAiFaction`, `SetAiDeck` | хост | слот `Ai` | поле |
+   | `OpenSlot`, `CloseSlot` | хост | слот не `Human` | `Kind` |
+   | `ChangeSettings` | хост | — | `Settings`, у **всех** людей `Ready = false` |
+   | `Kick` | хост | слот `Human`, не хост | `Kind = Open` (сессия кикает сама) |
+   `CanStart`: занято ≥ 2 слотов (люди + AI); все люди `Ready` и `DeckValid`; цвета уникальны; хост — человек.
+4. **`LobbyRoomController`:**
+   ```text
+   хост:  state = new LobbyState(settings из S07, слот 0 = хост)
+          MemberJoined(peer) → LobbyRules.Join → Broadcast(LobbyStateMsg) → ChatBridge.PostSystem("<name> joined")
+          MemberLeft/Kick     → LobbyRules.Leave → Broadcast
+          LobbyIntentMsg(i, from) → if LobbyRules.Apply(state, i, from, hostPeer, hooks, out err) → Broadcast; else лог
+          свои действия хоста → те же Apply локально (тот же код, from = hostPeer)
+          после каждого изменения: Lobbies.SetData("players", занято); SetData настроек
+   клиент: LobbyStateMsg → показать; действия → LobbyIntentMsg
+   hooks (реализация в мосте): ValidateLoadout → LoadoutTransfer.TryRead; PickColor → PlayerSlotRules.PickColorIndex
+   ```
+5. **UI** (поля — UI_Assembly.md §2): `LobbySlotRowUI` содержит **существующий** `PlayerRowUI` (вложенный префаб) и
+   добавляет аватар, звезду хоста, Ready, ping, Kick/Remove/Add AI. Строка привязывает к `PlayerRowUI` черновик
+   `PlayerSetupData`, собранный из `LobbySlot`; колбэк `onChanged` строки сравнивает черновик со слотом и шлёт
+   соответствующий `LobbyIntent`. Права редактирования: свой слот — фракция, цвет, колода; хост для AI — фракция, цвет,
+   AI-колода; остальное — `SetEditable(false…)` и `ShowDeckLabel(slot.DeckName)`. Ник всегда только для чтения (из платформы).
+   Колода своего слота: при выборе → `LoadoutTransfer.TryBuild` → `SetDeck`; «Edit decks» → как сейчас через
+   `MainMenuController.OpenDeckBuilderFromSetup`.
+   Чат — `ChatPanelUI` в режиме Docked, канал `Lobby`. Start (хост) — `CanStart`; до S09 — лог «Start requested».
+   Leave: клиент → `Leave()`; хост → подтверждение «Close the lobby for everyone?» → `Disconnect(HostLeft)` всем.
 
-## Тесты
-- `PlayerSlotRulesTests` (перенос существующих проверок `GameSetupModel`).
-- `LobbyRulesTests`: вход в свободный слот; цвет занят → ошибка; смена настроек снимает Ready у всех;
-  клиент не может менять чужой слот/настройки; Kick; AI-слот только хост; CanStart по всем условиям.
-- `LoadoutTransferTests`: колода → bytes → loadout у «хоста» идентичен (кол-во и ключи карт); чужая
-  фракция → `deckValid=false`.
+## 5. Тесты
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `PlayerSlotRulesTests.*` | перенос проверок `GameSetupModel` (имя не повторяется, цвет по порядку, Random → реальная фракция) |
+| `LobbyRulesTests.ClientCannotEditOthers` | клиент B шлёт SetFaction слоту A → false |
+| `…ColorTaken` | SetColor на занятый → false |
+| `…SettingsResetReady` | все Ready, хост ChangeSettings → все Ready == false |
+| `…OnlyHostAddsAi` | клиент AddAi → false; хост → слот Ai |
+| `…CanStartRules` | (нет Ready) false; (всё готово) true; (1 слот) false |
+| `LoadoutTransferTests.RoundTrip` (EditMode, коллекция из фикстуры коллекции проекта) | колода → bytes → loadout: ключи и количества карт равны; чужая фракция → `ValidateLoadout == false` |
+| существующие `GameSetupModel*` | зелёные |
 
-## Ручная проверка (владелец)
-Три экземпляра Dev: вход/выход, смена фракции/цвета видна всем, Ready снимается при смене настроек,
-AI-слот, Kick, колода с неверной фракцией не даёт Start, чат.
+## 6. Ожидаемый результат
+Комната лобби полностью работает с 2–4 участниками и AI; Start готов к подключению в S09.
+
+## 7. Критерии приёмки
+- [ ] Рефактор шага 1 — отдельный коммит, офлайн-тесты зелёные. - [ ] Тесты §5 зелёные.
+- [ ] Вся логика изменения лобби — только в `LobbyRules.Apply/Join/Leave`.
+
+## 8. Ручная проверка (владелец)
+Три экземпляра Dev: вход/выход, смена фракции/цвета видна всем, Ready снимается при смене настроек, AI-слот,
+Kick, колода чужой фракции не даёт Start, чат в комнате.
+
+## 9. Стоп-условия
+`SavedDeck` не сериализуется `MatchSaveJson` (ошибка проверки структуры) → стоп.
+
+## 10. Не делать
+Второй класс «строка игрока»; правки `MatchLoadout`; изменение баланса колод.
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] тесты - [ ] PROGRESS.md

@@ -5,6 +5,9 @@
 ретранслирует. Значения `NetMessageType` **не переиспользуются и не перенумеровываются**: новое
 сообщение — новое число в конце своего диапазона.
 
+Этот документ — **смысл и порядок** обмена. Определения C# всех сообщений (поля, типы, порядок сериализации) —
+`Messages.md`; при расхождении полей источник истины для кода — `Messages.md`, для правил — этот документ.
+
 ## 1. Кадр
 
 ```
@@ -38,7 +41,7 @@ byte[] payload           // NetWriter; при gzip — сжатый
 ### 3.1 Сессия (1–19)
 | id | Имя | Напр. | Поля | Когда |
 |---|---|---|---|---|
-| 1 | `Hello` | C→H | buildHash, displayName, passwordHash(sha256 или пусто), reconnectToken(или пусто), resume{lastAppliedCanonSeq, activeLeaseId или пусто, pendingSubmissionId или пусто, activeEncounterIds[]} (S18) | сразу после соединения |
+| 1 | `Hello` | C→H | buildHash, displayName, passwordHash(sha256 или пусто), reconnectToken(или пусто), resume{lastAppliedCanonSeq, activeLeaseId или пусто, pendingSubmissionId или пусто, activeEncounterIds[]} (S18b) | сразу после соединения |
 | 2 | `Welcome` | H→C | yourPeerId, sessionId, reconnectToken, rosterSnapshot | рукопожатие принято |
 | 3 | `Reject` | H→C | reason(enum: VersionMismatch, WrongPassword, LobbyFull, Kicked, MatchInProgress, Banned), text | рукопожатие отклонено, затем закрытие |
 | 4 | `Disconnect` | любое | reason, text | вежливое закрытие |
@@ -197,7 +200,7 @@ Steam — `SteamNetConnectionInfo_t.m_identityRemote` (SteamID, подтверж
 авторитет ведёт эту сторону через AI до конца, зеркало показывает ход боя и итог. Пока бой ждёт ответа,
 действует единая политика §3.9 (обрыв зеркала — ждём; подключённое зеркало молчит 30 с → как `EncounterFallback`).
 
-**Возврат в бой после перезапуска процесса** (S18): журнала мало — у нового процесса нет setup. Авторитет
+**Возврат в бой после перезапуска процесса** (S18b): журнала мало — у нового процесса нет setup. Авторитет
 шлёт заново `EncounterOpen` (тот же `encounterId`, setup, seed), затем `EncounterResync` с полным журналом;
 дальше обычный путь с `EncounterResynced`. Если процесс жив (`encounterId` есть в `Hello.resume.activeEncounterIds`) —
 только `EncounterResync`.
@@ -222,7 +225,7 @@ Steam — `SteamNetConnectionInfo_t.m_identityRemote` (SteamID, подтверж
 | 142 | `PlayerReplacedByAi` | H→* | playerId |
 | 143 | `MatchAborted` | H→* | reason(HostLeft, Error), text |
 
-**Единая политика отсутствующего игрока** (S13, S15, S17, S18 обязаны следовать ей):
+**Единая политика отсутствующего игрока** (S13b, S15b, S17b, S18b обязаны следовать ей):
 | Ситуация | Поведение |
 |---|---|
 | Игрок подключён, но не отвечает (решение/ввод боя) | таймаут вида (решение 60 с, действие юнита 90 с) → политика AI для этого решения/действия |
@@ -266,7 +269,7 @@ Steam — `SteamNetConnectionInfo_t.m_identityRemote` (SteamID, подтверж
   «итог выбывания» (объявление, награда, проверка конца матча, `_gameOver`);
 - **арендатор-клиент** выполняет только «выбывание в мире» (оно попадает в снимок), конец матча не объявляет и
   `_gameOver` не ставит; если живых соперников не осталось — ход сдаётся автоматически на ближайшей устойчивой
-  точке (тем же путём, что по истечении таймера, S18);
+  точке (тем же путём, что по истечении таймера, S18a);
 - **хост** после принятия хода сравнивает `IsEliminated` в принятом снимке с каноном начала хода и для каждого
   нового выбывшего выполняет «итог выбывания» (рассылка `PlayerEliminated`, при одном выжившем — `MatchFinished`).
 Итог матча всегда передаётся **этими сообщениями**, а не каноном.
