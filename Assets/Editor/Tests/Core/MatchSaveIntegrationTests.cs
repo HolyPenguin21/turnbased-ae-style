@@ -456,7 +456,7 @@ namespace Game.EditorTests
             if (damage == Damage.Truncated) return bytes.Take(bytes.Length / 2).ToArray();
             if (damage == Damage.InvalidUtf8) return new byte[] { 0xc3, 0x28 };
             var envelope = MatchSaveJson.Deserialize<MatchSaveEnvelope>(Encoding.UTF8.GetString(bytes));
-            var data = MatchSaveJson.Deserialize<MatchSaveData>(envelope.payload);
+            var data = MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(envelope.payload);
             switch (damage)
             {
                 case Damage.MissingCurrentViewer: data.presentation.CurrentViewerId = null; break;
@@ -597,7 +597,7 @@ namespace Game.EditorTests
         {
             byte[] backup = CaptureFile();
             var envelope = MatchSaveJson.Deserialize<MatchSaveEnvelope>(Encoding.UTF8.GetString(backup));
-            var data = MatchSaveJson.Deserialize<MatchSaveData>(envelope.payload);
+            var data = MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(envelope.payload);
             data.hasCampaign = true;
             data.campaign = new MatchCampaignData { campaignId = Guid.NewGuid().ToString("N"),
                 operationId = Guid.NewGuid().ToString("N"), matchId = data.matchId, selectedHumanDeckId = "obsolete-deck" };

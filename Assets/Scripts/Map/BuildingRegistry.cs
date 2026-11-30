@@ -27,6 +27,10 @@ namespace Game.Map
         // ever actually call Unregister, same "wired for correctness, currently unreachable"
         // status as BaseViewerModalUI's own Repair button.
         public static event Action<BuildingData> BuildingDestroyed;
+        internal static event Action<HexCoord> GrowthSiteChanged;
+
+        internal static void NotifyGrowthSiteChanged(HexCoord hex) =>
+            VisionSystem.PublishAfterMutation(GrowthSiteChanged, hex);
         // Post-commit ownership transition; unlike VisualStateChanged, never observes a no-op.
         public static event Action<BuildingData, PlayerSetupData> BaseCaptured;
         // Fired after the building's visible state changes but before that change can remove its
@@ -56,6 +60,7 @@ namespace Game.Map
             VisionSystem.PublishAfterMutation(() => AiMatchStats.RecordBuilt(building));
             VisionSystem.RecomputeFor(building?.Owner);
             VisionSystem.NotifyContentChanged(hex);
+            NotifyGrowthSiteChanged(hex);
         }
 
         public static BuildingData FindAt(HexCoord hex)
@@ -78,6 +83,7 @@ namespace Game.Map
             AviationActions.ReturnStaleAviationAt(hex, null);
             foreach (ArmyData army in ArmyRegistry.At(hex)) ArmyActions.DeleteArmyIfEmptied(army);
             PublishVisualTransition(hex, null);
+            NotifyGrowthSiteChanged(hex);
             VisionSystem.PublishAfterMutation(BuildingDestroyed, building);
             VisionSystem.RecomputeFor(building.Owner);
             VisionSystem.NotifyContentChanged(hex);

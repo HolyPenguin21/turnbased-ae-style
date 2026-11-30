@@ -467,6 +467,14 @@ namespace Game.Saves
             foreach (var p in players.Values)
                 if (p.CitadelHexQ.HasValue) RequireLayoutHex(hexes, new HexCoord(p.CitadelHexQ.Value, p.CitadelHexR.Value));
         }
+        internal void ValidateGrowth(MapGrowth.SavedState growth, string matchId, int round, HexMapLayout layout)
+        {
+            var types = config.mapGeneration.ResolveBiome(layout.Biome).terrainTypes
+                .Where(type => type != null).ToDictionary(type => type.ContentKey, StringComparer.Ordinal);
+            var terrain = layout.Cells.ToDictionary(cell => new HexCoord(cell.Q, cell.R), cell => types[cell.TerrainKey]);
+            MapGrowth.Validate(growth, matchId, round, buildings, terrain);
+        }
+
         private static void RequireLayoutHex(HashSet<HexCoord> hexes, HexCoord hex)
         { if (!hexes.Contains(hex)) throw Invalid("Saved content lies outside the logical map: " + hex); }
         private void ValidateMarkerContent()

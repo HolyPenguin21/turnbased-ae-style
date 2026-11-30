@@ -58,10 +58,93 @@ internal static class IntegrationProgram
     private static int Main()
     {
         string directory=Path.Combine(Path.GetTempPath(),"full-file-"+Guid.NewGuid().ToString("N"));
-        try { Run(directory);Console.WriteLine("PASS "+checks+" full-file production codec/transaction checks (native creation, UI and rendering adapted; no Unity scene executed)");return 0; }
+        try { VerifyGrowth();Run(directory);Console.WriteLine("PASS "+checks+" full-file production codec/transaction checks (native creation, UI and rendering adapted; no Unity scene executed)");return 0; }
         catch(Exception ex){Console.WriteLine("FAIL full-file integration: "+ex);return 1;}
         finally { if(Directory.Exists(directory))Directory.Delete(directory,true); }
     }
+    private static void VerifyGrowth()
+    {
+        var terrain = new TerrainTypeEntry { terrainName = "Plain",
+            resourceYields = new ResourceYields { energy = 1, materials = 1 } };
+        var citadelHex = new HexCoord(4, 0);
+        var target = new HexCoord(1, 0);
+        var map = IntegrationNative.New<HexMap>();
+        var cells = HexGridMath.Neighbors(citadelHex).ToDictionary(hex => hex, _ => terrain);
+        cells.Add(citadelHex, terrain);
+        cells.Add(Home, terrain); cells.Add(target, terrain);
+        cells.Add(new HexCoord(0, 1), new TerrainTypeEntry { contentKey = "terrain.desert.mountains" });
+        cells.Add(new HexCoord(-1, 1), new TerrainTypeEntry { contentKey = "terrain.arid.mountains" });
+        cells.Add(new HexCoord(-1, 0), new TerrainTypeEntry { terrainName = HexMap.CityRuinsTerrainName });
+        cells.Add(new HexCoord(0, -1), new TerrainTypeEntry { blocksGroundMovement = true });
+        map.SetData(5, 1, cells);
+        var site = new BuildingData { Hex = Home, HasTieredUnlock = false };
+        site.Abilities.Add(UnitAbilities.CollectEnergy);
+        site.FacilitySlots[0] = new FacilityData();
+        site.FacilitySlots[0].Abilities.Add(UnitAbilities.CollectMaterials);
+        var citadel = new BuildingData { Hex = citadelHex, IsBase = true, IsStartingCitadel = true };
+        var baseOnTarget = new BuildingData { Hex = target, IsBase = true };
+        BuildingRegistry.GrowthSiteChanged += map.Growth.SiteChanged;
+        try
+        {
+            BuildingRegistry.Register(citadelHex, citadel);
+            BuildingRegistry.Register(target, baseOnTarget);
+            map.Growth.EnsureStarted("growth", 1);
+            map.Growth.AdvanceRound(2);
+            Check(map.Growth.AtSource(citadelHex).Count == 0, "citadel grew before round 3");
+            map.Growth.AdvanceRound(3);
+            Check(map.Growth.AtSource(citadelHex).Count == 1, "first citadel wave missing in round 3");
+            map.Growth.AdvanceRound(5);
+            Check(map.Growth.AtSource(citadelHex).Count == 2, "second citadel wave missing in round 5");
+            BuildingRegistry.Register(Home, site);
+            map.Growth.AdvanceRound(6);
+            Check(map.Growth.AtSource(Home).Count == 0, "growth on placement round + 1");
+            map.Growth.AdvanceRound(7);
+            Check(map.Growth.AtSource(citadelHex).Select(x => x.Kind).Distinct().Count() == 3, "third distinct citadel wave missing");
+            Check(map.Growth.AtSource(Home).Count == 0, "placed on an ineligible hex");
+            var failed = map.Growth.Capture().Sources.Single(x => x.Hex.Equals(Home));
+            Check(failed.Waves == 0 && failed.NextRound == 9, "blocked attempt consumed a wave");
+            BuildingRegistry.Unregister(target);
+            map.Growth.AdvanceRound(9);
+            map.Growth.AdvanceRound(9);
+            Check(map.Growth.AtSource(Home).Select(x => x.Kind).Distinct().Count() == 2 && map.Growth.AtSource(Home).Count == 2,
+                "a wave must place each resource once and check shared target occupancy");
+            var first = MatchSaveJson.Serialize(map.Growth.Capture());
+            var saved = MatchSaveJson.Deserialize<MapGrowth.SavedState>(first);
+            var buildings = BuildingRegistry.AllBuildings().ToDictionary(x => x.Hex);
+            MapGrowth.Validate(saved, "growth", 9, buildings, cells);
+            using (MatchRestoreScope.Begin()) map.Growth.Restore(saved, "growth", 9);
+            Check(MatchSaveJson.Serialize(map.Growth.Capture()) == first, "growth layout changed on restore");
+
+            using (var mutation = VisionSystem.BeginMutation())
+            {
+                BuildingRegistry.Register(target, baseOnTarget);
+                BuildingRegistry.Unregister(target);
+                mutation.Discard();
+            }
+            Check(map.Growth.AtSource(Home).Count == 2, "rolled back construction erased decoration");
+            site.FacilitySlots[0] = null;
+            BuildingRegistry.NotifyGrowthSiteChanged(Home);
+            Check(map.Growth.AtSource(Home).Single().Kind == MapGrowth.Kind.Energy, "lost slot did not remove its own decoration");
+            BuildingRegistry.Register(target, baseOnTarget);
+            Check(map.Growth.AtSource(Home).Count == 0, "construction did not clear target decorations");
+            BuildingRegistry.Unregister(target);
+            map.Growth.AdvanceRound(11);
+            Check(map.Growth.AtSource(Home).Count == 1, "second successful resource wave missing");
+            BuildingRegistry.Unregister(Home);
+            Check(!map.Growth.Capture().Sources.Any(x => x.Hex.Equals(Home))
+                && !map.Growth.Decorations.Any(x => x.Source.Equals(Home)), "razing left decoration records");
+            map.ClearGrowth();
+            Check(!map.Growth.Decorations.Any() && map.Growth.Capture().Sources.Length == 0, "map reuse retained growth");
+            checks++;
+            Console.WriteLine("PASS growth deadlines, terrain, shared occupancy, rollback, removal and detached restore");
+        }
+        finally
+        {
+            BuildingRegistry.GrowthSiteChanged -= map.Growth.SiteChanged;
+            BuildingRegistry.Clear();
+        }
+    }
+
     private static HexMap Map(GameConfig config,HexMapLayout layout)
     {
         var map=IntegrationNative.New<HexMap>();
@@ -113,6 +196,16 @@ internal static class IntegrationProgram
         int armyId=army.Id,unitId=unit.RuntimeId,cardId=human.Hand.Hand.Single().RuntimeId;
         var identity=MatchIdentityState.Capture();
         var bytes=MatchSaveCodec.Capture(config,map,turns,selection);SameIds(identity);
+        var legacyEnvelope = MatchSaveCodec.ReadEnvelope(bytes);
+        var newPayload = MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(legacyEnvelope.payload);
+        legacyEnvelope.schemaHash = MatchSaveSchema.Hash;
+        legacyEnvelope.payload = MatchSaveJson.Serialize<MatchSaveData>(newPayload);
+        legacyEnvelope.payloadSha256 = MatchSaveCodec.Sha256(legacyEnvelope.payload);
+        var legacyBytes = System.Text.Encoding.UTF8.GetBytes(MatchSaveJson.Serialize(legacyEnvelope));
+        Check(MatchSaveCodec.Decode(legacyBytes, config).Turn.Round == 7, "original v2 payload is no longer readable");
+        SameIds(identity);
+        checks++;
+        Console.WriteLine("PASS original v2 and growth payloads use independent strict schemas");
         var store=new MatchSaveStore(directory);store.Save(3,bytes);
         Check(File.ReadAllBytes(Path.Combine(directory,"slot-3.json")).SequenceEqual(bytes),"actual slot bytes differ");
         Check(store.Slots().SequenceEqual(new[]{3}),"slot roster");checks++;Console.WriteLine("PASS actual Capture / strict transport / atomic slot write");
@@ -157,7 +250,7 @@ internal static class IntegrationProgram
         // A valid file can become unavailable because the durable campaign moved on.
         // This is not corruption and must not silently restore a different backup match.
         var staleEnvelope=MatchSaveJson.Deserialize<MatchSaveEnvelope>(System.Text.Encoding.UTF8.GetString(bytes));
-        var staleData=MatchSaveJson.Deserialize<MatchSaveData>(staleEnvelope.payload);
+        var staleData=MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(staleEnvelope.payload);
         staleData.hasCampaign=true;
         staleData.campaign=new MatchCampaignData {campaignId="old-campaign",operationId="old-operation",matchId=staleData.matchId,selectedHumanDeckId="old-deck"};
         staleEnvelope.payload=MatchSaveJson.Serialize(staleData);staleEnvelope.payloadSha256=MatchSaveCodec.Sha256(staleEnvelope.payload);
@@ -190,7 +283,7 @@ internal static class IntegrationProgram
         foreach(string damage in new[]{"duplicate unit","dangling member","missing card","future version","wrong content","outside map","checksum","truncated","missing human loadout","missing human quota","missing human economy","missing AI economy","pending blueprint","missing living order","only one living player","quota mismatch","loadout faction mismatch","missing current viewer","wrong current viewer","overflow geometry"})
         {
             var envelope=MatchSaveJson.Deserialize<MatchSaveEnvelope>(System.Text.Encoding.UTF8.GetString(bytes));
-            var data=MatchSaveJson.Deserialize<MatchSaveData>(envelope.payload);
+            var data=MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(envelope.payload);
             if(damage=="overflow geometry")data.map.OuterRadius=float.MaxValue;
             if(damage=="duplicate unit")data.world.units.Add(data.world.units[0]);
             if(damage=="dangling member")data.world.armies[0].members.Add(int.MaxValue-1);

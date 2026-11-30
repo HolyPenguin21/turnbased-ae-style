@@ -308,6 +308,10 @@ namespace Game.Turns
         private bool exiting;
         public StrategicTurnPhase Phase {get;private set;}
 
+        internal bool IsGrowthAnimationCovered => Phase == StrategicTurnPhase.PreparingRound
+            || Phase == StrategicTurnPhase.AwaitingOrder
+            || popupPanel != null && popupPanel.IsShowing && !popupPanel.IsOtherTurnShowing;
+
         internal CardHandUI SceneCardHand => cardHand;
         internal ArmyViewerModalUI SceneArmyViewer => armyViewerModal;
 
@@ -327,6 +331,7 @@ namespace Game.Turns
             cameraController?.CancelPan();
             Game.Setup.MatchStateInventory.CancelWorldOperations();
             hexSelectionController?.CancelForExit();battleScreen?.CancelForExit();cardHand?.CancelForExit();
+            if (map != null) map.ClearGrowth();
             popupPanel?.Hide();eventChoicePopup?.Hide();eventRewardPopup?.Hide();battleContactPopup?.Hide();
             foreach (GameObject root in gameObject.scene.GetRootGameObjects())
                 root.SetActive(false);
@@ -383,6 +388,7 @@ namespace Game.Turns
             // that startup case too.
             Game.Map.VisionSystem.DebugRevealAll = debugRevealFullMap;
             BuildingRegistry.BuildingDestroyed += OnBuildingDestroyed;
+            BuildingRegistry.GrowthSiteChanged += OnGrowthSiteChanged;
             if (gameMenu != null) gameMenu.VisibilityChanged += RecomputeBlockedState;
             if (popupPanel != null) popupPanel.VisibilityChanged += RecomputeBlockedState;
             if (popupPanel != null) popupPanel.Hidden += ShowNextAviationMessage;
@@ -411,6 +417,7 @@ namespace Game.Turns
             UIFocusUtility.BlockingChanged -= RecomputeBlockedState;
             if (ReferenceEquals(PlayerDecisionRouter.Handoff, this)) PlayerDecisionRouter.Handoff = null;
             BuildingRegistry.BuildingDestroyed -= OnBuildingDestroyed;
+            BuildingRegistry.GrowthSiteChanged -= OnGrowthSiteChanged;
             if (gameMenu != null) gameMenu.VisibilityChanged -= RecomputeBlockedState;
             if (popupPanel != null) popupPanel.VisibilityChanged -= RecomputeBlockedState;
             if (popupPanel != null) popupPanel.Hidden -= ShowNextAviationMessage;
@@ -425,6 +432,12 @@ namespace Game.Turns
             if (eventRewardPopup != null) eventRewardPopup.VisibilityChanged -= RecomputeBlockedState;
             if (aviationAttackPopup != null) aviationAttackPopup.VisibilityChanged -= RecomputeBlockedState;
             if (aaChoicePopup != null) aaChoicePopup.VisibilityChanged -= RecomputeBlockedState;
+        }
+
+        private void OnGrowthSiteChanged(HexCoord hex)
+        {
+            if (matchStarted && !exiting && GameSession.IsCurrent(matchGeneration) && map != null)
+                map.Growth.SiteChanged(hex);
         }
 
         // The win condition: destroying a player's starting citadel (see
@@ -580,6 +593,7 @@ namespace Game.Turns
             InitializeMatchPresentation();
             MapObservationSystem.ObserveAllViewers();
             TurnNumber = 0;
+            if (map != null) map.Growth.EnsureStarted(GameSession.MatchId, 1);
             _completedTurns.Clear();
             _matchGreetingsShown.Clear();
             _turnConfirmationInProgress = false;
@@ -682,6 +696,8 @@ namespace Game.Turns
             // (ResolveDelayedBattlesThen ran before this), before every TurnStarted subscriber,
             // the round's preparation and the players' turns - so all of them see the new storms.
             SandstormState.AdvanceRound(map, TurnNumber);
+            hexSelectionController?.FinishGrowthAnimations();
+            if (map != null) map.Growth.AdvanceRound(TurnNumber);
             TurnStarted?.Invoke(TurnNumber);
             if(_gameOver||!GameSession.IsCurrent(matchGeneration))return;
             Game.Ai.AiMatchStats.OnRoundStarted(TurnNumber);

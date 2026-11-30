@@ -15,6 +15,7 @@ namespace Game.Setup
             using (MatchRestoreScope.Begin())
             {
                 source.Identity.Reserve();
+                selection.ClearGrowthPresentation();
                 source.RestoreWorld(map);
                 source.RestoreKnowledge();
                 GameSession.BeginPresentationBinding();
@@ -28,6 +29,7 @@ namespace Game.Setup
             // One presentation bind after complete world+knowledge. This resumes a settled
             // turn rather than performing any of the new-game / new-round side effects.
             turns.ResumeGame(source.Turn);
+            selection.RefreshGrowthVisibility();
             GameSession.CompleteRestore(source);
             GameSession.MarkRunning();
         }

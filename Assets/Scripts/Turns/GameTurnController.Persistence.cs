@@ -62,6 +62,7 @@ namespace Game.Turns
             if(exiting)throw new InvalidOperationException("Cannot resume an outgoing scene controller.");
             matchStarted = true;Phase=StrategicTurnPhase.Ready; matchGeneration = GameSession.Generation;
             TurnNumber = state.Round;
+            if (map != null) map.Growth.EnsureStarted(GameSession.MatchId, TurnNumber);
             CurrentTurnOrder = state.PlayerOrder.Select(id => byId[id]).ToList();
             _currentPlayerIndex = state.CurrentPlayerIndex;
             CurrentPlayer = human;

@@ -40,6 +40,15 @@ namespace Game.Map
         // handing it to the remembered-visual importer. Never hand that importer a live marker.
         public bool IsFrozenRememberedAppearance { get; private set; }
 
+        internal Vector3 GrowthCableAnchor => objectImage != null && objectImage.sprite != null
+            ? MapGrowthGroundAnchor(objectImage) : transform.position;
+
+        internal static Vector3 MapGrowthGroundAnchor(SpriteRenderer renderer)
+        {
+            Bounds bounds = renderer.sprite.bounds;
+            return renderer.transform.TransformPoint(new Vector3(bounds.center.x, bounds.min.y, 0f));
+        }
+
         public void FreezeRememberedAppearance()
         {
             foreach (MapFlagAnimator flag in GetComponentsInChildren<MapFlagAnimator>(true))

@@ -73,7 +73,7 @@ edit('Styles/PlayerColorPalette.cs',lambda t: re.sub(r'public static readonly Co
 stub=(ROOT/'Tools/ai-verify/EngineStubs.cs').read_text()
 stub=stub.replace('    public enum TextAlignmentOptions','    public enum VerticalAlignmentOptions { Top,Middle,Bottom,Baseline,Geometry,Capline }\n    public enum TextAlignmentOptions')
 stub=stub.replace('public TextAlignmentOptions alignment { get; set; }','public TextAlignmentOptions alignment { get; set; } public VerticalAlignmentOptions verticalAlignment {get;set;}')
-stub=stub.replace('public TMP_Text captionText { get; set; }','public TMP_Text captionText { get; set; } public TMP_Text itemText {get;set;} public UnityEngine.RectTransform template {get;set;}')
+stub=stub.replace('public TMP_Text captionText { get; set; }','public TMP_Text captionText { get; set; } public TMP_Text itemText {get;set;} public UnityEngine.RectTransform template {get;set;} public bool IsExpanded {get;set;} public void Hide() {}')
 (WORK/'EngineStubs.cs').write_text(stub)
 math=(ROOT/'Tools/ai-verify/TestRunStubs.cs').read_text().replace('    public const float Epsilon','    public static float Log10(float value) => (float)System.Math.Log10(value);\n    public const float Epsilon')
 (WORK/'Math.cs').write_text(math)
