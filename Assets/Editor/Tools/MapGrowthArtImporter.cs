@@ -8,6 +8,7 @@ internal sealed class MapGrowthArtImporter : AssetPostprocessor
 {
     private const string Folder = "Assets/Textures/Game/General/Icons/";
     private const string Primary = Folder + "Icon_Facility.png";
+    private const string Shadow = Folder + "Icon_Growth_Shadow.png";
     private const string ConfigPath = "Assets/Config/GameConfig.asset";
     private static readonly (string field, string prefix, int first, int count)[] Sets =
     {
@@ -28,7 +29,7 @@ internal sealed class MapGrowthArtImporter : AssetPostprocessor
 
     private void OnPreprocessTexture()
     {
-        if (!IsVariant(assetPath))
+        if (assetPath != Shadow && !IsVariant(assetPath))
             return;
         var texture = (TextureImporter)assetImporter;
         bool alternateFacility = assetPath.StartsWith(Folder + "Icon_Facility_", StringComparison.Ordinal);
@@ -51,7 +52,7 @@ internal sealed class MapGrowthArtImporter : AssetPostprocessor
 
     private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
     {
-        if (imported.Concat(deleted).Concat(moved).Concat(movedFrom).Any(path => path == Primary || IsVariant(path)))
+        if (imported.Concat(deleted).Concat(moved).Concat(movedFrom).Any(path => path == Primary || path == Shadow || IsVariant(path)))
         {
             EditorApplication.delayCall -= Bind;
             EditorApplication.delayCall += Bind;
@@ -84,6 +85,7 @@ internal sealed class MapGrowthArtImporter : AssetPostprocessor
         if (config == null)
             return;
         var serialized = new SerializedObject(config);
+        serialized.FindProperty("growthContactShadow").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>(Shadow);
         foreach (var set in Sets)
         {
             var sprites = Enumerable.Range(set.first, set.count)

@@ -15,7 +15,8 @@ namespace Game.Map
         private sealed class GrowthVisual
         {
             internal MapGrowth.Decoration Entry;
-            internal SpriteRenderer Sprite;
+            internal SpriteRenderer Sprite, Shadow;
+            internal Color Tint;
             internal LineRenderer Cable;
             internal Vector3 Start, Edge, End;
             internal bool Visible, SourceVisible;
@@ -184,16 +185,21 @@ namespace Game.Map
 
             var renderer = prop.AddComponent<SpriteRenderer>();
             renderer.sprite = sprite;
+            renderer.flipX = entry.MirrorX;
             renderer.sortingOrder = MapSortingOrder.GrowthDecoration;
             Bounds bounds = sprite.bounds;
             float diagonal = new Vector2(bounds.size.x, bounds.size.y).magnitude;
-            float scale = 2f * MapGrowth.Radius(entry.Kind) * map.OuterRadius / Mathf.Max(diagonal, 0.0001f);
+            float size = MapGrowth.IsCitadel(entry.Kind) ? gameConfig.growthCitadelScale : gameConfig.growthExtractionScale;
+            float scale = 2f * MapGrowth.Radius(entry.Kind) * map.OuterRadius * Mathf.Clamp(size, 0.35f, 1f)
+                / Mathf.Max(diagonal, 0.0001f);
             prop.transform.localScale = new Vector3(scale, scale, 1f);
             prop.transform.localPosition = HexGridMath.AxialToWorld(entry.Target.Q, entry.Target.R, map.OuterRadius)
                 + new Vector3(offset.x * map.OuterRadius, 0.005f, offset.z * map.OuterRadius)
-                - rotation * (bounds.center * scale);
+                - rotation * (new Vector3(renderer.flipX ? -bounds.center.x : bounds.center.x, bounds.center.y, 0f) * scale);
 
-            var visual = new GrowthVisual { Entry = entry, Sprite = renderer };
+            SpriteRenderer shadow = gameConfig.growthContactShadow != null
+                ? MapObjectVisual.CreateGrowthShadow(renderer, gameConfig.growthContactShadow) : null;
+            var visual = new GrowthVisual { Entry = entry, Sprite = renderer, Shadow = shadow, Tint = gameConfig.growthDecorationTint };
             if (MapGrowth.IsCitadel(entry.Kind))
                 return visual;
 
@@ -287,9 +293,12 @@ namespace Game.Map
 
         private static void DrawGrowth(GrowthVisual visual)
         {
-            var color = Color.white;
-            color.a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(visual.Elapsed / GrowthFadeSeconds));
+            float opacity = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(visual.Elapsed / GrowthFadeSeconds));
+            Color color = visual.Tint;
+            color.a *= opacity;
             visual.Sprite.color = color;
+            if (visual.Shadow != null)
+                visual.Shadow.color = new Color(1f, 1f, 1f, MapObjectVisual.GrowthShadowOpacity * opacity);
             if (visual.Cable != null)
                 DrawGrowthCable(visual);
         }
