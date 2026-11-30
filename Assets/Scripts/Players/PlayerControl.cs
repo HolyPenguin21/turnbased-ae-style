@@ -1,7 +1,8 @@
 namespace Game.Players
 {
-    // Who drives a player. RemoteHuman is never created yet (no networking); every fork on
-    // control must still treat it as "a person who is not at this screen" (MP preparation).
+    // Who drives a player. RemoteHuman is a person at another machine of an online match
+    // (Game.Multiplayer.OnlineControlMapper assigns it); every fork on control must treat it as
+    // "a person who is not at this screen".
     public enum PlayerControl
     {
         Ai = 0,
