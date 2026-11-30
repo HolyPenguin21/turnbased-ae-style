@@ -1,64 +1,173 @@
 # S06 — Чат: ядро и панель (лобби + матч)
 
-**Цель.** Один чат-сервис и **один** префаб панели, используемые и в детальном окне лобби, и в матче.
-Системные сообщения, заглушение игрока, история для вошедших/переподключившихся.
-**Зависит от:** S05. **Масштаб:** новая функция.
-**Читать:** Protocol.md §3.8; `UI/Utilities/UIFocusUtility.cs` (`IsTextFieldFocused`, `HasModal`,
-`IsGameplayShortcutBlocked`); `Camera/RtsCameraController.cs` (уже блокирует WASD при фокусе в поле ввода).
+| Поле | Значение |
+|---|---|
+| Цель | один чат-сервис и **один** префаб панели для лобби и матча; системные сообщения; заглушение; история для вошедших |
+| Зависит от | S05 |
+| Масштаб | новая функция |
+| Объём | ~6 новых файлов, ~600 строк + тесты; префаб собирает владелец |
+| Офлайн-поведение | не меняется |
 
-## Шаги — ядро (`Game.Net.Core/Chat/`)
-1. `ChatMessage { long Id; NetPeerId Sender; string SenderName; string Text; ChatKind Kind (Player, System);
-   ChatChannel Channel (Lobby, Match); long TimeUtcMs; }`.
-2. `ChatTextRules.Sanitize(string) → string|null`: обрезать пробелы; удалить управляющие символы
-   (`char.IsControl`, включая перевод строки), теги TMP **экранировать** (`<` → `<noparse>`-обёртка или замена на
-   `‹`), длина ≤ 200; пустое → null. Применяется на хосте (авторитетно) и на клиенте (предпросмотр).
-3. `ChatRateLimiter`: 5 сообщений за скользящие 5 с на отправителя (время — параметр).
-4. `ChatMuteList`: множество `NetPeerId`; `Serialize() → string`, `Parse(string)`. Только локально.
-5. `ChatService` (работает поверх `NetSession.Subscribe`):
-   - хост: на `ChatSend` → `Sanitize` → лимит → `ChatBroadcast` всем (и себе); `PostSystem(text)`;
-     история последних 100 по каналу; новому/вернувшемуся участнику → `ChatHistory`.
-   - клиент: `Send(text)`; приём `ChatBroadcast`/`ChatHistory`.
-   - общее: `event Action<ChatMessage> Received` — **уже отфильтрованное** по `ChatMuteList`
-     (системные сообщения не глушатся); `IReadOnlyList<ChatMessage> Visible`; `SetChannel(Lobby|Match)`.
-   - системные сообщения хоста (текст — английский, как весь UI игры): `"<name> joined"`,
-     `"<name> left"`, `"<name> lost connection"`, `"<name> reconnected"`, `"<name> was kicked"`,
-     `"<name> is ready"/"is not ready"`, позже (S11+): `"Turn <n>: <name>"`, `"<name> was eliminated"`,
-     `"<name> is now controlled by AI"`, `"Match paused: waiting for <name>"`.
-     Генерация по событиям сессии (`MemberJoined/Lost/Returned/Kicked`) — внутри `ChatService` хоста,
-     чтобы не размазывать по UI.
+## 1. Прочитать перед началом
+| Файл | Что |
+|---|---|
+| `Protocol.md` §3.8, `Messages.md` §3.8 | сообщения чата |
+| `Assets/Scripts/UI/Utilities/UIFocusUtility.cs` | `IsTextFieldFocused`, `HasModal`, `WasSceneEscapePressed`, `ClosedThisFrame`, `SetModal` |
+| `Assets/Scripts/Camera/RtsCameraController.cs:249` | WASD уже блокируется при фокусе в поле ввода |
+| `Assets/Scripts/Styles/PlayerColorPalette.cs` | цвета игроков |
+| `Docs/Multiplayer/UI_Assembly.md` §3 | иерархия панели |
 
-## Шаги — мост и UI
-6. `Multiplayer/ChatBridge.cs`: создаёт `ChatService` при появлении сессии, хранит mute-список в
-   `PlayerPrefs` (`"mp.chat.muted"`), даёт UI `Service`. Ник отправителя — из ростера сессии.
-7. `UI/Multiplayer/ChatPanelUI.cs` (MonoBehaviour, поля — см. UI_Assembly.md «ChatPanel»):
-   - режим `Docked` (лобби: всегда открыт) и `Overlay` (матч: свёрнут, показывает последние 5
-     сообщений на 8 с с затуханием `CanvasGroup.alpha`, счётчик непрочитанных);
-   - `TMP_InputField` + кнопка Send; Enter в поле → отправить, очистить; в `Overlay` после отправки —
-     снять фокус; Esc в поле → снять фокус (через `UIFocusUtility`, не закрывая модальные окна под ним);
-   - `Overlay`: Enter вне поля открывает ввод, **только если** `!UIFocusUtility.HasModal`,
-     `EventSystem.current.currentSelectedGameObject == null` и чат существует (онлайн). Это единственный
-     новый смысл Enter в матче (S00 убрал конец хода);
-   - строка сообщения `ChatMessageRowUI`: `[hh:mm] Ник: текст`, ник цветом игрока (если известен
-     `ColorIndex` — через `PlayerColorPalette`), системные — курсивом серым; клик по нику → меню
-     «Mute / Unmute» (кроме себя);
-   - список — пул строк (не создавать по объекту на каждое сообщение без ограничения: максимум 100).
-8. Пока поле ввода чата в фокусе, игровые сочетания не срабатывают: проверить, что
-   `UIFocusUtility.WasSpacePressed` и `RtsCameraController` учитывают `IsTextFieldFocused()` (да — на
-   2026-11-29); `Esc`-обработчики сцены (`WasSceneEscapePressed`) — при фокусе в чате Esc только
-   снимает фокус (обработать в `ChatPanelUI` раньше и пометить кадр, как делает `UIFocusUtility.ClosedThisFrame`,
-   либо расширить `UIFocusUtility` методом `ConsumeEscape()` — выбрать одно, без дубля логики).
-9. Шрифт (вопрос Q1): в `ChatPanelUI` поле `[SerializeField] TMP_FontAsset chatFont` — назначается
-   владельцем. Код не создаёт шрифты.
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Net/Core/Chat/ChatMessage.cs`, `ChatTextRules.cs`, `ChatRateLimiter.cs`, `ChatMuteList.cs`, `ChatService.cs` | ядро |
+| `Assets/Scripts/Net/Core/Messages/ChatMessages.cs` | `ChatSend`, `ChatBroadcast`, `ChatHistory` (+ регистрация в `NetMessages`) |
+| `Assets/Scripts/Multiplayer/ChatBridge.cs` | создание сервиса, mute в PlayerPrefs |
+| `Assets/Scripts/UI/Multiplayer/ChatPanelUI.cs`, `ChatMessageRowUI.cs` | UI |
+| `Assets/Editor/Tests/Net/ChatTextRulesTests.cs`, `ChatRateLimiterTests.cs`, `ChatMuteListTests.cs`, `ChatServiceTests.cs` | тесты |
+### Изменить
+| Файл | Что |
+|---|---|
+| `Assets/Scripts/UI/Utilities/UIFocusUtility.cs` | добавить `ConsumeEscapeThisFrame()` (см. шаг 7) |
+### Запрещено трогать
+Сцены и префабы (их собирает владелец по UI_Assembly.md), шрифты, `GameMenuFont`.
 
-## Тесты (ядро)
-- `ChatTextRulesTests`: обрезка, 201 символ → 200, управляющие символы, теги TMP экранированы, пустое → null.
-- `ChatRateLimiterTests`, `ChatMuteListTests` (сериализация круговая).
-- `ChatServiceTests` (Loopback, 3 участника): сообщение доходит всем; заглушённый не виден получателю,
-  но виден остальным; системное «joined» при входе; вошедший позже получает историю; спам режется.
+## 3. Контракты (C#)
+```csharp
+namespace Game.Net
+{
+    public sealed class ChatMessage
+    { public long Id; public NetPeerId Sender; public string SenderName; public string Text; public ChatKind Kind; public ChatChannel Channel; public long TimeUtcMs; }
 
-## Ручная проверка (владелец)
-Два экземпляра (DevTesting.md): чат в лобби в обе стороны, кириллица и эмодзи отображаются (после Q1),
-mute скрывает сообщения, WASD/Space не срабатывают при наборе.
+    public static class ChatTextRules
+    {
+        // Trim; удалить char.IsControl (включая \n); экранировать '<' → '‹' (защита от тегов TMP); обрезать до MaxChat; пусто → null.
+        public static string Sanitize(string text);
+    }
 
-## Не делать
-Личные сообщения, фильтр Steam (MP-D8). Не писать UI-тесты.
+    public sealed class ChatRateLimiter
+    { public ChatRateLimiter(int maxMessages = 5, long windowMs = 5000); public bool TryAccept(NetPeerId sender, long nowMs); }
+
+    public sealed class ChatMuteList
+    {
+        public bool IsMuted(NetPeerId peer); public void Mute(NetPeerId peer); public void Unmute(NetPeerId peer);
+        public string Serialize();                 // id через запятую, hex
+        public static ChatMuteList Parse(string s);// мусор игнорируется
+    }
+
+    public sealed class ChatService
+    {
+        public ChatService(NetSession session, bool isHost, System.Func<long> clockMs, ChatMuteList mutes,
+                           System.Func<NetPeerId, string> nameOf);
+        public ChatChannel Channel { get; private set; }
+        public void SetChannel(ChatChannel channel);          // смена канала очищает Visible и историю хоста
+        public void Send(string text);                         // клиент → ChatSend; хост → сразу Broadcast
+        public void PostSystem(string text);                   // только хост
+        public System.Collections.Generic.IReadOnlyList<ChatMessage> Visible { get; } // без заглушённых, ≤ 100
+        public event System.Action<ChatMessage> Received;      // уже отфильтровано по mute (система не глушится)
+    }
+}
+```
+```csharp
+namespace Game.UI
+{
+    public enum ChatPanelMode { Docked, Overlay }
+    public sealed class ChatPanelUI : UnityEngine.MonoBehaviour
+    {
+        // SerializeField (UI_Assembly.md §3): messagesContent, messagesScroll, inputField, sendButton, unreadBadge,
+        // unreadText, muteMenu, muteButton, unmuteButton, messageRowPrefab, chatFont (optional), mode, overlayFadeSeconds = 8
+        public void Bind(Game.Net.ChatService service, System.Func<Game.Net.NetPeerId, int?> colorIndexOf);
+        public void Unbind();
+    }
+}
+```
+
+## 4. Шаги
+1. **`ChatTextRules.Sanitize`:**
+   ```csharp
+   public static string Sanitize(string text)
+   {
+       if (text == null) return null;
+       var sb = new System.Text.StringBuilder(text.Length);
+       foreach (char ch in text.Trim()) if (!char.IsControl(ch)) sb.Append(ch == '<' ? '‹' : ch);
+       string s = sb.ToString().Trim();
+       if (s.Length > NetProtocol.MaxChat) s = s.Substring(0, NetProtocol.MaxChat);
+       return s.Length == 0 ? null : s;
+   }
+   ```
+2. **`ChatRateLimiter`:** на отправителя — очередь отметок времени; удалять старше окна; `Count < max` → принять.
+3. **`ChatService`, хост:**
+   ```text
+   on ChatSend(msg, from):
+       text = Sanitize(msg.Text); if text == null → return
+       if !limiter.TryAccept(from, now) → SendTo(from, ChatBroadcast{System, "You are sending messages too fast."}); return
+       Broadcast(ChatBroadcast{ MsgId = ++seq, Sender = from, SenderName = nameOf(from), Text = text, Kind = Player, Channel, TimeUtcMs = now })
+       и локально (хост тоже игрок) → AddToHistory + Received
+   PostSystem(text): то же с Sender = None, Kind = System
+   подписки сессии: MemberJoined → PostSystem("<name> joined"); MemberLeft → "<name> left";
+                    MemberLost → "<name> lost connection"; MemberReturned → "<name> reconnected" + SendTo(peer, ChatHistory(последние 100))
+                    MemberJoined → также SendTo(peer, ChatHistory)
+   ```
+   Остальные системные строки (Ready, Turn, eliminated, AI, paused) публикуют этапы, где возникают события,
+   через `ChatService.PostSystem` — тексты: `"<name> is ready"`, `"<name> is not ready"`, `"<name> was kicked"`,
+   `"Turn <n>: <name>"`, `"<name> was eliminated"`, `"<name> is now controlled by AI"`, `"Match paused: waiting for <name>"`.
+4. **`ChatService`, клиент:** `Send` → `ChatSend{ ClientMsgId = ++n, Text = Sanitize(text) }` (пусто — не слать);
+   `ChatBroadcast` → если `!mutes.IsMuted(Sender) || Kind == System` → в `Visible` (обрезать до 100) + `Received`;
+   `ChatHistory` → заменить `Visible`.
+5. **`ChatBridge`** (Assembly-CSharp): `static ChatService Service`; `Start(session, isHost)` создаёт сервис с
+   `ChatMuteList.Parse(PlayerPrefs.GetString("mp.chat.muted"))`; `SetMuted(peer, bool)` сохраняет в PlayerPrefs;
+   `Stop()` при `MultiplayerServices.Shutdown`.
+6. **`ChatPanelUI`:**
+   - строки — пул из 100 `ChatMessageRowUI`, переиспользуются по кругу; формат строки:
+     `[hh:mm] <color=#RRGGBB>Ник</color>: текст`; системные — `<i><color=#9A9A9A>текст</color></i>`.
+     Цвет ника — `PlayerColorPalette.Colors[colorIndexOf(peer)]`, если известен, иначе белый.
+   - `Docked`: панель видна всегда, поле ввода видно всегда.
+   - `Overlay`: показывает последние 5 сообщений; через `overlayFadeSeconds` гасит `CanvasGroup.alpha` до 0;
+     новое сообщение → alpha 1 и таймер заново; непрочитанные → `unreadBadge`.
+   - Ввод:
+     ```text
+     Update():
+       if inputField.isFocused:
+           if Enter: Send(inputField.text); inputField.text = ""; if mode == Overlay → снять фокус
+           if Esc:   снять фокус; UIFocusUtility.ConsumeEscapeThisFrame()
+       else if mode == Overlay && Enter && !UIFocusUtility.HasModal
+               && EventSystem.current.currentSelectedGameObject == null && service != null:
+           inputField.ActivateInputField()
+     ```
+   - клик по нику (`NameButton`) → `muteMenu` с Mute/Unmute для этого peer (не для себя).
+7. **`UIFocusUtility.ConsumeEscapeThisFrame()`** — помечает кадр так, чтобы `WasEscapePressed`/`WasSceneEscapePressed`
+   в этом кадре вернули false (тот же механизм, что `ClosedThisFrame`: установить `closedFrame = Time.frameCount`).
+   Отдельной логики Esc не писать.
+8. Шрифт: поле `chatFont` — если назначено, применяется к тексту строк и полю ввода; код шрифты не создаёт (вопрос Q1).
+
+## 5. Тесты (`Assets/Editor/Tests/Net/`)
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `ChatTextRulesTests.Sanitizes` | "  a\nb<c>  " → "ab‹c>"; 201 символ → 200; "   " → null |
+| `ChatRateLimiterTests.SixthInWindowRejected` | 5 принять, 6-е за 5 с → false; через 5 с → true |
+| `ChatMuteListTests.RoundTrip` | Mute 2 peer → Serialize → Parse → оба muted |
+| `ChatServiceTests.BroadcastToAll` | Loopback хост + 2 клиента; клиент A Send → у хоста и B сообщение с ником A |
+| `…MutedHiddenOnlyForMuter` | B заглушил A → у B нет, у хоста есть |
+| `…SystemNotMuted` | B заглушил A, хост PostSystem("A joined") → у B есть |
+| `…LateJoinerGetsHistory` | 3 сообщения, затем вход C → у C `Visible.Count == 3` |
+| `…SpamCut` | 7 подряд → дошло 5, отправитель получил системное предупреждение |
+
+## 6. Ожидаемый результат
+Сервис чата работает поверх сессии; панель готова к подключению в S08 (лобби) и S11c (матч).
+
+## 7. Критерии приёмки
+- [ ] Тесты §5 зелёные. - [ ] Нет UI-тестов. - [ ] `ChatService` в `Net/Core` без `UnityEngine`.
+
+## 8. Ручная проверка (владелец, после сборки префаба)
+Два экземпляра Dev: чат в обе стороны; кириллица и эмодзи (после ответа на Q1); mute скрывает сообщения;
+при наборе WASD и Space не срабатывают; Esc в поле снимает фокус и не закрывает окно под ним.
+
+## 9. Стоп-условия
+`UIFocusUtility` не позволяет пометить кадр без побочных эффектов → стоп.
+
+## 10. Не делать
+Личные сообщения; фильтр Steam; чат Steam-лобби; создание UI кодом.
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md

@@ -1,63 +1,229 @@
 # S01 — Game.Net.Core: сериализация, кадр, сжатие, куски
 
-**Цель.** Чистая (без UnityEngine) сборка с бинарным протоколом, на которой стоят все следующие этапы.
-**Зависит от:** —. **Масштаб:** новая архитектура (новый модуль), игра не меняется.
-**Читать:** README §3.1, §4.1; Protocol.md §1–§2; пример asmdef `Assets/Scripts/DeckContracts/Game.DeckContracts.asmdef`.
+| Поле | Значение |
+|---|---|
+| Цель | чистая сборка `Game.Net.Core` с бинарным протоколом, на которой стоят все сетевые этапы |
+| Зависит от | — |
+| Масштаб | изменение архитектуры (новый модуль); игра не меняется |
+| Объём | ~10 новых файлов, ~700 строк кода + ~300 строк тестов |
+| Офлайн-поведение | не меняется |
 
-## Шаги
-1. Папки: `Assets/Scripts/Net/`, `Assets/Scripts/Net/Core/`. asmdef
-   `Assets/Scripts/Net/Core/Game.Net.Core.asmdef`:
-   ```json
-   { "name": "Game.Net.Core", "rootNamespace": "Game.Net", "references": [],
-     "noEngineReferences": true, "autoReferenced": true }
+## 1. Прочитать перед началом
+| Файл | Зачем |
+|---|---|
+| `Docs/Multiplayer/Protocol.md` §1–§2 | формат кадра, лимиты |
+| `Docs/Multiplayer/Messages.md` §1–§2 | правила сериализации, перечисления |
+| `Assets/Scripts/DeckContracts/Game.DeckContracts.asmdef` | образец asmdef проекта |
+| `Tools/ai-verify/README.md`, `Tools/ai-verify/Tests.csproj.template` | как ai-verify собирает тесты (net472) |
+
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Net/Core/Game.Net.Core.asmdef` | см. §3 |
+| `Assets/Scripts/Net/Core/NetPeerId.cs` | структура id участника |
+| `Assets/Scripts/Net/Core/NetProtocol.cs` | версия и лимиты |
+| `Assets/Scripts/Net/Core/NetProtocolException.cs` | исключение разбора |
+| `Assets/Scripts/Net/Core/NetWriter.cs`, `NetReader.cs` | бинарная запись/чтение |
+| `Assets/Scripts/Net/Core/NetMessageType.cs` | все номера из Protocol.md §3 |
+| `Assets/Scripts/Net/Core/INetMessage.cs`, `NetMessageCodec.cs` | кадр и реестр |
+| `Assets/Scripts/Net/Core/NetCompression.cs` | gzip |
+| `Assets/Scripts/Net/Core/NetChunker.cs`, `NetChunkAssembler.cs` | куски > 256 КБ |
+| `Assets/Editor/Tests/Net/NetWriterReaderTests.cs`, `NetMessageCodecTests.cs`, `NetChunkerTests.cs` | тесты |
+### Изменить
+| Файл | Что |
+|---|---|
+| `Tools/ai-verify/Tests.csproj.template`, `Check.csproj.template` | **только если** сборка не видит `System.IO.Compression` — добавить `<Reference Include="System.IO.Compression" />` |
+### Запрещено трогать
+Весь код игры (`Assets/Scripts/*` кроме `Net/Core`), сцены, пакеты.
+
+## 3. Контракты (C#)
+```json
+// Assets/Scripts/Net/Core/Game.Net.Core.asmdef
+{ "name": "Game.Net.Core", "rootNamespace": "Game.Net", "references": [],
+  "noEngineReferences": true, "autoReferenced": true }
+```
+```csharp
+namespace Game.Net
+{
+    public readonly struct NetPeerId : System.IEquatable<NetPeerId>
+    {
+        public readonly ulong Value;
+        public NetPeerId(ulong value) { Value = value; }
+        public static readonly NetPeerId None = default;
+        public bool IsValid => Value != 0;
+        public bool Equals(NetPeerId other) => Value == other.Value;
+        public override bool Equals(object obj) => obj is NetPeerId o && Equals(o);
+        public override int GetHashCode() => Value.GetHashCode();
+        public override string ToString() => Value.ToString("X16");
+        public static bool operator ==(NetPeerId a, NetPeerId b) => a.Value == b.Value;
+        public static bool operator !=(NetPeerId a, NetPeerId b) => a.Value != b.Value;
+    }
+
+    public static class NetProtocol
+    {
+        public const ushort Version = 1;
+        public const int MaxNickname = 32, MaxChat = 200, MaxLobbyName = 40;
+        public const int MaxStringBytes = 4096, MaxBytes = 32 * 1024 * 1024;
+        public const int CompressThreshold = 4 * 1024, ChunkSize = 256 * 1024;
+        public const long ChunkTimeoutMs = 30_000;
+        public static string ClampNickname(string s) => s == null ? null : (s.Length > MaxNickname ? s.Substring(0, MaxNickname) : s);
+    }
+
+    public sealed class NetProtocolException : System.Exception { public NetProtocolException(string m) : base(m) { } }
+
+    public sealed class NetWriter
+    {
+        public void WriteByte(byte v); public void WriteBool(bool v);
+        public void WriteUShort(ushort v); public void WriteInt(int v); public void WriteUInt(uint v);
+        public void WriteLong(long v); public void WriteULong(ulong v); public void WriteFloat(float v);
+        public void WriteString(string v);           // null → ushort 0xFFFF; иначе ushort длина UTF-8 + байты
+        public void WriteBytes(byte[] v);            // null → int -1; иначе int длина + байты
+        public void WritePeer(NetPeerId v);          // WriteULong(v.Value)
+        public void WriteStringArray(string[] v);    // null → int -1; иначе int n + n строк
+        public byte[] ToArray();
+    }
+
+    public sealed class NetReader
+    {
+        public NetReader(byte[] data, int offset = 0, int count = -1);
+        public int Remaining { get; }
+        public byte ReadByte(); public bool ReadBool();
+        public ushort ReadUShort(); public int ReadInt(); public uint ReadUInt();
+        public long ReadLong(); public ulong ReadULong(); public float ReadFloat();
+        public string ReadString(); public byte[] ReadBytes(); public NetPeerId ReadPeer(); public string[] ReadStringArray();
+        // Любое чтение за границей или сверх лимитов NetProtocol → NetProtocolException.
+    }
+
+    public enum NetMessageType : ushort
+    {
+        Hello = 1, Welcome = 2, Reject = 3, Disconnect = 4, Chunk = 5, Ping = 6, Pong = 7, RosterUpdate = 8, Kick = 9,
+        LobbyStateMsg = 20, LobbyIntentMsg = 21, /*22 — локальный интент хоста, по сети не идёт*/ MatchStart = 23, MatchStartAck = 24,
+        PlacementTurn = 40, PlacementChosen = 41, PlacementDone = 42,
+        CanonUpdate = 50, LeaseGranted = 51, TurnSubmitted = 52, TurnRejected = 53, LeaseRevoked = 54,
+        TurnTimer = 55, CanonRequest = 56, TurnStarted = 57, TurnAccepted = 58,
+        DecisionRequest = 70, DecisionResponse = 71, DecisionCancelled = 72, DecisionClosed = 73,
+        FeedBatch = 80,
+        EncounterOpen = 100, EncounterInput = 101, EncounterStep = 102, EncounterResync = 103, EncounterClose = 104,
+        EncounterResyncRequest = 105, EncounterFallback = 106, EncounterResynced = 107,
+        ChatSend = 130, ChatBroadcast = 131, ChatHistory = 132,
+        MatchPaused = 140, MatchResumed = 141, PlayerReplacedByAi = 142, MatchAborted = 143,
+        PlayerEliminated = 150, MatchFinished = 151,
+    }
+
+    public interface INetMessage { NetMessageType Type { get; } void Write(NetWriter w); }
+
+    public sealed class NetMessageCodec
+    {
+        public void Register<T>(NetMessageType type, System.Func<NetReader, T> read) where T : INetMessage;
+        public bool IsRegistered(NetMessageType type);
+        public byte[] Encode(INetMessage message);                       // кадр Protocol.md §1, gzip при payload > CompressThreshold
+        public bool TryDecode(byte[] frame, out INetMessage message, out string error); // без исключений наружу
+    }
+
+    public static class NetCompression
+    {
+        public static byte[] Compress(byte[] data);
+        public static byte[] Decompress(byte[] data, int maxBytes);      // > maxBytes → NetProtocolException
+    }
+
+    public static class NetChunker
+    {
+        public static bool NeedsChunking(byte[] frame) => frame.Length > NetProtocol.ChunkSize;
+        public static System.Collections.Generic.IEnumerable<byte[]> Split(byte[] frame, uint transferId); // кадры типа Chunk
+    }
+
+    public sealed class NetChunkAssembler
+    {
+        public bool TryAdd(byte[] chunkPayload, long nowMs, out byte[] frame);  // true, когда кадр собран и sha256 совпал
+        public void DropExpired(long nowMs);
+    }
+}
+```
+
+## 4. Шаги
+1. Создать asmdef и папку. Пространство имён всех файлов — `Game.Net`.
+2. `NetWriter`/`NetReader`: little-endian **сдвигами вручную** (не `BinaryPrimitives`: тесты ai-verify собираются
+   как net472). Образец:
+   ```csharp
+   public void WriteInt(int v) { Ensure(4); buf[len++] = (byte)v; buf[len++] = (byte)(v >> 8); buf[len++] = (byte)(v >> 16); buf[len++] = (byte)(v >> 24); }
+   public int ReadInt() { Need(4); int v = data[pos] | data[pos + 1] << 8 | data[pos + 2] << 16 | data[pos + 3] << 24; pos += 4; return v; }
+   public void WriteFloat(float v) { var b = System.BitConverter.GetBytes(v); if (!System.BitConverter.IsLittleEndian) System.Array.Reverse(b); WriteRaw(b); }
    ```
-   Пространство имён всех файлов — `Game.Net`.
-2. `NetPeerId.cs`: `public readonly struct NetPeerId : IEquatable<NetPeerId>` с `ulong Value`,
-   `None = default`, `IsValid => Value != 0`, `ToString()` в hex.
-3. `NetWriter.cs`: поверх `MemoryStream`/растущего `byte[]`. Методы: `WriteByte, WriteBool,
-   WriteUShort, WriteInt, WriteUInt, WriteLong, WriteULong, WriteFloat (IEEE, little-endian),
-   WriteString (UTF-8, длина ushort, null → 0xFFFF), WriteBytes (длина int), WritePeer(NetPeerId)`,
-   `byte[] ToArray()`. Порядок байт — little-endian явно, **сдвигами вручную** (не `BinaryPrimitives`:
-   тесты ai-verify собираются как net472, где `System.Buffers.Binary` нет). float — через
-   `BitConverter.SingleToInt32Bits`-аналог: `BitConverter.ToInt32(BitConverter.GetBytes(f), 0)`
-   с проверкой `BitConverter.IsLittleEndian`.
-4. `NetReader.cs`: зеркальные `Read*`, каждый проверяет остаток и бросает `NetProtocolException`
-   (свой класс исключения). Ограничители: строка ≤ 4096 байт, `ReadBytes` ≤ 32 МБ.
-5. `NetProtocol.cs`: `public const ushort Version = 1;` + константы лимитов из Protocol.md
-   (ник 32, чат 200, лобби 40, chunk 256 КБ, gzip-порог 4 КБ).
-6. `NetMessageType.cs`: `enum NetMessageType : ushort` — **все** значения из Protocol.md §3
-   (даже тех сообщений, что реализуются позже), с комментарием-ссылкой на раздел.
-7. `INetMessage.cs`: `NetMessageType Type { get; } void Write(NetWriter w);`.
-   `NetMessageCodec.cs`: реестр `Register<T>(NetMessageType type, Func<NetReader, T> read)`;
-   `byte[] Encode(INetMessage m)` (кадр Protocol.md §1, gzip при длине > порога);
-   `bool TryDecode(byte[] frame, out INetMessage m, out string error)` (проверка версии, известный
-   тип, распаковка, разбор; ошибка → false + текст, без исключения наружу).
-8. `NetCompression.cs`: `Compress/Decompress` через `System.IO.Compression.GZipStream`;
-   при распаковке ограничение размера (32 МБ) против «zip-бомбы».
-9. `NetChunker.cs`: `IEnumerable<byte[]> Split(byte[] frame, uint transferId)` — кадры типа
-   `Chunk`; `NetChunkAssembler`: `bool TryAdd(byte[] chunkPayload, long nowMs, out byte[] frame)`,
-   проверка sha256 (`System.Security.Cryptography.SHA256`), удаление незавершённых через 30 с.
-10. Сообщения сессии этого этапа не реализуются (S02). Для теста достаточно тестового сообщения в тестах.
+   `Need(n)`: `if (n < 0 || pos + n > end) throw new NetProtocolException("Read past end");`.
+   Строки — `new System.Text.UTF8Encoding(false, true)` (неверный UTF-8 → исключение → `NetProtocolException`).
+3. Кадр `Encode`:
+   ```csharp
+   var body = new NetWriter(); message.Write(body); byte[] payload = body.ToArray(); byte flags = 0;
+   if (payload.Length > NetProtocol.CompressThreshold) { payload = NetCompression.Compress(payload); flags |= 1; }
+   var f = new NetWriter(); f.WriteUShort(NetProtocol.Version); f.WriteUShort((ushort)message.Type);
+   f.WriteByte(flags); f.WriteBytes(payload); return f.ToArray();
+   ```
+   `TryDecode`: версия ≠ `NetProtocol.Version` → `false, "version"`; тип не зарегистрирован → `false`; флаг gzip →
+   `Decompress(payload, NetProtocol.MaxBytes)`; `read(new NetReader(payload))`; лишние байты после чтения → `false`;
+   любое `NetProtocolException`/`InvalidDataException` → `false` с текстом.
+4. `NetChunker.Split`: кадр делится на куски по `ChunkSize`; каждый кусок — сообщение `Chunk`
+   (`Messages.md` §3.1, класс `Chunk` объявить здесь же в `Messages/SessionMessages.cs` — остальные сообщения сессии в S02);
+   `Sha256` всего кадра — только в куске `Index == 0`. `NetChunkAssembler.TryAdd`: ключ `TransferId`; собирает по `Index`;
+   когда все `Count` получены — склеивает, сверяет `TotalLength` и sha256 (`System.Security.Cryptography.SHA256`);
+   `DropExpired` удаляет передачи старше `ChunkTimeoutMs`.
+5. Не делать никаких сообщений, кроме `Chunk` (остальные — S02 и далее).
 
-## Тесты — `Assets/Editor/Tests/Net/` (namespace `Game.Net.Tests`)
-- `NetWriterReaderTests`: круговой проход всех типов; null-строка; пустой массив; кириллица/эмодзи в строке;
-  чтение за границей → `NetProtocolException`; превышение лимита строки.
-- `NetMessageCodecTests`: кодирование/декодирование тестового сообщения; неверная версия → false;
-  неизвестный тип → false; усечённый кадр → false; большое сообщение сжимается (флаг bit0).
-- `NetChunkerTests`: 1 МБ случайных байт → куски ≤ 256 КБ → сборка в любом порядке = исходник;
-  подмена байта → sha256 не сходится → false; незавершённая передача удаляется по таймауту.
-Убедиться, что `Tools/ai-verify` подхватывает новые тесты (он компилирует все `Assets/Editor`).
-Если сборка тестов ai-verify (`Tools/ai-verify/Tests.csproj.template`, `Check.csproj.template`) не
-видит `System.IO.Compression` — добавить ссылку в шаблон (это часть этапа; в отчёте указать).
+## 5. Тесты (`Assets/Editor/Tests/Net/`, namespace `Game.EditorTests`, без `UnityEngine`)
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `NetWriterReaderTests.RoundTripsAllPrimitives` | все типы с граничными значениями → запись → чтение → равны |
+| `…NullAndUnicodeStrings` | null, "", кириллица, эмодзи → равны |
+| `…ReadPastEndThrows` | 3 байта → `ReadInt` → `NetProtocolException` |
+| `…StringOverLimitThrows` | строка 5000 байт → `ReadString` → `NetProtocolException` |
+| `NetMessageCodecTests.RoundTrip` | тестовое сообщение (класс в тесте) → Encode/TryDecode → поля равны |
+| `…WrongVersionRejected`, `…UnknownTypeRejected`, `…TruncatedRejected`, `…TrailingBytesRejected` | → `false` |
+| `…LargePayloadIsCompressed` | 100 КБ повторяющихся байт → флаг bit0 и кадр меньше исходного |
+| `NetChunkerTests.SplitAndAssembleAnyOrder` | 1 МБ случайных → Split → перемешать → TryAdd → исходник |
+| `…CorruptedChunkRejected` | изменить байт → sha256 не совпал → `false` |
+| `…ExpiredTransferDropped` | половина кусков, `DropExpired(now + 31 000)` → передача удалена |
 
-## Критерии приёмки
-- [ ] В `Game.Net.Core` нет `using UnityEngine`. - [ ] Все тесты зелёные. - [ ] compile/test_regress без регрессий.
+Образец:
+```csharp
+#if UNITY_INCLUDE_TESTS
+using Game.Net; using NUnit.Framework;
+namespace Game.EditorTests
+{
+    public sealed class NetWriterReaderTests
+    {
+        [Test] public void RoundTripsAllPrimitives()
+        {
+            var w = new NetWriter();
+            w.WriteInt(int.MinValue); w.WriteLong(long.MaxValue); w.WriteFloat(-1.5f); w.WriteString("Тест 🙂"); w.WritePeer(new NetPeerId(42));
+            var r = new NetReader(w.ToArray());
+            Assert.That(r.ReadInt(), Is.EqualTo(int.MinValue));
+            Assert.That(r.ReadLong(), Is.EqualTo(long.MaxValue));
+            Assert.That(r.ReadFloat(), Is.EqualTo(-1.5f));
+            Assert.That(r.ReadString(), Is.EqualTo("Тест 🙂"));
+            Assert.That(r.ReadPeer(), Is.EqualTo(new NetPeerId(42)));
+            Assert.That(r.Remaining, Is.Zero);
+        }
+    }
+}
+#endif
+```
 
-## Ручная проверка
-Unity открывает проект без ошибок, сборка `Game.Net.Core` видна в Project (asmdef).
+## 6. Ожидаемый результат
+Сборка `Game.Net.Core` компилируется в Unity и в ai-verify; тесты зелёные.
 
-## Не делать
-Не подключать сторонние сериализаторы (MessagePack, protobuf) — без согласования владельца.
+## 7. Критерии приёмки
+- [ ] `grep -rn "using UnityEngine" Assets/Scripts/Net/Core` — пусто.
+- [ ] Все тесты §5 зелёные (ai-verify `test_regress.sh`), регрессий нет.
+- [ ] `NetMessageType` содержит все значения из Protocol.md §3 (сверить построчно).
 
-## Чек-лист
-- [ ] шаги 1–9 - [ ] тесты - [ ] PROGRESS.md
+## 8. Ручная проверка
+Unity открывает проект без ошибок, `Game.Net.Core` видна в Project.
+
+## 9. Стоп-условия
+ai-verify не может собрать `System.IO.Compression` даже после правки шаблона → стоп.
+
+## 10. Не делать
+Сторонние сериализаторы (MessagePack, protobuf); `UnityEngine` в модуле; асинхронность (`Task`).
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] тесты - [ ] критерии - [ ] PROGRESS.md

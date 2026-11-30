@@ -1,90 +1,158 @@
 # S04 — Steam-платформа (Steamworks.NET)
 
-**Цель.** Реализации `ITransport`, `ILobbyService`, `IPlatformIdentity` на Steam. Пока своего AppID
-нет — используется тестовый **480 (Spacewar)**; смена на свой AppID — одна константа/файл.
-**Зависит от:** S02. **Масштаб:** новый модуль + пакет.
+| Поле | Значение |
+|---|---|
+| Цель | `INetPlatform` на Steam: личность, лобби (включая лобби друзей), P2P-транспорт через ретрансляторы Valve, приглашения |
+| Зависит от | S02 |
+| Масштаб | изменение архитектуры (новый модуль + пакет) |
+| Объём | пакет + ~7 файлов, ~800 строк; автотестов нет (Steam в тестах недоступен) |
+| Офлайн-поведение | не меняется |
 
-## Выбор библиотеки
-**Steamworks.NET** (rlabrecque, MIT): тонкая обёртка над официальным C++ API, совпадает с документацией
-Valve, поддерживает Mono и IL2CPP, ставится Unity-пакетом из git. Facepunch.Steamworks удобнее, но
-отстаёт от SDK и прячет API — не берём.
+## 1. Прочитать перед началом
+| Источник | Зачем |
+|---|---|
+| https://steamworks.github.io/installation/ | установка пакета по git URL |
+| https://github.com/rlabrecque/Steamworks.NET/releases | выбрать последний тег |
+| `Protocol.md` §3.1 (идентичность), §4 (данные лобби) | ключи данных лобби |
+| результат S02 | интерфейсы |
 
-## Шаги
-1. **Пакет** (согласовано этим планом): в `Packages/manifest.json` добавить
-   `"com.rlabrecque.steamworks.net": "https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net#<тег>"`.
-   Тег — последний релиз со страницы https://github.com/rlabrecque/Steamworks.NET/releases (закрепить
-   конкретный тег, не ветку). Записать тег и версию Steamworks SDK в `PROGRESS.md` → Примечания.
-   Unity обновит `packages-lock.json` — закоммитить оба файла.
-2. **AppID для разработки**: файл `steam_appid.txt` с текстом `480` в корне проекта (рядом с `Assets/`)
-   — нужен редактору. В `.gitignore` его **не** добавлять (нужен всем разработчикам). Для сборок —
-   post-build шаг (`Assets/Editor/Build/SteamAppIdPostBuild.cs`, `IPostprocessBuildWithReport`)
-   копирует его рядом с exe **только для development-сборок**. В релиз (свой AppID) файл не кладётся,
-   используется `SteamAPI.RestartAppIfNecessary(appId)`.
-3. `Assets/Scripts/Net/Steam/Game.Net.Steam.asmdef`:
-   ```json
-   { "name": "Game.Net.Steam", "references": ["Game.Net.Core", "com.rlabrecque.steamworks.net"],
-     "includePlatforms": ["Editor", "WindowsStandalone64", "LinuxStandalone64", "macOSStandalone"],
-     "versionDefines": [ { "name": "com.rlabrecque.steamworks.net", "expression": "1.0.0", "define": "STEAMWORKS_NET" } ],
-     "autoReferenced": true }
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Net/Steam/Game.Net.Steam.asmdef` | см. §3 |
+| `Assets/Scripts/Net/Steam/SteamConfig.cs` | AppID |
+| `Assets/Scripts/Net/Steam/SteamBootstrap.cs` | инициализация и колбэки |
+| `Assets/Scripts/Net/Steam/SteamPlatformIdentity.cs` | личность и аватары |
+| `Assets/Scripts/Net/Steam/SteamSocketsTransport.cs` | транспорт |
+| `Assets/Scripts/Net/Steam/SteamLobbyService.cs` | лобби |
+| `Assets/Scripts/Net/Steam/SteamNetPlatform.cs` | `INetPlatform` + саморегистрация |
+| `Assets/Editor/Build/SteamAppIdPostBuild.cs` | копирование `steam_appid.txt` в development-сборки |
+| `steam_appid.txt` (корень проекта, рядом с `Assets/`) | текст `480` |
+### Изменить
+| Файл | Что |
+|---|---|
+| `Packages/manifest.json`, `Packages/packages-lock.json` | пакет Steamworks.NET (lock обновит Unity) |
+### Запрещено трогать
+Код игры; любые ссылки на Steamworks вне `Assets/Scripts/Net/Steam/`.
+
+## 3. Контракты
+```json
+// manifest.json, в "dependencies":
+"com.rlabrecque.steamworks.net": "https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net#<ТЕГ>"
+```
+```json
+// Game.Net.Steam.asmdef
+{ "name": "Game.Net.Steam",
+  "references": ["Game.Net.Core", "com.rlabrecque.steamworks.net"],
+  "includePlatforms": ["Editor", "WindowsStandalone64", "LinuxStandalone64", "macOSStandalone"],
+  "versionDefines": [ { "name": "com.rlabrecque.steamworks.net", "expression": "1.0.0", "define": "STEAMWORKS_NET" } ],
+  "autoReferenced": true }
+```
+Имя ссылки на сборку пакета сверить с asmdef пакета в `Library/PackageCache/com.rlabrecque.steamworks.net*/`.
+**Каждый** `.cs` в папке — целиком внутри `#if STEAMWORKS_NET … #endif`: ai-verify компилирует все `Assets/` без
+git-пакетов, и без обёртки получит ошибки.
+```csharp
+#if STEAMWORKS_NET
+namespace Game.Net.Steam
+{
+    public static class SteamConfig
+    {
+        public const uint DevAppId = 480;          // Spacewar — общий тестовый AppID
+        public static uint AppId => DevAppId;      // заменить на свой AppID при релизе (S20)
+        public const string GameKey = "rustmarch"; // обязателен в данных лобби: 480 общий для всех
+    }
+}
+#endif
+```
+
+## 4. Шаги
+1. **Пакет.** Добавить строку в manifest с конкретным тегом (последний релиз). Записать тег и версию Steamworks SDK в
+   PROGRESS.md → «Примечания». Открыть Unity — `packages-lock.json` обновится; закоммитить оба файла.
+2. **`steam_appid.txt`** = `480` в корне проекта (нужен редактору; в `.gitignore` не добавлять).
+   `SteamAppIdPostBuild : IPostprocessBuildWithReport` копирует его рядом с exe **только** если
+   `report.summary.options` содержит `BuildOptions.Development`.
+3. **`SteamBootstrap : MonoBehaviour`** (создаёт `SteamNetPlatform.TryInitialize`, `DontDestroyOnLoad`):
+   ```csharp
+   private static bool initialized;
+   internal static bool TryInit(out string error)
+   {
+       error = null; if (initialized) return true;
+       if (!Packsize.Test() || !DllCheck.Test()) { error = "Steamworks library mismatch."; return false; }
+       try { if (!SteamAPI.Init()) { error = "Steam is not running."; return false; } }
+       catch (System.DllNotFoundException) { error = "Steam is not available."; return false; }
+       SteamNetworkingUtils.InitRelayNetworkAccess();
+       initialized = true; return true;
+   }
+   private void Update() { if (initialized) SteamAPI.RunCallbacks(); }
+   private void OnApplicationQuit() { if (initialized) { SteamAPI.Shutdown(); initialized = false; } }
    ```
-   Имя ссылки на сборку пакета сверить с его asmdef (`Library/PackageCache/com.rlabrecque.steamworks.net*/…`).
-   **Каждый** `.cs` в папке целиком внутри `#if STEAMWORKS_NET … #endif` (иначе ai-verify, который
-   компилирует все Assets без пакетов из git, получит ошибки).
-4. `SteamConfig.cs`: `public const uint DevAppId = 480;` и `AppId` (пока = DevAppId). Ключ данных
-   лобби `game=rustmarch` обязателен (480 общий для всех).
-5. `SteamBootstrap : MonoBehaviour` (создаётся мостом S05, `DontDestroyOnLoad`): `Awake` →
-   `if (!Packsize.Test() || !DllCheck.Test()) fail`; `SteamAPI.Init()`; при неудаче
-   `IsAvailable=false` + причина («Steam is not running»); `SteamNetworkingUtils.InitRelayNetworkAccess()`;
-   `Update` → `SteamAPI.RunCallbacks()`; `OnApplicationQuit`/`OnDestroy` → `SteamAPI.Shutdown()` один раз.
-   Повторная инициализация при перезагрузке домена в редакторе — защищена статическим флагом.
-6. `SteamPlatformIdentity`: `SteamUser.GetSteamID()`, `SteamFriends.GetPersonaName()`;
-   `Texture2D TryGetAvatar(NetPeerId)` через `SteamFriends.GetLargeFriendAvatar` + `SteamUtils.GetImageRGBA`
-   (кэш по peer; `AvatarImageLoaded_t` — дозагрузка). Аватар — только этот класс (UI берёт через мост).
-7. `SteamSocketsTransport : ITransport` (ISteamNetworkingSockets, P2P через ретрансляторы Valve SDR):
-   - хост: `SteamNetworkingSockets.CreateListenSocketP2P(0, 0, null)`;
-   - клиент: `SteamNetworkingIdentity id; id.SetSteamID(new CSteamID(ulong))`, `ConnectP2P(ref id, 0, 0, null)`;
-   - `Callback<SteamNetConnectionStatusChangedCallback_t>`: `Connecting` у хоста → `AcceptConnection`;
-     `Connected` → событие с `RemotePeer` = `SteamNetConnectionInfo_t.m_identityRemote.GetSteamID64()`
-     (из колбэка или `GetConnectionInfo`) — это подтверждённая Steam личность, сессия берёт peer отсюда;
-     `ClosedByPeer`/`ProblemDetectedLocally` → `Disconnected` + `CloseConnection`;
-   - отправка: `SendMessageToConnection(conn, ptr, len, k_nSteamNetworkingSend_Reliable, out _)`
-     (Marshal/GCHandle, кадр ≤ 512 КБ — гарантирует `NetChunker`);
-   - приём в `Poll`: `ReceiveMessagesOnConnection(conn, ptrs, 64)` в цикле до 0, копия в `byte[]`,
-     `SteamNetworkingMessage_t.Release(ptr)` для каждого.
-8. `SteamLobbyService : ILobbyService` (ISteamMatchmaking):
-   - `Create`: `CreateLobby(ELobbyType: Public / FriendsOnly / Private, max)` → `LobbyCreated_t` →
-     `SetLobbyData` всех ключей Protocol.md §4; `SetLobbyJoinable`.
-   - `Search`: `AddRequestLobbyListStringFilter("game","rustmarch",Equal)`,
+4. **`SteamPlatformIdentity`:** `LocalPeer = new NetPeerId(SteamUser.GetSteamID().m_SteamID)`,
+   `DisplayName = SteamFriends.GetPersonaName()`. Метод `UnityEngine.Texture2D TryGetAvatar(NetPeerId peer)`:
+   `SteamFriends.GetLargeFriendAvatar` → `SteamUtils.GetImageSize/GetImageRGBA` → `Texture2D` (RGBA32, перевернуть по
+   вертикали); кэш по peer; при `-1` (ещё грузится) — подписка на `AvatarImageLoaded_t`, вернуть null.
+5. **`SteamSocketsTransport : ITransport`:**
+   ```text
+   Listen():  listen = SteamNetworkingSockets.CreateListenSocketP2P(0, 0, null)
+   Connect(address): var id = new SteamNetworkingIdentity(); id.SetSteamID(new CSteamID(ulong.Parse(address)));
+                     conn = SteamNetworkingSockets.ConnectP2P(ref id, 0, 0, null)
+   Callback<SteamNetConnectionStatusChangedCallback_t>:
+     state Connecting && это входящее на listen → SteamNetworkingSockets.AcceptConnection(conn)
+     state Connected → RemotePeer = new NetPeerId(info.m_identityRemote.GetSteamID64()); событие Connected(conn, RemotePeer)
+     state ClosedByPeer | ProblemDetectedLocally → событие Disconnected(conn, info.m_szEndDebug); CloseConnection(conn)
+   Send(conn, frame):   GCHandle.Alloc(frame, Pinned) → SendMessageToConnection(conn, ptr, (uint)frame.Length,
+                        Constants.k_nSteamNetworkingSend_Reliable, out _) → Free
+   Poll(into): для каждого открытого conn: n = ReceiveMessagesOnConnection(conn, ptrs, 64) пока n > 0:
+               msg = Marshal.PtrToStructure<SteamNetworkingMessage_t>(ptrs[i]); копия m_pData[0..m_cbSize] →
+               Data-событие; SteamNetworkingMessage_t.Release(ptrs[i])
+   ```
+   Личность берётся **только** из `m_identityRemote` — сессия доверяет ей (Protocol.md §3.1).
+6. **`SteamLobbyService : ILobbyService`:**
+   - `Create`: `SteamMatchmaking.CreateLobby(type, max)` (`Public` → `k_ELobbyTypePublic`, `FriendsOnly` →
+     `k_ELobbyTypeFriendsOnly`, `InviteOnly` → `k_ELobbyTypePrivate`) → `LobbyCreated_t` → `SetLobbyData` всех ключей
+     Protocol.md §4 (`game` = `SteamConfig.GameKey` обязательно).
+   - `Search`: фильтры `AddRequestLobbyListStringFilter("game", GameKey, Equal)`,
      `AddRequestLobbyListStringFilter("ver", buildHash16, Equal)`, `AddRequestLobbyListDistanceFilter(Worldwide)`,
-     `AddRequestLobbyListResultCountFilter(50)`; при `!ShowFull` — `AddRequestLobbyListFilterSlotsAvailable(1)`;
+     `AddRequestLobbyListResultCountFilter(50)`, при `!ShowFull` — `AddRequestLobbyListFilterSlotsAvailable(1)` →
      `RequestLobbyList()` → `LobbyMatchList_t` → `GetLobbyByIndex` + `GetLobbyData`.
-   - `Join`: `JoinLobby` → `LobbyEnter_t` (проверить `EChatRoomEnterResponse`); адрес хоста =
-     `GetLobbyOwner(lobby)` SteamID64.
-   - приглашения: `Callback<GameLobbyJoinRequested_t>` → `JoinRequestedExternally`; при запуске игры
-     через приглашение — аргумент `+connect_lobby <id>` (мост S05 читает его на старте).
-   - `LobbyChatUpdate_t` — только как сигнал «участник ушёл» (чат идёт по своему каналу, S06).
-9. `SteamInvites`: `ShowInviteOverlay(lobbyId)` → `SteamFriends.ActivateGameOverlayInviteDialog`.
-10. **Лобби «только друзья» не приходят в `RequestLobbyList`** (так устроен Steam). `SteamLobbyService.Search`
-    дополнительно собирает лобби друзей: `SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate)` →
-    для каждого `GetFriendByIndex` → `GetFriendGamePlayed(friend, out FriendGameInfo_t info)`; если
-    `info.m_gameID` = наш AppID и `info.m_steamIDLobby` валиден → `RequestLobbyData(lobby)` →
-    `LobbyDataUpdate_t` → данные лобби (фильтр `game`/`ver` тот же). Результат помечается `IsFriendLobby`
-    (поле в `LobbyInfo`). Лобби «по приглашению» в поиск не попадают вообще — только через приглашение.
-11. `SteamNetPlatform : INetPlatform` + саморегистрация внутри `#if STEAMWORKS_NET`:
-    ```csharp
-    [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Register() => NetPlatformRegistry.Register("steam", () => new SteamNetPlatform());
-    ```
-    Нигде за пределами этой сборки `STEAMWORKS_NET` не проверяется.
+   - **Лобби друзей** (их нет в `RequestLobbyList` — так устроен Steam): в том же `Search` перебрать
+     `GetFriendCount(k_EFriendFlagImmediate)` → `GetFriendByIndex` → `GetFriendGamePlayed(friend, out FriendGameInfo_t g)`;
+     если `g.m_gameID.AppID() == SteamConfig.AppId` и `g.m_steamIDLobby.IsValid()` → `RequestLobbyData(lobby)` →
+     `LobbyDataUpdate_t` → тот же разбор, `IsFriendLobby = true`. Итог — объединение без дублей (по Id).
+   - `Join`: `JoinLobby` → `LobbyEnter_t` (`m_EChatRoomEnterResponse == k_EChatRoomEnterResponseSuccess`) →
+     `HostAddress = GetLobbyOwner(lobby).m_SteamID.ToString()`.
+   - Приглашения: `Callback<GameLobbyJoinRequested_t>` → `JoinRequestedExternally(lobbyId)`.
+   - `LobbyChatUpdate_t` — не используется для чата (чат идёт своим каналом, S06).
+7. **`SteamNetPlatform : INetPlatform`** + саморегистрация:
+   ```csharp
+   [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+   private static void Register() => NetPlatformRegistry.Register("steam", () => new SteamNetPlatform());
+   public void ShowInviteOverlay(string lobbyId) => SteamFriends.ActivateGameOverlayInviteDialog(new CSteamID(ulong.Parse(lobbyId)));
+   ```
+   `TryInitialize` создаёт `SteamBootstrap` (`new GameObject("SteamBootstrap")`, `DontDestroyOnLoad`) и вызывает `TryInit`.
 
-## Тесты
-Steam в тестах недоступен — автотестов на этот модуль нет. Компиляция проверяется:
-(а) ai-verify — модуль компилируется как пустой (`#if`); (б) Unity — с пакетом, без ошибок.
+## 5. Тесты
+Автотестов нет. Компиляция: (а) ai-verify — модуль пустой благодаря `#if`; (б) Unity с пакетом — без ошибок.
 
-## Ручная проверка (владелец, нужен Steam; лучше два ПК/аккаунта)
-1. Запуск редактора при открытом Steam — в логе «Steam initialized, user <ник>».
-2. Без Steam — игра запускается, мультиплеер показывает «Steam is not running» (после S07).
-3. После S07: два ПК, создать лобби на одном, найти и войти на другом; приглашение через оверлей.
+## 6. Ожидаемый результат
+В редакторе при запущенном Steam: лог `Steam initialized: <ник>`; без Steam игра работает, платформа сообщает
+«Steam is not running».
 
-## Не делать
-Не трогать игровой код, не ссылаться на Steamworks вне этой папки.
+## 7. Критерии приёмки
+- [ ] `grep -rln "Steamworks" Assets/Scripts | grep -v "Net/Steam"` — пусто.
+- [ ] Все файлы `Net/Steam/*.cs` начинаются с `#if STEAMWORKS_NET`.
+- [ ] ai-verify compile без новых ошибок; Unity компилирует с пакетом.
+
+## 8. Ручная проверка (владелец; после S07, два ПК/аккаунта)
+1. Запуск при открытом Steam → лог инициализации.
+2. Без Steam → «Steam is not running», игра не падает.
+3. Лобби Public видно на другом ПК; Friends only — только другу (через список друзей); Invite only — только по приглашению.
+
+## 9. Стоп-условия
+Пакет не устанавливается в Unity 6000.5 / API отличается от описанного → стоп с выводом ошибки.
+
+## 10. Не делать
+Facepunch.Steamworks; `ISteamNetworkingMessages` вместо Sockets; Steam lobby chat вместо своего чата; хранить пароль лобби в данных лобби.
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] PROGRESS.md

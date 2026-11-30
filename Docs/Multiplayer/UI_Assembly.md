@@ -28,7 +28,7 @@ LobbyBrowserWindow (RectTransform, Image-фон, CanvasGroup)   [LobbyBrowserUI]
 ### Префаб LobbyBrowserRow (`LobbyBrowserRowUI`, Button для выбора строки)
 `LockIcon (Image)`, `NameText`, `HostText`, `PlayersText`, `MapText`, `TimerText`, `InGameText` (TMP),
 `SelectedHighlight (Image)` → `lockIcon, nameText, hostText, playersText, mapText, timerText, inGameText, selectedHighlight, button`.
-Кнопка «Rejoin» внутри строки (`RejoinButton` → `rejoinButton`, S18).
+Кнопка «Rejoin» внутри строки (`RejoinButton` → `rejoinButton`, S18b).
 
 ### LobbyCreateDialog (`LobbyCreateDialogUI`)
 `NameField (TMP_InputField)`, `VisibilityDropdown`, `PasswordField (TMP_InputField, Content Type = Password)`,
@@ -85,11 +85,11 @@ ChatPanel [ChatPanelUI, CanvasGroup]
 ## 4. Матч (`Assets/Scenes/Game.unity`)
 | Объект | Скрипт | Поля | Этап |
 |---|---|---|---|
-| `ChatPanel (match)` | `ChatPanelUI` | см. §3 | S11 |
-| `TurnTimerLabel` рядом с End Turn | `TurnTimerUI` | `timerText`, `warningColor` | S18 |
-| `RemoteDecisionWait` (небольшая панель по центру сверху; только если `PopupPanelUI` не подходит — см. S13) | `RemoteDecisionWaitUI` | `messageText`, `timerText` | S13 |
-| `DisconnectOverlay` (полупрозрачный фон на весь экран + панель) | `DisconnectOverlayUI` | `messageText`, `timerText`, `replaceWithAiButton`, `waitMoreButton`, `saveAndQuitButton`, `hostOnlyRoot` | S18 |
-| `TurnFeedPresenter` (пустой объект под картой) | `TurnFeedPresenter` | `ghostRoot` (Transform), `battleMarkerPrefab`, `arrowMarkerPrefab` (существующий `MoveArrowMarker`), `stepSeconds` | S14 |
+| `ChatPanel (match)` | `ChatPanelUI` | см. §3 | S11c |
+| `TurnTimerLabel` рядом с End Turn | `TurnTimerUI` | `timerText`, `warningColor` | S18a |
+| `RemoteDecisionWait` (небольшая панель по центру сверху; только если `PopupPanelUI` не подходит — см. S13b) | `RemoteDecisionWaitUI` | `messageText`, `timerText` | S13b |
+| `DisconnectOverlay` (полупрозрачный фон на весь экран + панель) | `DisconnectOverlayUI` | `messageText`, `timerText`, `replaceWithAiButton`, `waitMoreButton`, `saveAndQuitButton`, `hostOnlyRoot` | S18b |
+| `TurnFeedPresenter` (пустой объект под картой) | `TurnFeedPresenter` | `ghostRoot` (Transform), `battleMarkerPrefab`, `stepSeconds` | S14b |
 | `MultiplayerServices` | создаётся кодом как DontDestroyOnLoad-объект без UI — в сцену не добавлять | — | S05 |
 
 ## 5. Проверка после сборки (владелец)

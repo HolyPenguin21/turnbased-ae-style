@@ -1,393 +1,288 @@
 # Мультиплеер через Steam — главный документ плана
 
-Дата: 2026-11-29. Базовая ревизия: master `606cf102`. Unity 6000.5.4f1, Mono backend (Standalone).
-Связанные документы этой папки:
+Редакция 5 (2026-11-30): этапы переписаны по единому шаблону с контрактами C#, примерами кода «было → стало»,
+границами файлов и тестами «дано → действие → ожидание»; аналитика выполнена заранее и вписана в этапы.
+База: master `e486153a`. Unity 6000.5.4f1, Mono backend (Standalone).
 
 | Файл | Что в нём |
 |---|---|
 | `ROADMAP.md` | вехи и протокол агента-исполнителя — **сверяться перед каждым этапом и после него** |
-| `README.md` (этот) | цели, решения владельца, архитектура, модули, перечень классов, правила для агента |
-| `PROGRESS.md` | трекер этапов — **агент обновляет его в каждом коммите этапа** |
-| `Protocol.md` | все сетевые сообщения: id, поля, направление, когда отправляются |
-| `UI_Assembly.md` | иерархии окон и префабов для ручной сборки в редакторе |
-| `stages/Sxx_*.md` | по одному файлу на этап: шаги, файлы, тесты, критерии приёмки |
+| `README.md` (этот) | решения владельца, архитектура, модули, перечень классов, правила и инварианты |
+| `PROGRESS.md` | трекер этапов — агент обновляет свою строку в каждом этапе |
+| `Protocol.md` | смысл и порядок сетевого обмена (аренда, решения, бой, обрывы, итог) |
+| `Messages.md` | определения C# всех сетевых сообщений |
+| `UI_Assembly.md` | иерархии окон и префабов для ручной сборки |
+| `stages/_TEMPLATE.md` | обязательная структура файла этапа и общие соглашения по тестам |
+| `stages/Sxx*.md` | по одному файлу на этап |
 
-Опора: `Docs/Hotseat_MP_Prep_Spec.md` (хотсит + абстракции `PlayerControl`, `LocalSeat`,
-`PlayerDecisionRouter` уже в master). Код — источник истины: номера строк в этих документах
-могут сдвинуться, имена классов и методов — нет (если сдвинулись — найти поиском, не гадать).
+Опора: `Docs/Hotseat_MP_Prep_Spec.md` (хотсит; `PlayerControl`, `LocalSeat`, `PlayerDecisionRouter` уже в master).
+Код — источник истины: номера строк в документах могут сдвинуться, имена — нет (если сдвинулись — найти поиском).
 
 ---
 
-## 1. Решения владельца (зафиксированы 2026-11-29)
+## 1. Решения владельца
 
 | # | Решение |
 |---|---|
-| MP-D1 | **Хост** — игрок, создавший лобби. Он гарант достоверности: только он принимает, проверяет, хранит и рассылает каноничный снимок мира; ведёт ходы AI и переходы раундов; хранит MP-сохранение. |
-| MP-D2 | **Свой ход игрок считает на своей машине** («аренда хода», turn lease). По окончании хода клиент отдаёт снимок хосту, хост проверяет и рассылает. Детерминизм мира не требуется. Защиты от модифицированного клиента нет (игра с друзьями) — это осознанное ограничение. **Туман войны ограничивает интерфейс, а не данные:** полный снимок на каждой машине содержит чужие руки, остатки колод и скрытый мир. Модель — доверенные участники; конфиденциальность самих данных потребовала бы другой схемы передачи состояния (MP-D11). |
-| MP-D3 | Бой человек-против-человека по сети — **сразу живой**: обе стороны управляют своими юнитами. Реализуется детерминированным повтором ввода внутри боя (seed боя + одинаковая последовательность команд) с контрольной суммой и пересинхронизацией. |
-| MP-D4 | Колода — своя, из локальной коллекции игрока (хост проверяет по `DeckRules`). Награда — своя, локально, по собственному результату (победа/поражение своей фракции). |
-| MP-D5 | Отключение: пауза + ожидание (по умолчанию 3 мин) + переподключение по снимку; по истечении хост выбирает «заменить AI» или «ждать ещё». Выход хоста — матч прерывается, у хоста остаётся MP-сохранение. Миграции хоста нет. |
-| MP-D6 | Чужой ход — **живая лента** с первого релиза: события, видимые тебе в твоём тумане (движения, бои, удары), анимируются в реальном времени. |
-| MP-D7 | Лобби: AI-слоты (всего 2–4 игрока, `GameConfig.maxPlayers = 4`), таймер хода (выкл / 2 / 5 / 10 мин), видимость (публичное / друзья / по приглашению) + необязательный пароль, продолжение MP-сохранения. |
-| MP-D8 | Чат в лобби и матче: общий канал, системные сообщения, «заглушить игрока». Без личных сообщений и без фильтра Steam. |
-| MP-D9 | Пропуск хода по Enter убирается (этап S00): Enter в матче нужен чату. |
-| MP-D10 | Не плодить параллельные реализации: существующие методы переписываются так, чтобы один путь работал и офлайн, и онлайн (см. §6). Рефактор методов ради мультиплеера разрешён. |
-| MP-D11 | (2026-11-30) Публичные лобби остаются, хотя при модели «доверенные участники» модифицированный клиент технически может прочитать скрытые данные. Это ограничение указывается в описании игры. |
-| MP-D12 | (2026-11-30) Событие «Библиотека» (`EventDefinition.grantsRandomCollectionCard`) в мультиплеере **исключено**: на карте онлайн-матча оно не размещается (S09). Одиночная игра, хотсит и кампания не меняются. |
+| MP-D1 | **Хост** — игрок, создавший лобби; гарант достоверности: только он принимает, проверяет, хранит и рассылает каноничный снимок, ведёт ходы AI и переходы раундов, хранит MP-сохранение. |
+| MP-D2 | **Свой ход игрок считает на своей машине** («аренда хода»). По окончании хода клиент отдаёт снимок хосту; хост проверяет и рассылает. Детерминизм мира не нужен. Защиты от модифицированного клиента нет; **туман ограничивает интерфейс, а не данные** (снимок содержит весь мир). |
+| MP-D3 | Бой человек-против-человека по сети — **живой**: повтор ввода по seed боя, контрольная сумма, пересинхронизация по журналу. |
+| MP-D4 | Колода — своя (из своей коллекции, хост проверяет); награда — своя, локально, по собственному результату. |
+| MP-D5 | Отключение: пауза + ожидание 3 мин + переподключение; затем хост: «заменить AI» или «ждать». Выход хоста прерывает матч; миграции хоста нет. |
+| MP-D6 | Чужой ход — **живая лента** в своём тумане. |
+| MP-D7 | Лобби: AI-слоты (2–4 игрока), таймер хода (выкл/2/5/10 мин), видимость (публичное/друзья/по приглашению) + пароль, продолжение MP-сохранения. |
+| MP-D8 | Чат: общий канал (лобби и матч), системные сообщения, «заглушить». Без личных сообщений и фильтра Steam. |
+| MP-D9 | Конец хода по Enter убирается (S00): Enter нужен чату. |
+| MP-D10 | Не плодить параллельных реализаций: существующие методы переписываются так, чтобы один путь работал офлайн и онлайн. Рефактор ради мультиплеера разрешён. |
+| MP-D11 | Публичные лобби остаются при модели «доверенные участники»; ограничение указывается в описании игры. |
+| MP-D12 | Событие «Библиотека» (`EventDefinition.grantsRandomCollectionCard`) в онлайне **не размещается** (S09). Офлайн, хотсит, кампания — без изменений. |
 
-Вне объёма: кампания онлайн, смешанный хотсит+онлайн (на одной машине онлайн — ровно один человек),
-миграция хоста, античит, личные сообщения, голосовой чат, кроссплей вне Steam.
+Вне объёма: кампания онлайн, смешанный хотсит+онлайн, миграция хоста, античит, личные сообщения, голосовой чат.
 
-### Открытые вопросы владельцу (агент не решает сам; до ответа — значение по умолчанию)
+### Открытые вопросы (до ответа — значение по умолчанию)
 | # | Вопрос | По умолчанию |
 |---|---|---|
-| Q1 | Шрифт чата и ников Steam: ники и сообщения бывают на любом языке, а `GameMenuFont` — динамический атлас, рост которого владельцу не нравится. Отдельный шрифт чата (Noto Sans, динамический, `ClearDynamicDataOnBuild`), или статический атлас Latin + Cyrillic? | отдельный динамический `ChatFont SDF` только для чата и ников |
-| Q2 | Что видит выбывший игрок: остаётся наблюдателем (без тумана? в своём последнем тумане?) или только выходит? | экран поражения → кнопки «Наблюдать» (свой последний туман) / «Выйти» |
-| Q3 | Вернуть управление вернувшемуся игроку после замены на AI? | нет: вернувшийся — наблюдатель (возврат — отдельная задача) |
-| Q4 | Кто собирает UI-окна в сцене: владелец руками по `UI_Assembly.md` или агент правкой YAML (с `Tools/unity-yaml-verify`)? | владелец руками (как фон шторки хотсита) |
-
+| Q1 | Шрифт чата и ников Steam (Unicode): отдельный динамический или статический атлас Latin+Cyrillic? | отдельный динамический `ChatFont SDF` только для чата |
+| Q2 | Выбывший игрок: наблюдать или только выйти? | экран поражения → «Watch» (свой последний туман) / «Leave» |
+| Q3 | Возвращать управление вернувшемуся после замены на AI? | нет: вернувшийся — наблюдатель |
+| Q4 | Кто собирает UI-окна: владелец руками или агент правкой YAML? | владелец руками по `UI_Assembly.md` |
 
 ---
 
-## 2. Почему такая модель синхронизации (кратко, для агента)
+## 2. Почему такая модель
 
-- Мир **не детерминирован**: `UnityEngine.Random` в `DeckDraw`, `ChallengeResolver`, `UnitRepair`,
-  `FactionCardCatalog`; AI с разбивкой по кадрам и бюджетами времени; `HashSet` по ссылкам.
-  Повтор команд на всех машинах (lockstep) потребовал бы переписать весь мир — отказ.
-- Зато сохранение снимает **весь** матч (мир + AI + знания + представление) и проверяется
-  хешем схемы: `MatchSaveCodec.Capture(...)` → `byte[]` (~430 КБ JSON, gzip ≈ 50 КБ),
-  `MatchSaveCodec.Decode(bytes, config)` → `IMatchRestoreSource`, `MatchRestoreCoordinator`.
-  Это и есть транспорт состояния: **снимок = сохранение**.
-- Внутри боя детерминизм достижим: `BattleEngine` берёт `new System.Random(state.BattleSeed)`,
-  у движка командные фазы (`BattleCommandPhase`, `TryBeginAttack`, `TryPass`, `ApplyAttackPlan`).
-  Поэтому живой бой — повтор ввода по seed (MP-D3).
+- Мир **не детерминирован** (`UnityEngine.Random` в `DeckDraw`, `ChallengeResolver`, `UnitRepair`; AI с разбивкой по кадрам).
+  Lockstep потребовал бы переписать мир — отказ.
+- Сохранение снимает **весь** матч и проверяется хешем схемы: `MatchSaveCodec.Capture` → `byte[]` (~430 КБ JSON, ~50 КБ gzip),
+  `Decode` → `IMatchRestoreSource`. **Снимок = сохранение.**
+- В бою детерминизм достижим: `BattleEngine` берёт `new System.Random(state.BattleSeed)`; после S16 все изменения боя идут
+  через `Execute(BattleInput)`.
 
 ---
 
 ## 3. Архитектура
 
-### 3.1 Граф модулей (зависимости только сверху вниз)
-
+### 3.1 Модули (зависимости только сверху вниз)
 ```
-                    ┌──────────────────────────────────────────────┐
-                    │ Assembly-CSharp (игра)                        │
-                    │  Assets/Scripts/Multiplayer/  (Game.Multiplayer)│  ← мост: единственное место,
-                    │  Assets/Scripts/UI/Multiplayer/ (Game.UI)      │    где игра знает про сеть
-                    │  существующие Turns/, Core/, Saves/, Combat/…  │
-                    └───────┬───────────────────────┬──────────────┘
-                            │ ссылается             │ ссылается (auto-referenced asmdef)
-              ┌─────────────▼────────────┐   ┌──────▼──────────────────────┐
-              │ Game.Net.Steam (asmdef)   │   │ Game.Net.Dev (asmdef)        │
-              │ Steamworks.NET → ITransport│   │ TCP localhost + файловый     │
-              │ ILobbyService, IPlatform… │   │ реестр лобби (для отладки)   │
-              │ #if STEAMWORKS_NET        │   │                              │
-              └─────────────┬────────────┘   └──────┬──────────────────────┘
-                            │                        │
-                     ┌──────▼────────────────────────▼──────┐
-                     │ Game.Net.Core (asmdef, без UnityEngine)│
-                     │ протокол, сериализация, сессия, чат,   │
-                     │ модель лобби, интерфейсы платформы     │
-                     └───────────────────────────────────────┘
+                    ┌────────────────────────────────────────────────┐
+                    │ Assembly-CSharp (игра)                          │
+                    │  Assets/Scripts/Multiplayer/   (Game.Multiplayer)│ ← мост: единственное место,
+                    │  Assets/Scripts/UI/Multiplayer/ (Game.UI)        │   где игра знает о сети
+                    │  Turns/, Core/, Saves/, Combat/, Map/ …          │   (точки расширения: ITurnAuthority,
+                    └───────┬────────────────────────┬────────────────┘    IRemoteDecisionChannel, ISetupAuthority,
+                            │                        │                     IBattleWorld, IBattleInputSource…)
+              ┌─────────────▼────────────┐   ┌───────▼───────────────────┐
+              │ Game.Net.Steam (asmdef)   │   │ Game.Net.Dev (asmdef)      │
+              │ #if STEAMWORKS_NET        │   │ TCP localhost + файлы лобби│
+              │ саморегистрация в реестре │   │                            │
+              └─────────────┬────────────┘   └───────┬───────────────────┘
+                     ┌──────▼─────────────────────────▼──────┐
+                     │ Game.Net.Core (без UnityEngine)        │
+                     │ кадр, сообщения, сессия, чат, лобби,   │
+                     │ интерфейсы платформы, таймер           │
+                     └────────────────────────────────────────┘
 ```
+Правила:
+1. `Game.Net.Core` — чистый C#, без типов игры; тестируется без Unity.
+2. Steamworks — только в `Game.Net.Steam`, каждый файл в `#if STEAMWORKS_NET` (define действует только внутри этой сборки;
+   игра получает платформу через `NetPlatformRegistry`).
+3. Вне `Multiplayer/`, `UI/Multiplayer/` и `Net/` нет `using Game.Net`.
+4. Офлайн и хотсит идут по прежним веткам (проверяется существующими тестами); онлайн определяется `LocalSeat.IsOnline`
+   (есть `RemoteHuman`) — игра не ссылается на мост.
 
-Правила модульности (проверяются на ревью каждого этапа):
-1. `Game.Net.Core` — чистый C#, `"noEngineReferences": true`. Никаких типов игры (`PlayerSetupData`,
-   `ArmyData`…) — только примитивы, `byte[]`, свои DTO. Тестируется без Unity.
-2. Steamworks-типы встречаются **только** в `Game.Net.Steam`. Все файлы там обёрнуты в
-   `#if STEAMWORKS_NET … #endif` (define выставляет `versionDefines` asmdef при наличии пакета),
-   поэтому `Tools/ai-verify` (компилирует все `Assets/` одним блоком, без пакетов из git) не ломается.
-3. Игровой код вне `Assets/Scripts/Multiplayer/` и `Assets/Scripts/UI/Multiplayer/` не ссылается
-   на `Game.Net.*`. Он видит только `NetMatchContext` (роль машины) и интерфейсы-точки расширения,
-   которые уже есть или вводятся в игре (`PlayerDecisionRouter`, `IRemoteDecisionChannel`,
-   `ITurnAuthority`, `IBattleInputSink`).
-4. Одиночная игра и хотсит не меняют поведения: при `NetMatchContext.IsOnline == false` каждый
-   переписанный метод идёт по прежней ветке. Это проверяется существующими тестами.
-5. Смена платформы (Steam ↔ Dev) — выбор реализации в `MultiplayerServices`, без правок выше.
-
-### 3.2 Роли и аренда хода (логика)
-
+### 3.2 Ход клиента (аренда)
 ```
- Хост H (канон)                Клиент C (игрок)                 Наблюдатель W
- ─────────────                 ───────────────                  ─────────────
- BeginPlayerTurn(C):
-   стартовые эффекты хода C
-   Phase = AwaitingConfirmation
-   снимок S(seq, AwaitingConf.) ──LeaseGranted(S)──▶ применить S
-                               ──CanonUpdate(S)───────────────────▶ применить S, «Ходит C»
-                                                 «Your turn» → OnTurnConfirmed
-                                                 (ПВО начала хода, приветствие —
-                                                  локально, как в одиночной игре)
-                                                 ход C ...
-                          ◀──FeedEvent(для H)──  события, видимые каждому, ──Feed(для W)──▶ анимация
-                          ◀──DecisionRequest──── решение чужого (ПВО W)   ──────────────────▶ попап W
-                          ──DecisionResponse──▶  (хост пересылает)        ◀── ответ W
-                                                 End Turn: снимок S'(Settled)
-                          ◀──TurnSubmitted(S')──
- проверка S' (схема, seq,
- владелец аренды, инварианты)
- применить S' → канон
- AdvanceToNextPlayer()  (тот же метод, что в одиночной игре)
-   → ход AI на хосте (лента всем) → BeginPlayerTurn(следующий) → …
+ Хост H                                   Клиент C (арендатор)            Наблюдатель W
+ BeginPlayerTurn(C): стартовые эффекты
+   Phase=AwaitingConfirmation
+   OnHumanTurnStarting → снимок S (перспектива C), PublishCanon (seq n)
+   ── LeaseGranted(S, base n) ─────────────▶ применить S, mayAct
+   ── CanonUpdate(S) ──────────────────────────────────────────────────────▶ применить, наблюдатель
+                                          «Your turn» → ход …
+                    ◀── FeedBatch ───────  лента (по туману каждого) ──────▶ анимация
+                    ◀── DecisionRequest ── решение чужого (ПВО W) ─────────▶ попап W ── Response ─▶ H
+                    ── DecisionClosed ───▶ (арбитр — хост)
+                                          End Turn: снимок S' (Settled, seq 0)
+                    ◀── TurnSubmitted(S', submissionId) ──
+ AcceptSubmission: журнал → проверки (аренда, peer, base, снимок) → Applying → PublishCanon(S') (seq n+1)
+   → применить у себя → OnRestoreCompleted → Accepted → TurnAccepted ─▶ C
+   → ConcludeRemoteTurn (итоги выбывания) → AdvanceToNextPlayer → Completed
 ```
 
-### 3.3 Точки снимка (только две, обе — существующий формат сохранения)
-
-| Фаза снимка | Когда снимается | Кем | Как возобновляется |
-|---|---|---|---|
-| `Settled` | ход человека подтверждён и устоялся (`CanSaveMatch == true`), в т.ч. в момент End Turn | машина, держащая аренду | `ResumeGame(state, ResumeMode.Settled)` (как загрузка сейва) |
-| `AwaitingConfirmation` | после `BeginPlayerTurn` человека, до `OnTurnConfirmed` | хост | `ResumeGame(state, ResumeMode.AwaitingConfirmation)` → попап «Your turn» → обычный `OnTurnConfirmed` |
-
-Формат файла сохранения и `MatchSaveSchema.Hash` **не меняются**: фаза, номер `seq`, ростер
-SteamID хранятся в сетевом конверте `MatchSnapshotEnvelope` (Protocol.md §5), а не в `GameTurnState`.
-Если этапу всё-таки нужно изменить форму сохранения — стоп, вопрос владельцу.
-
-Три понятия, которые нельзя смешивать (Protocol.md §5): **перспектива снимка** (`CurrentViewerId` в сейве =
-текущий игрок — этого требует проверка сейва; задаётся параметром захвата), **локальный зритель** (всегда
-локальный игрок машины; в снимок не входит) и **право действовать** (только активная аренда этой машины или
-собственный ход хоста; не выводится из совпадения `PlayerId`). Номер канона назначает только хост.
-Принятый `Settled`-снимок клиента снят до завершающих эффектов хода — как MP-сейв он пишется только с
-`resumeAction = completeTurn` (S19). Итог матча (выбывание, победа) — отдельные сообщения хоста, не снимок.
+### 3.3 Снимок, зритель, право
+| Понятие | Где задаётся |
+|---|---|
+| Фаза снимка `Settled` / `AwaitingConfirmation` | параметр захвата; в конверте (сейв не меняется) |
+| Перспектива снимка (`CurrentViewerId` в сейве) | всегда текущий игрок — этого требует проверка сейва; параметр захвата, зритель не меняется |
+| Локальный зритель | всегда локальный игрок машины; ставит `ResumeGame` онлайн |
+| Право действовать | только активная аренда этой машины или собственный ход хоста (`mayAct`), не совпадение id |
+| Номер канона | только хост (`PublishCanon`); дубликаты на клиенте игнорируются |
+| Итог матча | сообщения `PlayerEliminated`/`MatchFinished` хоста, не снимок |
+| MP-сейв | только устойчивые точки начала хода; принятый ход клиента — с `resumeAction = CompleteTurn` |
 
 ### 3.4 Что считает каждая машина
-
-| Что | Где считается |
+| Что | Где |
 |---|---|
-| Ход человека (движение, карты, стройка, торговля, исследования, бои в его ход) | машина этого человека |
-| Ход AI, нейтралы, переход раунда (доход, инициатива, бросок), выбывание, победа | хост |
-| Решение игрока вне его хода (ПВО, покупка инициативы, тактика/судьба в испытании) | машина владельца решения, по запросу машины-арендатора, через хост |
-| Бой/испытание с участием человека с другой машины | арендатор — авторитет; второй человек — зеркало (повтор ввода по seed) |
-| Лента для наблюдателя | арендатор фильтрует по туману каждого зрителя, хост пересылает |
-| Чат, лобби, таймер, пауза, отключения | хост |
+| Ход человека | машина этого человека |
+| Ход AI, нейтралы, переход раунда, итог выбывания и победа | хост |
+| Решение вне своего хода | владелец, по запросу; арбитр — хост |
+| Бой/испытание с человеком другой машины | авторитет — машина, где идёт ход; второй — зеркало (отсоединённые копии) |
+| Лента | машина, где идёт ход (фильтр по туману), хост пересылает |
+| Чат, лобби, таймер, пауза | хост |
 
 ---
 
 ## 4. Перечень классов
+Колонка «Этап» — где создаётся/меняется. Полные контракты — в файлах этапов и `Messages.md`.
 
-Колонка «Этап» — где класс появляется. «Изм.» — существующий класс, который переписывается.
-
-### 4.1 `Game.Net.Core` — `Assets/Scripts/Net/Core/` (asmdef `Game.Net.Core`)
+### 4.1 Сеть (`Assets/Scripts/Net/`)
 | Класс | Ответственность | Этап |
 |---|---|---|
-| `NetPeerId` (struct, ulong) | идентификатор участника (SteamID64 или dev-id) | S01 |
-| `NetWriter` / `NetReader` | бинарная сериализация примитивов, строк UTF-8, `byte[]`, с проверкой границ | S01 |
-| `NetMessageType` (enum : ushort) | реестр типов сообщений (значения из Protocol.md, не переиспользовать) | S01 |
-| `INetMessage` | `Type`, `Write(NetWriter)`; чтение — статический `Read(NetReader)` у каждого сообщения | S01 |
-| `NetMessageCodec` | конверт: версия протокола, тип, длина; `Encode`/`TryDecode`; реестр фабрик чтения | S01 |
-| `NetCompression` | gzip для полезной нагрузки > 4 КБ | S01 |
-| `NetChunker` / `NetChunkAssembler` | разбиение > 256 КБ на куски и сборка (id передачи, индекс, всего, sha256) | S01 |
-| `ITransport` | `Listen()`, `Connect(NetPeerId/адрес)`, `Send(conn, bytes)`, `Poll()`→события `Connected/Data/Disconnected`, `Close(conn)` | S02 |
-| `LoopbackTransport` | транспорт в памяти для тестов (пара хост/клиенты в одном процессе) | S02 |
-| `IPlatformIdentity` | локальный `NetPeerId`, отображаемое имя, `IsAvailable` | S02 |
-| `INetPlatform`, `NetPlatformRegistry` | одна точка доступа к платформе; Steam-сборка регистрирует себя сама (define `STEAMWORKS_NET` вне её не виден) | S02 |
-| `EncounterJournal` | журнал принятых вводов боя/испытания для пересинхронизации зеркала | S15 |
-| `ILobbyService` | создать / найти / войти / выйти / данные лобби / участники / события; приглашения | S02 |
-| `LobbyInfo`, `LobbySearchFilter`, `LobbyVisibility` | DTO браузера лобби | S02 |
-| `NetSession` (абстр.), `HostSession`, `ClientSession` | рукопожатие, ростер соединений, heartbeat/ping, обнаружение обрыва, токен переподключения, ретрансляция хостом | S02 |
-| `SessionRoster`, `SessionMember` | кто подключён: peer, имя, слот, ping, состояние (Connected/Lost) | S02 |
-| `ChatService`, `ChatMessage`, `ChatMuteList`, `ChatRateLimiter` | чат: отправка/ретрансляция/история/заглушение/системные сообщения | S06 |
-| `LobbyState`, `LobbySlotState`, `LobbySettings`, `LobbyIntent`, `LobbyRules` | авторитетная модель лобби на хосте и правила (цвета, слоты, готовность, старт) | S08 |
-| `DecisionRequestMessage`/`DecisionResponseMessage` (DTO) | транспорт удалённых решений (полезная нагрузка — `byte[]`, смысл знает мост) | S13 |
-| `TurnTimerState` | дедлайн аренды, пауза таймера | S18 |
+| `NetPeerId`, `NetWriter`, `NetReader`, `NetProtocol`, `NetMessageType`, `INetMessage`, `NetMessageCodec`, `NetCompression`, `NetChunker`, `NetChunkAssembler` | кадр и сериализация | S01 |
+| `ITransport`, `TransportEvent` (с `RemotePeer`), `LoopbackTransport` | транспорт | S02 |
+| `IPlatformIdentity`, `ILobbyService`, `INetPlatform`, `NetPlatformRegistry`, `LobbyInfo` | платформа | S02 |
+| `NetSession`, `HostSession`, `ClientSession` (`HostLeft` ≠ `ConnectionLost`), `SessionRoster` | сессия | S02 |
+| `TcpDevTransport` (преамбула peer), `DevLobbyService`, `DevPlatformIdentity`, `DevNetPlatform` | Dev | S03 |
+| `SteamBootstrap`, `SteamPlatformIdentity`, `SteamSocketsTransport`, `SteamLobbyService` (+ лобби друзей), `SteamNetPlatform` | Steam | S04 |
+| `ChatService`, `ChatTextRules`, `ChatRateLimiter`, `ChatMuteList` | чат | S06 |
+| `LobbyState`, `LobbySlot`, `LobbyIntent`, `LobbyRules` | лобби | S08 |
+| `TurnTimerState` | таймер | S18a |
+| `NetConditionsSimulator` | отладка сети | S20 |
 
-### 4.2 `Game.Net.Dev` — `Assets/Scripts/Net/Dev/` (asmdef `Game.Net.Dev`, без UnityEngine)
+### 4.2 Мост (`Assets/Scripts/Multiplayer/`)
 | Класс | Ответственность | Этап |
 |---|---|---|
-| `TcpDevTransport` | TCP localhost/LAN, кадрирование по длине, фоновые потоки → очередь, `Poll` на главном потоке | S03 |
-| `DevLobbyService` | реестр лобби — JSON-файлы в общей временной папке (оба экземпляра на одном ПК) | S03 |
-| `DevPlatformIdentity` | имя и id из аргументов `-mpname`, `-mpid` (или случайные) | S03 |
-| `NetConditionsSimulator` | задержка/потеря/обрыв для отладки (обёртка над `ITransport`) | S20 |
+| `MultiplayerServices`, `NetMatchContext`, `OnlineControlMapper` | сервисы, роль машины, роли игроков | S05 |
+| `ChatBridge` | чат ↔ игра | S06 |
+| `NetBuildInfo`, `LobbyController` | версия сборки, браузер | S07 |
+| `LoadoutTransfer`, `LobbyRoomController` | колоды, комната | S08 |
+| `OnlineMatchLauncher`, `OnlineSetupAuthority` | старт, расстановка | S09 |
+| `MatchSnapshotService` (`Capture`, `TryAccept`, `PublishCanon`, `ApplyByReload`), `MatchSnapshotEnvelope` | снимки | S10a/S10b |
+| `OnlineTurnCoordinator` (`ITurnAuthority`), `LeaseJournal`, `TurnLeaseRules` | аренда хода | S10b/S11a/S11b |
+| `MatchSnapshotApplier` | применение на месте | S12 |
+| `DecisionPayloads`, `RemoteDecisionChannel`, `DecisionArbiter` | решения | S13b |
+| `TurnFeedFilter`, `TurnFeedProducer`, `TurnFeedPresenter`, `FeedGhostRegistry` | лента | S14a/S14b |
+| `EncounterSetupCodec`, `EncounterJournal`, `ChallengeMirror` | испытание по сети | S15b |
+| `BattleSetupCodec` | снимок участников боя | S17a |
+| `BattleNetSession`, `NetworkBattleInputSource`, `MirrorBattleDriver` | бой по сети | S17b |
+| `DisconnectPolicy`, `DisconnectCoordinator`, `AiTakeover` | обрывы, замена AI | S18b |
+| `OnlineMatchSave`, `OnlineMatchSaveStore`, `OnlineMatchContinuation` | MP-сейвы | S19 |
+| `OnlineMatchOutcome`, `WindowAttention`, `MpDebugLog` | итог, полировка | S20 |
 
-### 4.3 `Game.Net.Steam` — `Assets/Scripts/Net/Steam/` (asmdef `Game.Net.Steam`, `#if STEAMWORKS_NET`)
-| Класс | Ответственность | Этап |
-|---|---|---|
-| `SteamBootstrap` (MonoBehaviour, DontDestroyOnLoad) | `SteamAPI.Init`, `RunCallbacks` каждый кадр, `Shutdown`; `InitRelayNetworkAccess` | S04 |
-| `SteamPlatformIdentity` | SteamID, persona name, аватар (`GetLargeFriendAvatar` → `Texture2D`) | S04 |
-| `SteamSocketsTransport` | `ISteamNetworkingSockets`: `CreateListenSocketP2P`, `ConnectP2P`, `SendMessageToConnection` (reliable), `ReceiveMessagesOnConnection`, статусы соединения | S04 |
-| `SteamLobbyService` | `ISteamMatchmaking`: `CreateLobby`, `RequestLobbyList` + фильтры, `JoinLobby`, lobby data, `LobbyChatUpdate_t`, `GameLobbyJoinRequested_t`, `+connect_lobby` | S04 |
-| `SteamInvites` | оверлей приглашения `ActivateGameOverlayInviteDialog`, rich presence | S04 / S20 |
+### 4.3 Новое в коде игры (точки расширения и общие помощники)
+| Класс | Этап |
+|---|---|
+| `Core/ProfileStorage`, `Core/IRemoteDecisionChannel`, `DecisionRoute.Remote` | S05 |
+| `UI/Utilities/MapOptionsDropdowns` | S07 |
+| `Setup/PlayerSlotRules` | S08 |
+| `Terrain/MapGenerationRandomSource`, `Setup/ISetupAuthority` | S09 |
+| `Turns/SnapshotPhase` | S10a |
+| `Turns/ITurnAuthority`, `LocalSeat.IsOnline` | S10b |
+| `Players/PlayerControlRules.IsDecidedHere` | S11a |
+| `Saves/MatchSaveValidation` | S11b |
+| `Setup/IMatchSceneReset` | S12 |
+| `UI/Popups/AaChoiceView`, `Map/IInitiativePurchase` (+ две реализации), `PlayerDecisionRouter.Decide` | S13a |
+| `Map/ArmyVisibility`, `Map/DepartureObservation` | S14a |
+| `Combat/ChallengeInput`, `Combat/SeededTokenRoller`, `BattleChallengeSession.Execute` | S15a |
+| `Combat/IChallengeInputSource` | S15b |
+| `Combat/BattleInput`, `Combat/IBattleInputSource`, `Combat/BattleFlowDriver`, `BattleEngine.Execute` | S16 |
+| `Combat/IBattleWorld`, `LiveBattleWorld`, `DetachedBattleWorld` | S17a |
+| `MatchHands.ConvertHumanToAi`, `GameTurnController.PresentAiTurnStart` | S18b |
 
-### 4.4 `Game.Multiplayer` — `Assets/Scripts/Multiplayer/` (Assembly-CSharp, мост в игру)
-| Класс | Ответственность | Этап |
-|---|---|---|
-| `MultiplayerServices` | выбор платформы (Steam при доступности, Dev в редакторе/dev-сборке по флагу), владение `ITransport`/`ILobbyService`/`IPlatformIdentity`/`NetSession`, жизненный цикл (DontDestroyOnLoad) | S05 |
-| `NetMatchContext` (static) | `IsOnline`, `IsHost`, `LocalPlayerId`, `PeerOf(playerId)`, `PlayerOf(peer)`, `MatchId`; запись в `MatchStateInventory` | S05 |
-| `OnlineControlMapper` | после декодирования снимка/старта: `Control` = `LocalHuman` (свой id) / `RemoteHuman` / `Ai` | S05 |
-| `LobbyController` | связывает `ILobbyService` + `NetSession` + `LobbyState` с UI лобби | S07–S08 |
-| `OnlineMatchLauncher` | `MatchStart` → `GameSession.TryPrepareOnlineMatch` → сцена; онлайн-расстановка цитаделей | S09 |
-| `MatchSnapshotService` | снять / сжать / проверить / декодировать / применить снимок (через перезагрузку сцены, затем на месте) | S10, S12 |
-| `MatchSnapshotApplier` | применение снимка без перезагрузки сцены | S12 |
-| `OnlineTurnCoordinator` | аренда хода: выдача, приём `TurnSubmitted`, проверка, продолжение на хосте; реализует `ITurnAuthority` | S11 |
-| `RemoteDecisionChannel` | реализует `IRemoteDecisionChannel`: запрос/ответ решений, таймауты → политика AI | S13 |
-| `DecisionPayloadCodec` | сериализация видов решений (ПВО, инициатива, испытание) в `byte[]` и обратно | S13 |
-| `TurnFeedProducer` | на арендаторе: собирает события мира, фильтрует по туману каждого зрителя | S14 |
-| `TurnFeedPresenter` | на зрителе: призрачные токены, стрелки, маркеры боя поверх карты; сброс при каноне | S14 |
-| `ChallengeMirror` | испытание (`BattleChallengeSession`) по сети: ввод второй стороны и повтор | S15 |
-| `BattleNetSession` | наземный бой по сети: `BattleOpen`, поток `BattleInput`, контрольные суммы, пересинхронизация | S17 |
-| `DisconnectCoordinator` | пауза, ожидание, переподключение, замена на AI | S18 |
-| `OnlineMatchSaveStore` | MP-сохранения в `persistentDataPath/MpMatches` (конверт + обычный сейв) | S19 |
-| `OnlineMatchOutcome` | награда локального игрока, выбывание → наблюдатель | S20 |
+### 4.4 UI (`Assets/Scripts/UI/Multiplayer/`)
+| Класс | Этап |
+|---|---|
+| `ChatPanelUI`, `ChatMessageRowUI` | S06 |
+| `LobbyBrowserUI`, `LobbyBrowserRowUI`, `LobbyCreateDialogUI`, `LobbyPasswordPromptUI` | S07 |
+| `LobbyRoomUI`, `LobbySlotRowUI` (с вложенным `PlayerRowUI`), `LobbySettingsPanelUI` | S08 |
+| `TurnTimerUI` | S18a |
+| `DisconnectOverlayUI` | S18b |
+| «Ходит X», активность AI, ожидание решения — существующий `PopupPanelUI.ShowForOther` | S11a, S13b, S14b |
 
-### 4.5 UI — `Assets/Scripts/UI/Multiplayer/` (namespace `Game.UI`)
-| Класс | Окно | Этап |
+### 4.5 Переписываемые существующие методы (главное)
+| Где | Что | Этап |
 |---|---|---|
-| `LobbyBrowserUI` | окно выбора лобби в главном меню | S07 |
-| `LobbyCreateDialogUI` | создание лобби / загрузка MP-сейва | S07 |
-| `LobbyPasswordPromptUI` | ввод пароля при входе | S07 |
-| `LobbyRoomUI`, `LobbySlotRowUI`, `LobbySettingsPanelUI` | детальное окно лобби | S08 |
-| `ChatPanelUI`, `ChatMessageRowUI` | чат (один префаб для лобби и матча) | S06 |
-| (новый класс не нужен) | «Ходит X», активность AI, таймер — существующий `PopupPanelUI.ShowForOther(player, activity)` | S11 / S14 / S18 |
-| `DisconnectOverlayUI` | пауза «Ожидание X (2:59)», кнопки хоста | S18 |
-| `RemoteDecisionWaitUI` | «Ожидание решения X» у арендатора | S13 |
-
-### 4.6 Изменяемые существующие классы (переписываются, не дублируются)
-| Класс | Изменение | Этап |
-|---|---|---|
-| `GameTurnController` (`Update`) | удалить конец хода по Enter, снять выделение кнопки End Turn после клика | S00 |
-| `MainMenuController` | кнопка «Multiplayer» → `LobbyBrowserUI`; запуск по приглашению Steam | S07 |
-| `GameSetupModel` | правила ника/цвета/фракции переиспользуются `LobbyRules` (вынести общие статические методы, не копировать) | S08 |
-| `PlayerRowUI` | выбор колоды переиспользуется строкой слота лобби (вынести в общий компонент, если связан с `GameSetupController`) | S08 |
-| `GameSession.TryPrepareMatch` | разделить на «разрешить колоды» + «зафиксировать запуск»; онлайн-вход `TryPrepareOnlineMatch` использует те же части | S09 |
-| `UnityMapGenerationRandom` / вызовы `.Shared` | один источник `MapGenerationRandomSource.Current` (офлайн — Unity-поток, онлайн — seed хоста) | S09 |
-| `CitadelSetupController.BeginPlayerTurn` | ветка удалённого человека: ждать выбор по сети вместо локальной расстановки | S09 |
-| `GameTurnController.CaptureTurnState`, `ReadSaveConditions`, `ResumeGame` | параметр фазы (`Settled`/`AwaitingConfirmation`); в онлайне зритель и сиденье = локальный игрок | S10 |
-| `GameTurnController.BeginPlayerTurn` | вместо `NotSupportedException` для `RemoteHuman` — `ITurnAuthority.BeginRemoteTurn(player)` | S11 |
-| `GameTurnController.OnEndTurnClicked` | на клиенте: снимок + `TurnSubmitted` вместо локального `AdvanceToNextPlayer` | S11 |
-| `GameMenuPanelUI` | онлайн: «Save» только у хоста (MP-сейв), «Exit» = покинуть матч | S11 / S19 |
-| `PlayerDecisionRouter`, `DecisionRoute` | новый маршрут `Remote`; `RemoteHuman` больше не бросает исключение | S05 / S13 |
-| `AviationCombatPresenter.Present`, `AaChoicePopupUI` | попап ПВО строится из модели вида (`AaChoiceView`), решение — через роутер (локально/хотсит/сеть одним путём) | S13 |
-| `TurnOrderPopupUI` (покупка инициативы) | удалённые люди покупают параллельно через роутер | S13 |
-| `BattleChallengeSession`, `BattleAttackPopupUI` | ввод сторон — объекты `ChallengeInput`, исполняются одним методом (локальный и сетевой источник) | S15 |
-| `BattleScreenUI` (+ partials) | все действия игрока в бою — `BattleInput`, исполняются одним методом `BattleEngine.Execute` | S16 |
-| `MatchStateInventory` | записи для новых статических держателей (`NetMatchContext` и др.) | S05+ |
-| `CollectionRewardUI` | онлайн: экран награды не завершает матч для других; после поражения — «Наблюдать/Выйти» | S20 |
-| `Players/PlayerControl.cs` | + `PlayerControlRules.IsDecidedHere(owner)` — единый предикат «решение принимается на этой машине» вместо `Owner.IsHuman` в развилках автоматизации боя/испытаний | S11 |
-| `PopupPanelUI.ShowForOther` | переиспользуется для «Current turn: X», активности AI и таймера (новый баннер не создаётся) | S11 |
-| `MatchSaveEligibility`, `MatchSaveConditions` | фаза снимка `AwaitingConfirmation` в той же политике | S10 |
-| `MatchRestoreCoordinator` | `RestoreInto(...)` — один путь для загрузки сейва, канона с перезагрузкой и на месте | S12 |
-| `GameSetupController.PopulateMapDropdowns`, `ResolveRandomFactions` | вынести в общие помощники (`MapOptionsDropdowns`, `PlayerSlotRules`) для лобби | S07 / S09 |
-| `PlayerRowUI` | `SetEditable(...)`, `ShowDeckLabel(...)` — строка игрока переиспользуется слотом лобби | S08 |
-| `BattleEngine`, `BattleAi`, `BattleScreenUI` | `Execute(BattleInput)` — единственная точка изменения боя; AI возвращает `BattleInput` | S16 |
-| `MatchSaveStore` | переиспользуется для каталога `MpMatches` (второе хранилище не пишется) | S19 |
-| `MatchAccountOutcome` | онлайн-правило награды локального игрока | S20 |
-| `MatchPresentationCodec.Capture`, `MatchSaveCodec.Capture` | параметр перспективы (`CurrentViewerId` = текущий игрок без смены зрителя) | S10 |
-| `Core/ProfileStorage` (новый) + `ProgressionContext`, `CampaignMatchBridge`, `MatchSaveApplication` | один корень профиля; Dev-экземпляры с `-mpid` не делят коллекцию | S05 |
-| `InitiativeBuyPanelUI` + `IInitiativePurchase` | одна панель поверх `PlayerRoot` (локально) или черновика (удалённо); выбор — упорядоченные взносы | S13 |
-| `MatchMapContentPlanner.PlanEvents` | параметр «без событий с наградой в коллекцию»; онлайн Библиотека не размещается | S09 |
-| `MapObservationSystem.CaptureDeparture` | правило «что видно при уходе в туман» вынести в функцию, общую с лентой | S14 |
-| `MatchSaveCodec.Capture`/`Decode`/`ValidateData`, `MatchFileRestoreSource` | режим проверки `MatchSaveValidation` (по умолчанию `Settled`; `FinalTurnSubmission` — только финальная сдача хода) | S11 |
-| `GameTurnController.EliminatePlayer` | разделить на `ApplyElimination` (мир) и `ConcludeElimination` (итог); онлайн-клиент — только первое | S11 |
-| `MatchRestoreCoordinator` | `ITurnAuthority.OnRestoreCompleted` после `CompleteRestore`/`MarkRunning` — единственная точка отложенных действий после восстановления | S10 |
-| `BattleEncounterCoordinator`, `BattleScreenUI.Combat` (финализация) | разделить «итог боя» и «применение итога в мир»; у зеркала применения нет | S17 |
+| `GameTurnController.Update`, `OnEndTurnClicked` | без Enter; Submit не завершает ход | S00 |
+| `PlayerDecisionRouter.Route`, `EncounterHandoffTarget` | `Remote` без исключений | S05 |
+| `GameSetupModel`, `GameSetupController.ResolveRandomFactions`, `PlayerRowUI` | общие правила, строка игрока для лобби | S08 |
+| `GameSession.TryPrepareMatch`, `CommitNewLaunch`, `MatchMapContentPlanner.PlanEvents`, `CitadelSetupController.BeginPlayerTurn` | онлайн-старт, seed, без Библиотеки | S09 |
+| `MatchSaveEligibility`, `CaptureTurnState`, `MatchSaveCodec.Capture`, `MatchPresentationCodec.Capture` | фаза и перспектива снимка | S10a |
+| `ResumeGame`, `BeginPlayerTurn` (`PresentHumanTurnStart`), `MatchRestoreCoordinator.RestorePending` | `mayAct`, публикация вне `ResumeGame`, `OnRestoreCompleted` | S10b |
+| `BeginPlayerTurn` (Remote, зритель онлайн), `OnEndTurnClicked` (сдача), `IsHuman`-развилки боя (таблица в S11a) | аренда | S11a |
+| `EliminatePlayer` → `ApplyElimination` + `ConcludeElimination`; `ValidateData` (режим) | итог матча | S11b |
+| `GameMenuPanelUI` | онлайн-меню | S11c |
+| `MatchRestoreCoordinator` → `RestoreInto` | применение на месте | S12 |
+| `AviationCombatPresenter.Present`, `AaChoicePopupUI`, `InitiativeBuyPanelUI`, `TurnOrderPopupUI` | `Decide`, модели вида | S13a |
+| `MapObservationSystem.CaptureDeparture`, видимость армии в визуале | общие функции с лентой | S14a |
+| `BattleAttackPopupUI*`, `ResolveAiDecisions` | `ChallengeInput` | S15a |
+| `BattleScreenUI*`, `BattleAi` | `BattleInput`, `BattleFlowDriver` | S16 |
+| `BattleEngine` (обращения к миру), финализация `BattleEncounterCoordinator`/`BattleScreenUI.Combat` | `IBattleWorld`, `AppliesResults` | S17a |
+| `MatchSaveSlotsUI` | источник слотов | S19 |
+| `MatchAccountOutcome`, `CollectionRewardUI` | награды онлайн | S20 |
 
 ---
 
 ## 5. Порядок этапов
-
 ```
-S00 Enter ──────────────────────────────────────────────── (независим, делать первым)
-S01 Core: сериализация ─▶ S02 сессия ─▶ S03 Dev-платформа ─▶ S04 Steam-платформа
-                                   └──▶ S05 мост ─▶ S06 чат ─▶ S07 браузер лобби ─▶ S08 комната лобби
-S08 ─▶ S09 запуск матча ─▶ S10 снимки ─▶ S11 аренда хода ─▶ S12 снимок без перезагрузки
-S11 ─▶ S13 удалённые решения ─▶ S15 испытание по сети
-S11 ─▶ S14 живая лента
-S11 ─▶ S16 ввод боя (без сети) ─▶ S17 бой по сети
-S11 ─▶ S18 таймер/отключения ─▶ S19 MP-сохранения ─▶ S20 конец матча, полировка, релиз
+S00 ───────────────────────────────────────────── независим
+S01 ─▶ S02 ─┬▶ S03 ─▶ S05 ─▶ S06 ─▶ S07 ─▶ S08 ─▶ S09 ─▶ S10a ─▶ S10b ─▶ S11a ─┬▶ S11b ─▶ S18a ─▶ S18b ─▶ S19 ─┐
+            └▶ S04 (параллельно S03)                                            ├▶ S11c                         │
+                                                                                ├▶ S12                          │
+                                                                                ├▶ S13a ─▶ S13b                 │
+                                                                                ├▶ S14a ─▶ S14b                 │
+                                                                                └▶ S15a ─▶ S16 ─▶ S17a          │
+                                                           S13b + S15a ─▶ S15b; S15b + S17a ─▶ S17b             │
+                                                                            все S12–S19 ─▶ S20 ◀────────────────┘
 ```
-S03 идёт до S04 намеренно: вся разработка и ручные проверки ведутся на двух экземплярах игры на
-одном ПК через Dev-транспорт; Steam нельзя запустить дважды под одним аккаунтом.
-
-Промежуточное поведение (до S15/S17): человек с другой машины в бою/испытании — его сторону ведёт
-политика AI (как `_automateHumanSides`), решения до S13 — политика AI. Это записано в `PROGRESS.md`
-в колонке «Временное» и снимается указанными этапами.
+Точные зависимости — колонка «Зависит от» в `PROGRESS.md`.
 
 ---
 
-## 6. Правила для агента-реализатора (обязательны для каждого этапа)
-
-1. Прочитать: `AGENTS.md`, этот README, `PROGRESS.md`, свой файл этапа целиком, `Protocol.md`
-   (нужные разделы), `Tools/ai-verify/README.md`. Брать **только один этап** за задачу.
-2. Проверить в `PROGRESS.md`, что все этапы из «Зависит от» имеют статус `DONE`. Иначе — стоп.
-3. Ветка `feature/mp-sNN-<кратко>` от актуального master. Перед изменениями:
-   `Tools/ai-verify/compile_check.sh --baseline` (режим `AI_VERIFY_UNITY`, рабочая папка ASCII).
-4. **Не создавать дубликатов.** Перед новым классом/методом найти поиском аналог. Если в игре уже
-   есть путь для того же действия — переписать его так, чтобы он обслуживал оба режима (MP-D10).
-   Новая ветка `if (NetMatchContext.IsOnline)` допустима только в точках, перечисленных в этапе.
-5. Офлайн-поведение (одиночная игра, хотсит, наблюдатель AI, кампания) не меняется. Если этап
-   неизбежно меняет его — стоп, вопрос владельцу.
-6. Формат сохранения и `MatchSaveSchema.Hash` не меняются (проверка хеша до/после в этапах S10+).
-7. UI: скрипты с `[SerializeField]` и null-safe поведением; никакой генерации UI и геометрии в
-   рантайме (билдеры запрещены). Иерархию окна — описать/свериться с `UI_Assembly.md`; собирает
-   владелец (Q4). Автотесты UI не пишутся (правило владельца).
-8. Тесты — на логику (Core, сессия, протокол, правила лобби, снимки, решения, бой). Каждое
-   исправленное поведение — тест исходного сбоя.
-9. После каждого шага: `compile_check.sh` и `test_regress.sh <база>`; baseline не обновлять,
-   чтобы спрятать ошибки. Unity EditMode (критический набор без `Extended`) — в конце этапа,
-   если доступен; иначе прямо написать, что не запускалось.
-10. Коммиты: рефактор без смены поведения — отдельным коммитом, затем функциональность. В
-    последнем коммите этапа обновить строку этапа в `PROGRESS.md` (статус, коммит, дата, проверки,
-    оставшиеся ручные проверки). Слияние в master и push — только по команде владельца.
-11. Никогда `git add -u` / `git add .` — только свои файлы. `.meta` для каждого нового файла и папки
-    создаёт Unity; если Unity недоступен — сообщить, что `.meta` появятся при открытии проекта.
-12. Отчёт на русском по шаблону AGENTS.md + таблица «критерий приёмки → как проверено».
-
-### 6.1 Шаблон файла этапа (как читать)
-Каждый `stages/Sxx_*.md` содержит: Цель · Зависит от · Читать перед началом · Шаги (нумерованные,
-с файлами и сигнатурами) · Тесты · Критерии приёмки · Ручная проверка в Unity (для владельца) ·
-Не делать · Чек-лист прогресса (агент отмечает `[x]` в своём коммите).
+## 6. Правила для агента-исполнителя
+Полный протокол — `ROADMAP.md` §2. Кратко:
+1. Один этап за задачу; зависимости — `DONE`; файл этапа читается целиком; работа только в его границах (§2 файла).
+2. Не создавать дубликатов (MP-D10): сначала поиск; существующий путь переписывается под оба режима.
+3. Офлайн-поведение не меняется; формат сейва и `MatchSaveSchema.Hash` не меняются; иначе — стоп.
+4. UI — только скрипты с `[SerializeField]`; окна собирает владелец; UI-тестов нет.
+5. ai-verify baseline до изменений; после каждого шага — compile + test_regress; baseline не обновлять ради зелёного.
+6. Рефактор без смены поведения — отдельным коммитом; последний коммит этапа обновляет `PROGRESS.md`.
+7. Слияние и push — только по команде владельца; `git add` — только свои файлы.
 
 ---
 
 ## 7. Инварианты (нарушение = ошибка этапа)
-
-- Правила игры читают `PlayerSetupData.Control`/`IsHuman`, никогда `NetMatchContext` или `LocalSeat`.
-  Исключения — только явные точки этапов (начало/конец хода, решения, ввод боя, сохранение).
-- `VisionSystem.CurrentViewer` в онлайне всегда = локальный игрок (никогда `null`: null = «видно всё»).
-- `LocalSeat` в онлайне закреплён на локальном игроке; `LocalSeat.Set` принимает только `LocalHuman`.
-- Канон меняет только хост; клиент меняет мир только под своей арендой или как зеркало боя.
-- Любое решение не-арендатора проходит через `PlayerDecisionRouter` (одна точка).
-- Каждое сетевое сообщение, меняющее состояние, несёт `matchId` и `canonSeq`/`leaseId`; устаревшие
-  отбрасываются (по образцу `GameSession.Generation` / `MatchDecision`).
-- Корутины ждут объект решения/ввода, а не видимость попапа (как в хотсите, риск Р6).
+- Правила игры читают `Control`/`IsHuman`, не мост и не `LocalSeat`; исключения — только точки, названные в этапах.
+- `VisionSystem.CurrentViewer` онлайн — всегда локальный игрок; никогда `null`.
+- `LocalSeat` онлайн — локальный игрок; `LocalSeat.Set` только для `LocalHuman`.
+- Интерактивность — только при активной аренде или в собственный ход хоста.
+- Канон меняет и нумерует только хост; дубликат канона на клиенте игнорируется без `CanonRequest`.
+- Сдача хода идемпотентна (`submissionId`); `TurnAccepted` — только после полного восстановления у хоста.
+- Публикация канона — только из `BeginPlayerTurn` (`OnHumanTurnStarting`) или после `OnRestoreCompleted`; никогда из `ResumeGame`.
+- Итог выбывания и конец матча объявляет только хост; клиент-арендатор применяет выбывание в мире и сдаёт ход, `_gameOver` не ставит.
+- Законченный матч в обычном сейве недопустим; исключение — `MatchSaveValidation.FinalTurnSubmission` для финальной сдачи.
+- Решение вне хода закрывает только хост (`DecisionClosed`); `Cancelled` — без игрового действия; поздние ответы игнорируются.
+- Обрыв — единая политика `Protocol.md` §3.9; транспортный обрыв у клиента не стирает его состояние; матч завершает только `HostLeft`.
+- Возврат игрока разбирается по `Hello.resume` до отправки канона (ветки A/B/C, приоритет B).
+- Личность участника — из транспорта; токен возврата привязан к ней.
+- Итог боя/испытания в мир применяет только авторитет; зеркало работает на отсоединённых копиях.
+- Лента не раскрывает больше, чем видит зритель (правила видимости и `CaptureDeparture`; невидимые концы удара скрыты).
+- Замена на AI при продолжении сейва — после восстановления и до начала следующего хода; замещающему AI на старте хода
+  торговля открывается отдельно (`BeginTradeTurn`), `BeginPlayer` повторно не вызывается.
 - Ни одного `UnityEngine.Random` в новом коде, влияющем на мир; seed — от авторитета.
-- Интерактивность (подтверждение хода, действия на карте) — только при активной аренде или в собственный ход
-  хоста; снимок без аренды всегда открывается в режиме наблюдателя.
-- Номер канона (`canonSeq`) присваивает только хост; повторная отправка хода идемпотентна (`submissionId`).
-- Итог боя/испытания в мир применяет только машина, ведущая ход; зеркало мир не меняет.
-- Решение вне хода закрывает только хост (`DecisionClosed`); поздние ответы не применяются.
-- Обрыв связи обрабатывается одной политикой (Protocol.md §3.9) во всех этапах.
-- Лента не раскрывает больше, чем видит зритель: каждый конец удара и шаг ухода в туман — по правилам
-  видимости и `MapObservationSystem.CaptureDeparture`.
-- Итог выбывания и конец матча объявляет только хост; арендатор-клиент применяет выбывание в мире (оно в снимке)
-  и сдаёт ход, `_gameOver` у него не выставляется.
-- Сдача хода подтверждается (`TurnAccepted`) только после полного восстановления снимка у хоста; публикация
-  канона никогда не делается из `ResumeGame` — только из `BeginPlayerTurn` или после `OnRestoreCompleted`.
-- Личность участника — из транспорта (Steam: подтверждённый SteamID соединения); токен возврата привязан к ней.
-- Возврат игрока разбирается по `Hello.resume` до любой отправки канона; дубликат канона на клиенте игнорируется.
-- Замена игрока на AI при продолжении сейва — только после восстановления снимка и до начала следующего хода.
-- Законченный матч в обычном сейве недопустим (офлайн-валидатор не меняется); единственное исключение — режим
-  проверки `FinalTurnSubmission` для финальной сдачи хода онлайн.
-- Транспортный обрыв у клиента не завершает матч и не стирает его локальное состояние; матч завершает только явный
-  `HostLeft`.
 
 ---
 
-## 8. Что добавлено к исходному запросу (и где)
-
+## 8. Что добавлено к исходному запросу
 | Тема | Зачем | Этап |
 |---|---|---|
-| Dev-платформа (TCP + файловое лобби) | Steam нельзя запустить дважды под одним аккаунтом; без неё ручные проверки на одном ПК невозможны | S03 |
-| Совместимость версий (`buildHash`, фильтр лобби `ver`) | разные сборки = разные правила/карты = гарантированный рассинхрон | S02, S04 |
-| Тестовый AppID 480 и чек-лист перехода на свой | ключа пока нет; 480 общий для всех — обязателен ключ `game=rustmarch` | S04, S20 |
-| Онлайн-расстановка цитаделей + seed карты | у всех одна карта до первого канона | S09 |
-| Аренда хода и проверка снимков хостом | MP-D1/MP-D2 | S10, S11 |
-| Удалённые решения (ПВО, инициатива) | решения вне своего хода | S13 |
-| Применение снимка без перезагрузки сцены | иначе загрузочный экран на каждом ходу | S12 |
-| Таймер, пауза, переподключение, замена AI, выход хоста | MP-D5, MP-D7 | S18 |
-| MP-сохранения и продолжение | MP-D7 | S19 |
-| Шрифт для чата и ников Steam | Unicode в никах и сообщениях; текущий атлас динамический (Q1) | S06 |
-| Enter = чат, End Turn только мышью | MP-D9 | S00, S06 |
-| Уведомление «твой ход» (мигание окна, звук), rich presence | игроки сворачивают окно в чужой ход | S20 |
-| Симулятор задержек и лог сети | воспроизводимость сетевых ошибок | S20 |
-| Меню паузы онлайн (сейв только у хоста, выход = покинуть матч, меню не держит AI) | иначе клиент сломает канон | S11 |
-| Отказ от быстрого боя в онлайн-H-H | быстрый бой автоматизирует людей | S17 |
-| Ограничения, известные заранее | нет античита (клиент держит весь мир); нет миграции хоста; хотсит и онлайн не смешиваются; кампания только офлайн | — |
+| Dev-платформа и отдельный профиль на `-mpid` | Steam нельзя запустить дважды; экземпляры не должны делить коллекцию | S03, S05 |
+| Версия сборки (схема + отпечаток контента + версия + протокол) | разные правила/контент = рассинхрон | S07 |
+| AppID 480 и чек-лист своего AppID | ключа пока нет | S04, S20 |
+| Seed карты, онлайн-расстановка, проверка раскладки | одна карта у всех | S09 |
+| Применение снимка без перезагрузки | без загрузочного экрана на каждом ходу | S12 |
+| Таймер, пауза, переподключение, замена AI | MP-D5, MP-D7 | S18a, S18b |
+| MP-сохранения | MP-D7 | S19 |
+| Шрифт чата (Q1), Enter = чат | Unicode, MP-D9 | S00, S06 |
+| Уведомление «твой ход», rich presence, лог сети, симулятор задержек | удобство и отладка | S20 |
+| Меню паузы онлайн | клиент не должен ломать канон | S11c |
+| Быстрый бой недоступен в онлайн-H-H | он автоматизирует людей | S17b |

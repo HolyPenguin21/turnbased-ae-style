@@ -1,0 +1,173 @@
+# S10a — Снимок канона: фазы, перспектива, конверт, приём
+
+| Поле | Значение |
+|---|---|
+| Цель | снять снимок матча в фазах `Settled`/`AwaitingConfirmation` с перспективой текущего игрока, упаковать в конверт и проверить на приёме — на существующем коде сохранения |
+| Зависит от | S09 |
+| Масштаб | изменение архитектуры (сохранение) |
+| Объём | ~4 новых файла, ~5 изменённых, ~500 строк + тесты |
+| Офлайн-поведение | не меняется (новые параметры со значениями по умолчанию; формат сейва и `MatchSaveSchema.Hash` те же) |
+
+## 1. Прочитать перед началом
+| Файл | Что |
+|---|---|
+| `Saves/MatchSaveCodec.cs` | `Capture` (68–96: самопроверка `Decode`), `Decode`, `ValidateData` (152–191: `CurrentViewerId == current`, «living < 2») |
+| `Saves/MatchPresentationCodec.cs:16–40` | `Capture`: `CurrentViewerId = vision.CurrentViewerId` |
+| `Saves/MatchFileRestoreSource.cs` | конструктор вызывает `ValidateData` |
+| `Setup/MatchSaveEligibility.cs` | `MatchSaveConditions`, `UnavailableReason` |
+| `Turns/GameTurnController.Persistence.cs` | `CanSaveMatch`, `ReadSaveConditions`, `CaptureTurnState` |
+| `UI/Popups/PopupPanelUI.cs:74–81` | `ShowForHuman` создаёт `MatchDecision` → `HasPendingDecision` |
+| `Editor/Tests/Core/MatchSaveIntegrationTests.cs` | фикстура полного матча |
+| `Protocol.md` §5 | конверт и проверки |
+
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Turns/SnapshotPhase.cs` | `enum SnapshotPhase { Settled = 0, AwaitingConfirmation = 1 }` |
+| `Assets/Scripts/Net/Core/Messages/CanonMessages.cs` | `SnapshotEnvelopeDto` + сообщения `Messages.md` §3.4 (регистрация) |
+| `Assets/Scripts/Multiplayer/MatchSnapshotService.cs` | захват, упаковка, приём (без применения — S10b) |
+| `Assets/Editor/Tests/Core/MatchSaveTestWorld.cs` | общие помощники, вынесенные из `MatchSaveIntegrationTests` (если нужны двум файлам) |
+| тесты §5 | |
+### Изменить
+| Файл | Что |
+|---|---|
+| `Setup/MatchSaveEligibility.cs` | поле `AwaitingConfirmation`; параметр фазы в `UnavailableReason` |
+| `Turns/GameTurnController.Persistence.cs` | `ReadSaveConditions` (новое поле), `CanSaveMatch(out, phase)`, `CaptureTurnState(phase)` |
+| `Saves/MatchSaveCodec.cs` | `Capture(..., SnapshotPhase phase = Settled, PlayerSetupData perspective = null)` |
+| `Saves/MatchPresentationCodec.cs` | `Capture(..., PlayerSetupData perspective = null)` |
+### Запрещено трогать
+Форму данных сейва (`MatchSaveData`, `GameTurnState`, `MatchPresentationData`), `ResumeGame` (S10b), сцены.
+
+## 3. Контракты (C#)
+```csharp
+namespace Game.Setup
+{
+    public struct MatchSaveConditions
+    {
+        public bool HasMatch, HumanTurn, TurnConfirmed, AwaitingConfirmation;   // + AwaitingConfirmation
+        public bool GameOver, Restoring, Combat, Moving, Production, BlockingDecision, CardOperation;
+    }
+    public static class MatchSaveEligibility
+    {
+        public static string UnavailableReason(MatchSaveConditions s, Game.Turns.SnapshotPhase phase = Game.Turns.SnapshotPhase.Settled);
+    }
+}
+namespace Game.Multiplayer
+{
+    public sealed class MatchSnapshotEnvelope       // игровая сторона SnapshotEnvelopeDto
+    {
+        public string MatchId; public long CanonSeq; public Game.Turns.SnapshotPhase Phase;
+        public string PerspectivePlayerId, LeaseHolderPlayerId, SchemaHash; public byte[] Sha256, SaveBytes;
+        public Game.Net.SnapshotEnvelopeDto ToDto(); public static MatchSnapshotEnvelope FromDto(Game.Net.SnapshotEnvelopeDto d);
+    }
+
+    public static class MatchSnapshotService
+    {
+        public static long LastAppliedCanonSeq { get; }                // 0 = ещё ничего
+        // Снимок в текущей сцене (canonSeq = 0; номер даёт только хост в PublishCanon, S10b)
+        public static MatchSnapshotEnvelope Capture(Game.Turns.SnapshotPhase phase, string leaseHolderPlayerId);
+        public enum AcceptResult { Accepted, IgnoredDuplicate, Rejected }
+        // Проверки Protocol.md §5 по порядку; при Accepted — декодированный источник с уже применённым OnlineControlMapper
+        public static AcceptResult TryAccept(MatchSnapshotEnvelope e, out Game.Setup.IMatchRestoreSource source, out string error);
+    }
+}
+```
+
+## 4. Шаги
+1. **`MatchSaveConditions.AwaitingConfirmation`** — в `ReadSaveConditions`:
+   `AwaitingConfirmation = Phase == StrategicTurnPhase.AwaitingConfirmation && !TurnConfirmed && !_turnConfirmationInProgress`.
+2. **`UnavailableReason(s, phase)`:**
+   Было:
+   ```csharp
+   if (!state.TurnConfirmed) return "Confirm your turn and wait for its opening actions.";
+   ```
+   Стало:
+   ```csharp
+   if (phase == SnapshotPhase.Settled && !state.TurnConfirmed) return "Confirm your turn and wait for its opening actions.";
+   if (phase == SnapshotPhase.AwaitingConfirmation && !state.AwaitingConfirmation) return "The turn has not reached its start.";
+   ```
+   Все остальные запреты (`GameOver`, `Restoring`, `Combat`, `Moving`, `Production`, `BlockingDecision`, `CardOperation`) — те же для обеих фаз.
+3. **`CanSaveMatch(out string reason, SnapshotPhase phase = Settled)`** и **`CaptureTurnState(SnapshotPhase phase = Settled)`** —
+   протащить параметр в `UnavailableReason`. `CaptureTurnState` строит тот же `GameTurnState` (форма та же).
+4. **Перспектива снимка.** `MatchPresentationCodec.Capture(..., PlayerSetupData perspective = null)`:
+   Было:
+   ```csharp
+   if (VisionSystem.CurrentViewer != null) includePlayer?.Invoke(VisionSystem.CurrentViewer);
+   ...
+   result.CurrentViewerId = vision.CurrentViewerId;
+   ```
+   Стало:
+   ```csharp
+   var viewerForSave = perspective ?? VisionSystem.CurrentViewer;
+   if (viewerForSave != null) includePlayer?.Invoke(viewerForSave);
+   ...
+   result.CurrentViewerId = perspective != null ? perspective.PlayerId : vision.CurrentViewerId;
+   ```
+   `MatchSaveCodec.Capture(GameConfig, HexMap, GameTurnController, HexSelectionController, SnapshotPhase phase = Settled,
+   PlayerSetupData perspective = null)`: `turns.CanSaveMatch(out reason, phase)` (оба вызова), `turns.CaptureTurnState(phase)`,
+   `MatchPresentationCodec.Capture(..., perspective)`. `VisionSystem.CurrentViewer` **не меняется**.
+5. **`MatchSnapshotService.Capture(phase, leaseHolder)`:** сцену находит так же, как `MatchSaveApplication.ForScene`
+   (`GameConfig`, `HexMap`, `GameTurnController`, `HexSelectionController`):
+   ```csharp
+   var current = turns.CurrentPlayer;
+   byte[] bytes = MatchSaveCodec.Capture(config, map, turns, selection, phase, perspective: current);
+   return new MatchSnapshotEnvelope { MatchId = GameSession.MatchId, CanonSeq = 0, Phase = phase,
+       PerspectivePlayerId = current.PlayerId, LeaseHolderPlayerId = leaseHolder, SchemaHash = MatchSaveSchema.Hash,
+       Sha256 = Sha256(bytes), SaveBytes = bytes };
+   ```
+6. **`TryAccept`** (порядок — Protocol.md §5):
+   ```text
+   if e.CanonSeq <= LastAppliedCanonSeq → IgnoredDuplicate (без CanonRequest)
+   if e.MatchId != NetMatchContext.MatchId → Rejected
+   if e.SchemaHash != MatchSaveSchema.Hash → Rejected
+   if Sha256(e.SaveBytes) != e.Sha256 → Rejected
+   try source = MatchSaveCodec.Decode(e.SaveBytes, config) catch → Rejected
+   if source.MatchId != e.MatchId || source.Turn.CurrentPlayerId != e.PerspectivePlayerId → Rejected
+   OnlineControlMapper.Apply(source.Players, NetMatchContext.LocalPlayerId)
+   → Accepted   (LastAppliedCanonSeq обновляет S10b после успешного применения)
+   ```
+   Для `TurnSubmitted` (canonSeq = 0) на хосте проверка номера не выполняется — её заменяет аренда (S11a).
+7. **Сообщения `Messages.md` §3.4** — объявить и зарегистрировать все (применение — S10b/S11a).
+
+## 5. Тесты (`Assets/Editor/Tests/Core/`)
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `MatchSaveEligibilityTests.AwaitingPhaseAllowedBeforeConfirm` | условия: `AwaitingConfirmation = true`, `TurnConfirmed = false` → Settled: причина; AwaitingConfirmation: null |
+| `…AwaitingPhaseBlockedInCombat` | + `Combat = true` → причина в обеих фазах |
+| `…PopupDecisionBlocks` | `BlockingDecision = true` (попап «Your turn» показан) → AwaitingConfirmation запрещён (поэтому снимок снимается до попапа, S10b) |
+| `SnapshotPerspectiveTests.ForeignPerspectivePasses` | фикстура `MatchSaveIntegrationTests`: зритель машины A, текущий B → `Capture(perspective: B)` → `Decode` без ошибок |
+| `…OwnPerspectiveFails` | то же без параметра (перспектива A) → `Decode` бросает «perspective … mismatched» |
+| `SnapshotEnvelopeTests.DuplicateIgnored` | `LastApplied = 5`, конверт seq 5 → `IgnoredDuplicate` |
+| `…WrongMatchOrHashRejected` | неверный matchId / schemaHash / sha256 → `Rejected` |
+| `…PerspectiveMismatchRejected` | `PerspectivePlayerId` ≠ текущему в снимке → `Rejected` |
+| `MatchSaveSchemaHashUnchangedTest` | значение `MatchSaveSchema.Hash` = зафиксированному в тесте до правок |
+
+Образец:
+```csharp
+[Test] public void AwaitingPhaseAllowedBeforeConfirm()
+{
+    var s = new MatchSaveConditions { HasMatch = true, HumanTurn = true, TurnConfirmed = false, AwaitingConfirmation = true };
+    Assert.That(MatchSaveEligibility.UnavailableReason(s, SnapshotPhase.Settled), Is.Not.Null);
+    Assert.That(MatchSaveEligibility.UnavailableReason(s, SnapshotPhase.AwaitingConfirmation), Is.Null);
+}
+```
+
+## 6. Ожидаемый результат
+Снимок любой фазы снимается и проверяется; офлайн-сохранение работает как раньше.
+
+## 7. Критерии приёмки
+- [ ] Хеш схемы не изменился (тест). - [ ] Офлайн `MatchSave*`, `MatchRestore*`, `MatchWorldCodec*`, `MatchPresentationCodec*` зелёные.
+- [ ] `VisionSystem.CurrentViewer` не присваивается в новом коде.
+
+## 8. Ручная проверка
+Офлайн: сохранение/загрузка как раньше.
+
+## 9. Стоп-условия
+Тест хеша схемы красный → стоп (форма данных затронута).
+
+## 10. Не делать
+Менять `CurrentViewer` ради снимка; добавлять поля в `GameTurnState`; применять снимки (S10b).
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md

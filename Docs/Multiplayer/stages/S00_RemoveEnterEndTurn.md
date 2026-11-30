@@ -1,62 +1,115 @@
 # S00 — Убрать конец хода по Enter
 
-**Цель.** Enter больше никогда не завершает ход в тактическом матче. Конец хода — только кнопкой
-End Turn (мышь). Нужен чату (Enter = открыть/отправить сообщение) и снимает риск случайного
-пропуска хода.
-**Зависит от:** —. **Масштаб:** изменение поведения (локальное).
-**Читать:** `Assets/Scripts/Turns/GameTurnController.cs` (поле `_turnConfirmedFrame`, `Update`,
-`OnEndTurnClicked`, `CompleteTurnConfirmation`), `GameTurnController.Handoff.cs` (`ResumeSeatAfterLoad`),
-`GameTurnController.Persistence.cs` (`ResumeGame`), `UI/Utilities/UIFocusUtility.cs`.
+| Поле | Значение |
+|---|---|
+| Цель | Enter никогда не завершает ход в тактическом матче; конец хода — только кликом по End Turn |
+| Зависит от | — |
+| Масштаб | изменение поведения (локальное) |
+| Объём | 3 файла, ~−40 / +10 строк |
+| Офлайн-поведение | меняется только это: Enter больше не завершает ход |
 
-## Шаги
-1. `GameTurnController.Update()`: оставить только `UIFocusUtility.KeepFocusWithinModal();`.
-   Удалить весь опрос клавиатуры (`Keyboard.current.enterKey` / `numpadEnterKey`), вызов
-   `OnEndTurnClicked()` из `Update` и комментарий над `Update` про Enter.
-2. Поле `_turnConfirmedFrame` и его комментарий существуют только ради защиты «тот же Enter закрыл
-   попап и завершил ход». Поиском `_turnConfirmedFrame` по `Assets/` убедиться, что других читателей
-   нет, затем удалить поле и три присваивания: `CompleteTurnConfirmation`,
-   `ResumeSeatAfterLoad` (Handoff.cs), `ResumeGame` (Persistence.cs).
-3. Защита от UI Submit. Кнопка может стать `currentSelectedGameObject` двумя путями: кликом мышью
-   и **UI-навигацией** (стрелки/Tab после клика по соседней кнопке). Enter тогда вызывает её `onClick`
-   через Submit — снятие выделения внутри `OnEndTurnClicked` сработало бы уже после активации. Поэтому
-   защита — в самом обработчике, до любых действий:
-   ```csharp
-   // End Turn is a mouse action only: a keyboard Submit (Enter) on a selected button never ends the turn.
-   var kb = Keyboard.current;
-   if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) return;
-   ```
-   (первой строкой `OnEndTurnClicked`, до существующих guard). Затем, после guard, снять выделение,
-   если выбрана кнопка End Turn (`EventSystem.current.SetSelectedGameObject(null)`), чтобы она не оставалась
-   целью навигации. Навигацию кнопки (`Navigation.Mode`) в рантайме не менять — это настройка сцены; если
-   владелец захочет, ставит `None` у `EndTurnButton` в сцене руками (указать в отчёте как опцию).
-   `using UnityEngine.InputSystem;` в файле остаётся (нужен этой проверке).
-4. (пусто — `using UnityEngine.InputSystem;` остаётся, см. шаг 3).
-5. Кампания (`Campaign/CampaignUI.cs`) не опрашивает Enter — не трогать. Поиском `enterKey` по
-   `Assets/Scripts/Turns/` убедиться, что вхождения остались только в guard шага 3 (S06 позже добавит
-   Enter для чата в `UI/Multiplayer/` — это не нарушение).
-6. Справка/обучение: поиском по `GameHelpCatalog`, `TutorialHint*`, `Docs/GameHelp_English_Content.md`
-   проверить, что нигде не написано «Enter ends the turn» (на 2026-11-29 не найдено). Если найдётся — убрать.
+## 1. Прочитать перед началом
+| Файл | Что найти |
+|---|---|
+| `Assets/Scripts/Turns/GameTurnController.cs` | поле `_turnConfirmedFrame` (~стр. 534), `Update()` (~541–563), `OnEndTurnClicked()` (~936), `CompleteTurnConfirmation()` (~903) |
+| `Assets/Scripts/Turns/GameTurnController.Handoff.cs` | `ResumeSeatAfterLoad` (~62–76) |
+| `Assets/Scripts/Turns/GameTurnController.Persistence.cs` | `ResumeGame` (~82: `_turnConfirmedFrame = Time.frameCount;`) |
 
-## Тесты
-Логики для EditMode-теста нет (ввод клавиатуры + UI). Тест не добавлять (правило «без UI-тестов»).
+## 2. Границы
+### Изменить
+| Файл | Что |
+|---|---|
+| `Turns/GameTurnController.cs` | `Update()`, `OnEndTurnClicked()`, удалить поле `_turnConfirmedFrame` и присваивание в `CompleteTurnConfirmation` |
+| `Turns/GameTurnController.Handoff.cs` | удалить строку `_turnConfirmedFrame = Time.frameCount;` в `ResumeSeatAfterLoad` |
+| `Turns/GameTurnController.Persistence.cs` | удалить строку `_turnConfirmedFrame = Time.frameCount;` в `ResumeGame` |
+### Запрещено трогать
+`Campaign/CampaignUI.cs` (свой End Turn, Enter не опрашивает), `UI/Popups/PopupPanelUI.cs`, сцены и префабы
+(навигацию кнопки в сцене не менять), всё остальное.
 
-## Критерии приёмки
-- [ ] В `GameTurnController.Update` нет опроса клавиатуры; в `Assets/Scripts/Turns/` `enterKey`/`numpadEnterKey`
-  встречаются только в guard `OnEndTurnClicked`.
+## 3. Контракты
+Новых типов нет.
+
+## 4. Шаги
+**4.1. `Update()`.**
+Было:
+```csharp
+private void Update()
+{
+    UIFocusUtility.KeepFocusWithinModal();
+    if (UIFocusUtility.IsGameplayShortcutBlocked) return;
+    if (endTurnButton == null || !endTurnButton.gameObject.activeInHierarchy || !endTurnButton.interactable)
+        return;
+    if (Keyboard.current == null)
+        return;
+    if (!Keyboard.current.enterKey.wasPressedThisFrame && !Keyboard.current.numpadEnterKey.wasPressedThisFrame)
+        return;
+    if (UIFocusUtility.IsTextFieldFocused())
+        return;
+    if (_turnConfirmedFrame == Time.frameCount)
+        return;
+    Game.Audio.GameAudioManager.Instance?.PlayClick();
+    OnEndTurnClicked();
+}
+```
+Стало:
+```csharp
+private void Update() => UIFocusUtility.KeepFocusWithinModal();
+```
+Удалить оба комментария над полем `_turnConfirmedFrame` и над `Update` (про Enter), само поле и три присваивания
+(`CompleteTurnConfirmation`, `ResumeSeatAfterLoad`, `ResumeGame`).
+
+**4.2. `OnEndTurnClicked()`** — защита от Submit (Enter на кнопке, выбранной кликом или навигацией).
+Было:
+```csharp
+private void OnEndTurnClicked()
+{
+    if (!TurnConfirmed || InputBlocked || _attachModeActive || UIFocusUtility.ClosedThisFrame
+        || UIFocusUtility.Blocks(ModalBlock.EndTurn)) return;
+    Game.UI.TutorialHintController.Complete(Game.UI.TutorialHintId.EndTurn);
+    AdvanceToNextPlayer();
+}
+```
+Стало:
+```csharp
+private void OnEndTurnClicked()
+{
+    // End Turn is a mouse action only: a keyboard Submit (Enter) on a selected button never ends the turn.
+    var kb = Keyboard.current;
+    if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) return;
+    if (!TurnConfirmed || InputBlocked || _attachModeActive || UIFocusUtility.ClosedThisFrame
+        || UIFocusUtility.Blocks(ModalBlock.EndTurn)) return;
+    var events = UnityEngine.EventSystems.EventSystem.current;
+    if (events != null && endTurnButton != null && events.currentSelectedGameObject == endTurnButton.gameObject)
+        events.SetSelectedGameObject(null);
+    Game.UI.TutorialHintController.Complete(Game.UI.TutorialHintId.EndTurn);
+    AdvanceToNextPlayer();
+}
+```
+`using UnityEngine.InputSystem;` остаётся.
+
+## 5. Тесты
+Автотестов нет (ввод клавиатуры + UI; правило владельца «без UI-тестов»).
+
+## 6. Ожидаемый результат
+Enter в матче не завершает ход ни в каком состоянии; клик по End Turn работает как раньше.
+
+## 7. Критерии приёмки
+- [ ] `grep -n "enterKey\|numpadEnterKey" Assets/Scripts/Turns/*.cs` — только две проверки в `OnEndTurnClicked`.
 - [ ] `grep -rn "_turnConfirmedFrame" Assets/` — пусто.
-- [ ] compile_check без новых ошибок, test_regress без регрессий.
+- [ ] `compile_check.sh` — без новых ошибок; `test_regress.sh` — без регрессий.
 
-## Ручная проверка (владелец, Unity)
-1. Начало хода: Enter закрывает попап «Your turn» (UI Submit) — ход НЕ завершается.
-2. В ходе: Enter ничего не делает. Клик End Turn — ход завершается.
-3. Клик End Turn → на следующем своём ходу Enter — ход не завершается.
-3а. Кликнуть любую кнопку HUD рядом с End Turn, стрелками/Tab перевести выделение на End Turn, Enter —
-    ход не завершается.
-4. Переименование армии (поле ввода) — Enter не завершает ход.
+## 8. Ручная проверка (владелец)
+1. Начало хода: Enter закрывает попап «Your turn» — ход не завершается.
+2. В ходе: Enter ничего не делает; клик End Turn — ход завершается.
+3. Кликнуть кнопку HUD рядом с End Turn, стрелками/Tab выделить End Turn, Enter — ход не завершается.
+4. Переименование армии: Enter в поле ввода не завершает ход.
 5. Хотсит: шторка подтверждается, Enter не завершает ход.
 
-## Не делать
-Не менять кампанию, не добавлять горячую клавишу взамен (решение владельца — без горячей клавиши).
+## 9. Стоп-условия
+`_turnConfirmedFrame` читается где-то ещё, кроме удаляемого `if` в `Update` → стоп.
 
-## Чек-лист
-- [ ] шаги 1–6  - [ ] проверки  - [ ] строка S00 в PROGRESS.md
+## 10. Не делать
+Не добавлять горячую клавишу взамен; не менять навигацию кнопки в сцене; не трогать кампанию.
+
+## 11. Чек-лист прогресса
+- [ ] 4.1 - [ ] 4.2 - [ ] критерии - [ ] PROGRESS.md

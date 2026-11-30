@@ -1,74 +1,145 @@
 # S19 — MP-сохранения и продолжение онлайн-матча
 
-**Цель.** Хост сохраняет онлайн-матч (авто и вручную), позже создаёт лобби из сохранения; игроки
-занимают свои прежние слоты по SteamID; отсутствующих можно заменить AI.
-**Зависит от:** S18. **Масштаб:** новая функция.
-**Читать:** `Saves/MatchSaveStore.cs`, `Saves/MatchSaveApplication.cs`, `UI/Panels/MatchSaveSlotsUI.cs`,
-`UI/Panels/GameMenuPanelUI.cs`, `Multiplayer/MatchSnapshotService.cs`, S07–S08, Protocol.md §4–§5.
+| Поле | Значение |
+|---|---|
+| Цель | хост сохраняет онлайн-матч (авто и вручную), позже создаёт лобби из сохранения; игроки занимают свои слоты по SteamID; отсутствующих можно заменить AI |
+| Зависит от | S18b |
+| Масштаб | новая функция |
+| Объём | ~3 новых файла, ~6 изменённых, ~700 строк + тесты |
+| Офлайн-поведение | не меняется (формат одиночного сейва и `MatchSaveSchema.Hash` те же) |
 
-## Шаги
-1. Формат файла MP-сейва (не меняет одиночный формат): конверт JSON
-   `{ mpFormat: 1, matchId, savedUtc, round, phase, currentPlayerId, resumeAction, roster: [{playerId, peer, nickname, wasAi}],
-     settings: {mapSize, biome, timerSeconds}, saveBase64 }`, где `saveBase64` — байты
-   `MatchSaveCodec.Capture` (тот же формат и хеш схемы; перспектива — текущий игрок, S10).
-   `resumeAction`: `"none"` | `"completeTurn"` (см. шаг 2). При `completeTurn` конверт хранит и
-   `eliminatedBefore: [playerId]` — кто был выбывшим в каноне начала того хода (из записи аренды): без этого
-   продолжение не узнает, чьё выбывание ещё не объявлено (`ConcludeRemoteTurn` требует этот список, S11 шаг 5).
-   Финальная сдача хода (S11 шаг 13, режим `FinalTurnSubmission`) в MP-сейв не пишется никогда: матч окончен. `Multiplayer/OnlineMatchSaveStore.cs` поверх
-   **существующего** `MatchSaveStore` с каталогом `ProfileStorage.Root/MpMatches` (класс уже принимает
-   каталог — не писать второе хранилище файлов).
-2. **Точки сохранения.** Принятый `Settled`-снимок клиента снят **до** завершающих эффектов хода
-   (`StrategicTurnEffects.EndPlayer`, переход к следующему игроку выполняет хост после принятия). Если записать
-   его как обычный `Settled`, после загрузки игрок снова получит управление на уже сданном ходу. Поэтому:
-   - **автосохранение** — только в устойчивых точках начала хода: каждый опубликованный канон фазы
-     `AwaitingConfirmation` (начало хода любого человека) и `Settled` собственного хода хоста при ручном сохранении;
-     слот `auto` (один, перезаписывается); `resumeAction = "none"`;
-   - принятый снимок клиента **никогда** не пишется как есть; если сохранение нужно между принятием и следующим
-     началом хода (например, «Save and quit» в этот момент) — пишется он же с `resumeAction = "completeTurn"`:
-     при продолжении хост применяет снимок и **сразу** вызывает `CompleteRemoteTurn` (без выдачи аренды);
-   - «Save and quit» во время обрыва — последний опубликованный канон (S18).
-3. Ручное сохранение: «Save» в меню паузы хоста → `MatchSaveSlotsUI` в режиме MP-каталога (тот же UI,
-   параметр каталога/кодека). Сохраняется: в собственный ход хоста — текущее состояние (`CanSaveMatch`,
-   Settled); в остальное время — последний опубликованный канон (с его фазой и `resumeAction`). Клиенту — неактивно (S11).
-4. Продолжение: `LobbyCreateDialogUI` → «Load saved online match…» → список MP-сейвов (название, раунд,
-   игроки) → создаётся лобби с `mpsave=matchId`; комната лобби (S08) в режиме «продолжение»:
-   слоты фиксированы из `roster` (фракции/цвета/колоды не меняются — только Ready); вошедший игрок с
-   `peer` из ростера занимает свой слот автоматически; чужой peer — отказ `Reject(MatchInProgress)` с текстом
-   «This lobby continues a saved match you are not part of»; хост может отметить отсутствующий слот «AI».
-5. Start продолжения — строгий порядок (замена на AI **после** восстановления: если заменить текущего игрока до
-   него, `GameTurnState.ValidateHumanTurn` отклонит снимок — текущий обязан быть живым человеком):
-   а) хост декодирует сейв, `OnlineControlMapper` — **все** люди из ростера остаются людьми (отсутствующие —
-      `RemoteHuman`); рассылает `MatchStart` в режиме продолжения (флаг + `firstCanonSeq`), все загружают сцену;
-   б) хост восстанавливает снимок как человеческий ход с `mayAct = false` (ввод заблокирован у всех);
-   в) в `ITurnAuthority.OnRestoreCompleted` (S10 шаг 6), при `resumeAction = completeTurn`:
-      `ConcludeRemoteTurn(сдавший, eliminatedBefore из конверта)` — итог выбывания объявляется **один раз**; матч
-      закончен → стоп;
-   г) замены на AI отмеченных хостом слотов (`ReplaceWithAi` из S18) — **до** того, как начнётся следующий ход;
-   д) запуск хода:
-      - `completeTurn` → `AdvanceToNextPlayer()` (S11 шаг 5): следующий ход начинается свежим `BeginPlayerTurn`; если
-        его игрок уже заменён на AI, он сразу идёт как ход AI (стартовые эффекты и открытие торговли для AI — обычным
-        `StrategicTurnEffects.BeginPlayer`, отдельное открытие торговли не нужно);
-      - `none`, фаза `AwaitingConfirmation`, текущий заменён на AI → `PresentAiTurnStart` с открытием торговли
-        (S18 шаг 7; стартовые эффекты уже в каноне);
-      - иначе по фазе: текущий удалённый человек → `LeaseGranted`; свой человек хоста — свой ход; остальным —
-        `CanonUpdate`. Нумерация канонов продолжается с `firstCanonSeq`.
-6. «Save and quit» в оверлее отключения (S18) — ручное сохранение + `MatchAborted(HostLeft)`.
+## 1. Прочитать перед началом
+| Файл | Что |
+|---|---|
+| `Saves/MatchSaveStore.cs` | `MatchSaveStore(directory)`, `Save/Load/Slots/Delete`, карантин |
+| `UI/Panels/MatchSaveSlotsUI.cs` | окно слотов (переиспользовать с другим каталогом) |
+| `UI/Panels/GameMenuPanelUI.cs` | «Save» (S11c сделал неактивной в онлайне) |
+| результаты S10b (`OnRestoreCompleted`, `LastPublished`), S11a/b (`LeaseRecord.EliminatedBefore`, `ConcludeRemoteTurn`, `AdvanceAfterRemoteTurn`), S18b (`AiTakeover`, `PresentAiTurnStart`) | |
+| `Turns/GameTurnState.cs:38–46` | `ValidateHumanTurn`: текущий обязан быть живым человеком |
+| `Protocol.md` §3.4 п. 3 (`Applying → Accepted → Completed`), §4 (`mpsave`) | |
 
-## Тесты
-- `OnlineMatchSaveStoreTests`: запись/чтение конверта; повреждённый файл → карантин (как у `MatchSaveStore`).
-- `ContinueCompleteTurnWithReplacementTests` (приёмка): сейв `completeTurn`, в сданном ходу клиент уничтожил
-  цитадель соперника (выбывание ещё не объявлено), следующий по очереди игрок отмечен «AI» → после продолжения
-  хост объявляет выбывание ровно один раз (`PlayerEliminated` один), следующий ход сразу ведёт AI, аренда этому
-  игроку не выдаётся.
-- `ContinueWithReplacedCurrentTests`: сейв фазы `AwaitingConfirmation`, текущий игрок отмечен «AI» → снимок
-  проходит проверку (замена после восстановления), ход идёт как ход AI, стартовые эффекты не применены дважды;
-  первый обмен ресурсов замещающего AI проходит (торговля открыта).
-- `OnlineResumePointTests`: сейв с `resumeAction = completeTurn` → после продолжения ход сдавшего игрока не
-  возобновляется, `CompleteRemoteTurn` вызван один раз; сейв фазы AwaitingConfirmation → текущий игрок получает
-  аренду с начала хода; автосохранение не пишет принятый `Settled` клиента.
-- `ContinueLobbyRulesTests`: слоты из ростера; чужой peer отклонён; отсутствующий → AI.
-- Хеш схемы одиночного сейва не изменился.
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Multiplayer/OnlineMatchSave.cs` | конверт MP-сейва |
+| `Assets/Scripts/Multiplayer/OnlineMatchSaveStore.cs` | поверх `MatchSaveStore` |
+| `Assets/Scripts/Multiplayer/OnlineMatchContinuation.cs` | порядок продолжения |
+| тесты §5 | |
+### Изменить
+| Файл | Что |
+|---|---|
+| `UI/Panels/GameMenuPanelUI.cs` | «Save» хоста → слоты MP |
+| `UI/Panels/MatchSaveSlotsUI.cs` | параметр каталога/кодека (без дублирования окна) |
+| `UI/Multiplayer/LobbyCreateDialogUI.cs`, `LobbyRoomUI.cs` | «Load saved online match…», режим продолжения |
+| `Net/Core/Lobby/LobbyRules.cs` | режим продолжения (фиксированные слоты) |
+| `Multiplayer/DisconnectCoordinator.cs` | «Save and quit» |
+| `Multiplayer/OnlineTurnCoordinator.cs` | автосохранение |
+### Запрещено трогать
+Формат одиночного сейва, `GameTurnState`.
 
-## Ручная проверка (владелец)
-Онлайн-матч 2 раунда → хост «Save» → все выходят → хост «Load saved online match» → клиент входит →
-свой слот → Start → матч продолжается с того же хода, туман/руки/ресурсы на месте.
+## 3. Контракты (C#)
+```csharp
+namespace Game.Multiplayer
+{
+    public enum ResumeAction { None, CompleteTurn }
+    [System.Serializable] public sealed class OnlineMatchSave
+    {
+        public int mpFormat = 1;
+        public string matchId, savedUtc, currentPlayerId;
+        public int round; public int phase;                     // SnapshotPhase
+        public ResumeAction resumeAction;
+        public string[] eliminatedBefore;                       // только при CompleteTurn
+        public RosterEntry[] roster;                            // playerId, peer (ulong), nickname, wasAi
+        public int mapSize, biome, timerSeconds;
+        public string saveBase64;                               // байты MatchSaveCodec.Capture (перспектива — текущий игрок)
+        [System.Serializable] public sealed class RosterEntry { public string playerId; public ulong peer; public string nickname; public bool wasAi; }
+    }
+    public sealed class OnlineMatchSaveStore
+    {
+        public OnlineMatchSaveStore();                          // каталог Path.Combine(ProfileStorage.Root, "MpMatches")
+        public void SaveAuto(OnlineMatchSave s); public void Save(int slot, OnlineMatchSave s);
+        public OnlineMatchSave Load(int slot, out string notice); public int[] Slots();
+    }
+    public static class OnlineMatchContinuation
+    {
+        public static void StartAsHost(OnlineMatchSave save, System.Collections.Generic.IReadOnlyCollection<string> replaceWithAi);
+        // Вызывается из OnlineTurnCoordinator.OnRestoreCompleted, когда активно продолжение.
+        public static void AfterRestore();
+    }
+}
+```
+
+## 4. Шаги
+1. **Хранилище** — тот же `MatchSaveStore` с каталогом `MpMatches`; конверт `OnlineMatchSave` сериализуется `MatchSaveJson`
+   в байты и пишется через `MatchSaveStore.Save` (второе хранилище файлов не писать).
+2. **Точки сохранения** (принятый `Settled` клиента снят **до** завершающих эффектов хода — как есть его писать нельзя):
+   - **автосохранение** (слот `auto`): при каждом `PublishCanon` фазы `AwaitingConfirmation` (начало хода любого человека) —
+     `resumeAction = None`;
+   - **принятый ход клиента** пишется только если сохранение запрошено между `Applying/Accepted` и `Completed` (S11a журнал),
+     с `resumeAction = CompleteTurn` и `eliminatedBefore = lease.EliminatedBefore`;
+   - **финальная сдача** (S11b, `Final == true`) не пишется никогда; конец матча удаляет `auto` (S20);
+   - **ручное сохранение** хоста: в свой ход — текущее состояние (`CanSaveMatch(Settled)`, `resumeAction = None`); в остальное
+     время — последний опубликованный канон (`LastPublished`, его фаза);
+   - **«Save and quit»** (оверлей S18b) — последний опубликованный канон + `MatchAborted(HostLeft)`.
+3. **Окно слотов:** `MatchSaveSlotsUI.Show(config, …)` получает источник слотов (`IMatchSaveSlotsSource` с реализациями
+   «одиночные» и «онлайн») — вынести из окна прямую работу с `MatchSaveApplication`; одно окно, два источника.
+4. **Создание лобби из сейва:** `LobbyCreateDialogUI` → «Load saved online match…» (кнопка видима) → список MP-сейвов
+   (раунд, игроки, дата) → `LobbyState.MpSaveMatchId = matchId`; данные лобби `mpsave = matchId`.
+5. **Комната в режиме продолжения** (`LobbyRules`): слоты фиксированы из `roster`; фракция/цвет/колода не меняются (только
+   Ready); вошедший с `peer` из ростера занимает свой слот; чужой peer → `Reject(MatchInProgress)` с текстом «This lobby
+   continues a saved match you are not part of»; хост может отметить отсутствующий слот «AI».
+6. **Порядок продолжения** (`OnlineMatchContinuation`) — замена на AI только **после** восстановления (иначе
+   `ValidateHumanTurn` отклонит снимок, если заменяют текущего):
+   ```text
+   StartAsHost(save, replace):
+     roster: все люди остаются людьми (отсутствующие — RemoteHuman); MatchStart{ IsContinuation = true, FirstCanonSeq = последний+1, … }
+     все загружают сцену; хост: TryPrepareRestore(Decode(save.saveBase64), config, phase, mayAct: false) → сцена
+   AfterRestore() (из OnRestoreCompleted):
+     а) если save.resumeAction == CompleteTurn:
+            continues = turns.ConcludeRemoteTurn(current, save.eliminatedBefore)   // итог выбывания — ровно один раз
+            if (!continues) return                                                 // матч окончен (MatchFinished разослан)
+     б) для каждого playerId из replace: AiTakeover.ReplaceWithAi(player, config, isStartingTurn: false)
+     в) запуск хода:
+            CompleteTurn → turns.AdvanceAfterRemoteTurn()    // следующий ход — свежий BeginPlayerTurn; заменённый игрок
+                                                              // уже AI → обычный AI-ход (торговля открывается BeginPlayer для AI)
+            None, фаза AwaitingConfirmation, текущий в replace → торговля: PlayerRootRegistry.FindFor(current).BeginTradeTurn();
+                                                              turns.PresentAiTurnStart(current)
+            None, иначе по фазе: текущий удалённый человек → выдать аренду (как OnHumanTurnStarting для Remote);
+                                 свой человек хоста → свой ход (ResumeGame с mayAct уже показал наблюдателя → вызвать
+                                 PresentHumanTurnStart через ITurnAuthority-метод моста); остальным → CanonUpdate
+     г) нумерация канонов продолжается с FirstCanonSeq
+   ```
+   Для `None` + свой человек хоста: продолжение восстанавливает с `mayAct: false` (одно правило для всех), затем мост вызывает
+   `GameTurnController.ResumeLocalTurn(phase)` — **добавить** `internal` метод, который выполняет ветку «`mayAct` и локальный»
+   из `ResumeGame` (вынести её в этот метод и вызывать из `ResumeGame`, без дублирования).
+
+## 5. Тесты
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `OnlineMatchSaveStoreTests.RoundTripAndQuarantine` | запись/чтение; испорченный файл → карантин как у `MatchSaveStore` |
+| `ContinueLobbyRulesTests` | слоты из ростера; чужой peer → `MatchInProgress`; отсутствующий → AI |
+| `OnlineResumePointTests.AutoSaveNeverWritesAcceptedSettled` | после принятия хода клиента автосохранение не вызвано до следующего `AwaitingConfirmation` |
+| `ContinueCompleteTurnWithReplacementTests` (приёмка) | сейв `CompleteTurn`: в сданном ходу клиент уничтожил цитадель соперника (выбывание не объявлено), следующий игрок отмечен «AI» → `PlayerEliminated` ровно один, следующий ход сразу ведёт AI, аренда ему не выдаётся |
+| `ContinueWithReplacedCurrentTests` | сейв `AwaitingConfirmation`, текущий отмечен «AI» → снимок проходит проверку, ход идёт как AI, стартовые эффекты не повторены, первый обмен ресурсов AI проходит |
+| `…CompleteTurnNoReplacement` | `CompleteTurn` без замен → ход сдавшего не возобновляется; `ConcludeRemoteTurn` один раз |
+| хеш схемы одиночного сейва | не изменился |
+
+## 6. Ожидаемый результат
+Онлайн-матч можно сохранить и продолжить с того же хода; отсутствующих заменяет AI.
+
+## 7. Критерии приёмки
+- [ ] Тесты §5 зелёные. - [ ] Одно окно слотов для двух источников.
+
+## 8. Ручная проверка (владелец)
+Онлайн 2 раунда → хост «Save» → все выходят → «Load saved online match» → клиент входит в свой слот → Start → матч с того же хода,
+туман/руки/ресурсы на месте. То же, но клиента нет → «AI» → AI доигрывает его ходы.
+
+## 9. Стоп-условия
+`MatchSaveSlotsUI` нельзя развязать с `MatchSaveApplication` без смены поведения одиночных слотов → стоп.
+
+## 10. Не делать
+Писать принятый `Settled` клиента без `CompleteTurn`; заменять на AI до восстановления; второе окно слотов.
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] тесты - [ ] PROGRESS.md

@@ -1,57 +1,163 @@
 # S07 — Окно выбора лобби в главном меню
 
-**Цель.** Кнопка «Multiplayer» в главном меню открывает браузер лобби: список, фильтры, обновление,
-создание (с видимостью/паролем/настройками/загрузкой MP-сейва), вход (с паролем), приглашения Steam.
-**Зависит от:** S05, S06. **Масштаб:** новая функция + правка меню.
-**Читать:** `UI/Menus/MainMenuController.cs` (как открываются панели, `UIFocusUtility.SetModal`,
-`CollectionScreensUI.ShowMessage`), `UI_Assembly.md` («LobbyBrowserWindow», «LobbyCreateDialog»,
-«LobbyPasswordPrompt»), Protocol.md §4.
-
-## Поведение окна
-| Элемент | Поведение |
+| Поле | Значение |
 |---|---|
-| Заголовок | «Multiplayer» + имя платформы и ник (`Steam: <ник>` / `Dev: <ник>`) |
-| Список | строки: замок (пароль), значок «друг» (лобби друга — `LobbyInfo.IsFriendLobby`, приходят отдельным поиском, S04 шаг 10), название, хост, `игроки/макс`, карта, биом, таймер, «In game» серым (вход запрещён, кроме переподключения S18). Сортировка: лобби друзей, затем свободные, затем по названию |
-| Фильтры | «Show full», «Show password-protected» (переключатели, сохраняются в `PlayerPrefs`) |
-| Refresh | повторный поиск; во время поиска кнопка неактивна, в списке «Searching…» |
-| Join | активна, если выбрана строка и лобби не полное/не в игре; пароль → `LobbyPasswordPromptUI` |
-| Create | открывает `LobbyCreateDialogUI` |
-| Back / Esc | закрыть, вернуть главное меню |
-| Ошибки | `CollectionScreensUI.ShowMessage(transform, текст)`: «Steam is not running», «Lobby is full», «Wrong password», «Version mismatch», «Host is not responding» |
+| Цель | кнопка «Multiplayer» открывает браузер: список (включая лобби друзей), фильтры, обновление, создание, вход с паролем, приглашения |
+| Зависит от | S05, S06 |
+| Масштаб | новая функция + правка меню |
+| Объём | ~6 новых файлов, 2 изменённых, ~700 строк; окна собирает владелец |
+| Офлайн-поведение | не меняется (новая кнопка в меню) |
 
-Диалог создания: название (по умолчанию `"<ник>'s game"`), видимость (Public / Friends only /
-Invite only), пароль (необязателен, только для Public/Friends), кол-во слотов (2–4), карта
-(`MapSize`), биом (`Biome`), таймер хода (Off / 2 / 5 / 10 мин), «Load saved online match…»
-(список MP-сейвов, активируется в S19; до S19 скрыт). Create → лобби создано → сразу открывается
-детальное окно (S08) хостом.
+## 1. Прочитать перед началом
+| Файл | Что |
+|---|---|
+| `Assets/Scripts/UI/Menus/MainMenuController.cs` | `Awake`, `OnNewGameClicked`, `Update` (Space = New Game), `OnSlotsClosed` (образец возврата в меню) |
+| `Assets/Scripts/Setup/GameSetupController.cs` | `PopulateMapDropdowns` (вынести) |
+| `Assets/Scripts/UI/Collection/CollectionScreensUI.cs:459` | `ShowMessage(Transform, string)` — единственный способ показать ошибку |
+| `Assets/Scripts/UI/Utilities/UIFocusUtility.cs` | `SetModal(owner, root, ModalBlock, focus, sceneControls)` |
+| `Assets/Scripts/Saves/MatchSaveSchema.cs`, `Saves/MatchSaveAssetManifest.cs` | `MatchSaveSchema.Hash`, `ContentFingerprint` |
+| `Protocol.md` §2, §4; `UI_Assembly.md` §1 | buildHash, данные лобби, иерархия окна |
 
-## Шаги
-1. `Multiplayer/LobbyController.cs` (не MonoBehaviour; владеет логикой, UI только отображает):
-   - `Search(filter, callback)`, `Create(LobbyCreateRequest, callback)`, `Join(LobbyInfo, password, callback)`,
-     `Leave()`;
-   - Create: `MultiplayerServices` создаёт транспорт, `HostSession.Start(passwordHash, max, buildHash)`,
-     `Lobbies.Create(...)` + данные лобби (Protocol.md §4);
-   - Join: `Lobbies.Join` → адрес хоста → `ClientSession.Connect(address, имя, sha256(пароль))` → ждать
-     `Welcome`/`Reject` (таймаут 15 с → «Host is not responding», выйти из лобби Steam).
-   - `buildHash` — один статический метод `NetBuildInfo.Hash` (Protocol.md §2) в мосте.
-2. `UI/Multiplayer/LobbyBrowserUI.cs`, `LobbyBrowserRowUI.cs`, `LobbyCreateDialogUI.cs`,
-   `LobbyPasswordPromptUI.cs` — поля по UI_Assembly.md. Выпадающие списки карты/биома заполняются
-   из enum так же, как `GameSetupController.PopulateMapDropdowns` — **вынести** этот метод в общий
-   статический помощник (`UI/Utilities/MapOptionsDropdowns.cs`) и вызвать из обоих мест (без копии).
-3. `MainMenuController`: `[SerializeField] LobbyBrowserUI lobbyBrowser;` метод `OnMultiplayerClicked()`
-   (подключается к кнопке в сцене владельцем): `MultiplayerServices.TryInitialize(out err)`; при ошибке —
-   сообщение; иначе `mainMenuPanel.SetActive(false)` + `lobbyBrowser.Show(onClosed: вернуть меню)`.
-   Кнопку «Multiplayer» добавляет в сцену владелец (UI_Assembly.md). Пустая ссылка — кнопка ничего не ломает.
-4. Приглашение Steam: при `+connect_lobby <id>` на старте или `JoinRequestedExternally` в меню —
-   `MainMenuController` открывает браузер и сразу `Join(id)`. В матче (одиночном) приглашение
-   показывает сообщение «Finish or leave the current match to join».
-5. `MainMenuController.Update` (Space = New Game) не должен срабатывать при открытом браузере —
-   браузер регистрируется как модал (`UIFocusUtility.SetModal`) — проверить.
+## 2. Границы
+### Создать
+| Файл | Содержимое |
+|---|---|
+| `Assets/Scripts/Multiplayer/NetBuildInfo.cs` | buildHash |
+| `Assets/Scripts/Multiplayer/LobbyController.cs` | логика браузера (без MonoBehaviour) |
+| `Assets/Scripts/UI/Multiplayer/LobbyBrowserUI.cs`, `LobbyBrowserRowUI.cs`, `LobbyCreateDialogUI.cs`, `LobbyPasswordPromptUI.cs` | окна |
+| `Assets/Scripts/UI/Utilities/MapOptionsDropdowns.cs` | вынесенное заполнение выпадающих списков карты/биома |
+| `Assets/Editor/Tests/Core/NetBuildInfoTests.cs`, `LobbyControllerTests.cs` | тесты |
+### Изменить
+| Файл | Что |
+|---|---|
+| `UI/Menus/MainMenuController.cs` | поле `lobbyBrowser`, `OnMultiplayerClicked`, ранняя Dev-инициализация в `Awake`, вход по приглашению |
+| `Setup/GameSetupController.cs` | `PopulateMapDropdowns` → вызов `MapOptionsDropdowns.Populate(...)` (поведение то же) |
+### Запрещено трогать
+Сцены (кнопку и окно собирает владелец), `GameSetupModel`, кампанию.
 
-## Тесты
-UI не тестируется. Логика: `LobbyControllerTests` на Loopback + фиктивном `ILobbyService`
-(в тестах): create → search видит; join с неверным паролем → ошибка «Wrong password»; таймаут хоста.
+## 3. Контракты (C#)
+```csharp
+namespace Game.Multiplayer
+{
+    public static class NetBuildInfo
+    {
+        // sha256 hex от: MatchSaveSchema.Hash + "|" + ContentFingerprint + "|" + Application.version + "|" + NetProtocol.Version
+        public static string Hash { get; }      // ленивый, кэшируется
+        public static string Short16 => Hash.Substring(0, 16);
+    }
 
-## Ручная проверка (владелец)
-Dev: экземпляр A создаёт лобби (с паролем и без), B видит в списке, фильтры работают, вход с паролем.
-Steam (2 ПК): то же + Friends only виден только другу, Invite only — только по приглашению.
+    public sealed class LobbyController
+    {
+        public LobbyController(Game.Net.INetPlatform platform, System.Func<long> clockMs);
+        public void Search(Game.Net.LobbySearchFilter filter, System.Action<System.Collections.Generic.IReadOnlyList<Game.Net.LobbyInfo>, string> done);
+        public void Create(CreateLobbyOptions options, System.Action<bool, string> done);      // ok, error
+        public void Join(Game.Net.LobbyInfo lobby, string password, System.Action<bool, string> done);
+        public void Leave();
+    }
+
+    public sealed class CreateLobbyOptions
+    {
+        public string Name; public Game.Net.LobbyVisibility Visibility; public string Password; // null = без пароля
+        public int MaxSlots; public Game.Terrain.MapSize MapSize; public Game.Terrain.Biome Biome; public int TurnTimerSeconds;
+    }
+}
+namespace Game.UI
+{
+    public static class MapOptionsDropdowns
+    {
+        public static void Populate(TMPro.TMP_Dropdown size, TMPro.TMP_Dropdown biome,
+            Game.Terrain.MapSize currentSize, Game.Terrain.Biome currentBiome,
+            System.Action<Game.Terrain.MapSize> onSize, System.Action<Game.Terrain.Biome> onBiome);
+    }
+}
+```
+`ContentFingerprint`: манифест уже загружается в `Saves/MatchSaveAssetManifest.cs`, класс `MatchSaveAssets`,
+приватное свойство `Manifest` (`Resources.Load<MatchSaveAssetManifest>(ResourceName)`). Добавить туда же одну строку
+`internal static string ContentFingerprint => Manifest.ContentFingerprint;` и использовать её (путь ресурса не дублировать).
+Файл `Saves/MatchSaveAssetManifest.cs` — в таблицу «Изменить».
+
+## 4. Шаги
+1. **`MapOptionsDropdowns.Populate`** — перенести тело `GameSetupController.PopulateMapDropdowns` (enum-значения
+   `MapSize` по позиции массива, `Biome` по ординалу) в статический метод; `GameSetupController` вызывает его с
+   `_model.MapSize/_model.Biome` и сеттерами модели. Отдельный коммит «refactor», поведение то же.
+2. **`NetBuildInfo.Hash`** — см. §3; тест проверяет, что хеш 64 hex-символа и одинаков при повторном вызове.
+3. **`LobbyController`:**
+   ```text
+   Create(o):
+     transport = platform.CreateTransport(); transport.Listen()
+     MultiplayerServices.StartHost(transport, o.Password == null ? null : Sha256(o.Password), o.MaxSlots, NetBuildInfo.Hash)
+     data = { game=rustmarch, ver=NetBuildInfo.Short16, name, host=Identity.DisplayName, players=1, max=o.MaxSlots,
+              map, biome, timer, pwd=(o.Password != null ? "1" : "0"), state=lobby }
+     platform.Lobbies.Create({ Name, Visibility, MaxMembers = o.MaxSlots, Data = data }, (ok, id, err) => done(ok, err))
+     ChatBridge.Start(MultiplayerServices.Host, isHost: true)
+   Join(lobby, password):
+     if lobby.InGame → done(false, "The match has already started.")
+     platform.Lobbies.Join(lobby.Id, (ok, info, err) =>
+        if !ok → done(false, err)
+        transport = platform.CreateTransport(); MultiplayerServices.StartClient(transport)
+        Client.Connect(info.HostAddress, Identity.DisplayName, password == null ? null : Sha256(password), null, default)
+        ждать Connected → ChatBridge.Start(Client, false); done(true)
+             | Rejected(r) → Leave(); done(false, текст по r)
+             | 15 с без ответа → Leave(); done(false, "Host is not responding."))
+   Тексты ошибок: WrongPassword → "Wrong password", LobbyFull → "Lobby is full",
+                  VersionMismatch → "Version mismatch: update the game", MatchInProgress → "The match has already started."
+   ```
+4. **UI-окна** (поля — UI_Assembly.md §1):
+   - `LobbyBrowserUI.Show(Action onClosed)`: `UIFocusUtility.SetModal(this, root, ModalBlock.Full, refreshButton)`;
+     заголовок `"<Steam|Dev>: <ник>"`; фильтры из PlayerPrefs (`mp.filter.full`, `mp.filter.pwd`); первый поиск сразу.
+     Список: сортировка — лобби друзей, затем свободные, затем по названию; строка `LobbyBrowserRowUI.Bind(LobbyInfo)`:
+     замок при `HasPassword`, значок друга при `IsFriendLobby`, «In game» серым при `InGame`.
+     Join активна при выбранной строке, не полной и не `InGame`; при пароле — `LobbyPasswordPromptUI`.
+     Esc/Back — `Hide()` + `onClosed`.
+   - `LobbyCreateDialogUI`: название по умолчанию `"<ник>'s game"`; видимость Public/Friends only/Invite only; пароль
+     активен только для Public/Friends; слоты 2–4; карта/биом через `MapOptionsDropdowns`; таймер Off/2/5/10 мин;
+     кнопка «Load saved online match…» скрыта (S19). Create → `LobbyController.Create` → при успехе открыть комнату (S08;
+     до S08 — лог «Lobby created»).
+   - Ошибки — `CollectionScreensUI.ShowMessage(transform, text)`.
+5. **`MainMenuController`:**
+   ```csharp
+   [SerializeField] private LobbyBrowserUI lobbyBrowser;   // optional: без него кнопка ничего не делает
+   public void OnMultiplayerClicked()
+   {
+       if (lobbyBrowser == null || UIFocusUtility.HasOverlay) return;
+       if (!Game.Multiplayer.MultiplayerServices.TryInitialize(out string error))
+       { CollectionScreensUI.ShowMessage(transform, error); return; }
+       mainMenuPanel.SetActive(false);
+       lobbyBrowser.Show(onClosed: () => { mainMenuPanel.SetActive(true); settingsButton?.Select(); });
+   }
+   ```
+   В начале `Awake`: если в аргументах есть `-mpdev` — `MultiplayerServices.TryInitialize(out _)` (Dev-профиль должен
+   включиться до `ProgressionContext`, S05 шаг 2). Если `MultiplayerServices.LaunchLobbyId != null` или пришло
+   `JoinRequestedExternally` — открыть браузер и сразу `Join`. В тактическом матче приглашение показывает
+   «Finish or leave the current match to join».
+6. `MainMenuController.Update` (Space = New Game) уже не срабатывает при модальном окне (`UIFocusUtility.HasOverlay`) —
+   проверить чтением; изменений не требуется.
+
+## 5. Тесты
+| Тест | Дано → Действие → Ожидание |
+|---|---|
+| `NetBuildInfoTests.HashIsStable` | два вызова → равны, длина 64 |
+| `LobbyControllerTests.CreateThenSearchFinds` | фиктивная `INetPlatform` с Loopback-транспортом и in-memory `ILobbyService` (класс в тесте) → Create → Search → 1 лобби с `pwd` |
+| `…WrongPasswordMessage` | Join с неверным паролем → `done(false, "Wrong password")` |
+| `…HostSilentTimesOut` | хост не отвечает, clock += 15 001 → `"Host is not responding."` |
+| существующие тесты `GameSetup*` | зелёные (рефактор шага 1) |
+
+## 6. Ожидаемый результат
+Меню → Multiplayer → список лобби; создание и вход работают в Dev и Steam.
+
+## 7. Критерии приёмки
+- [ ] Шаг 1 отдельным коммитом; тесты `GameSetup*` зелёные. - [ ] Тесты §5 зелёные.
+- [ ] Без назначенного `lobbyBrowser` меню работает как раньше.
+
+## 8. Ручная проверка (владелец)
+Dev: A создаёт лобби (с паролем и без), B видит, фильтры работают, вход с паролем, неверный пароль — сообщение.
+Steam (2 ПК): Public виден; Friends only — у друга; Invite only — только приглашением через оверлей; запуск по приглашению.
+
+## 9. Стоп-условия
+Манифест контента загружается не через `Resources` → стоп (не придумывать путь).
+
+## 10. Не делать
+Комнату лобби (S08); создавать UI кодом; менять поведение Space/Esc в меню.
+
+## 11. Чек-лист прогресса
+- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] тесты - [ ] PROGRESS.md
