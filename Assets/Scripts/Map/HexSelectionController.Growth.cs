@@ -13,6 +13,9 @@ namespace Game.Map
         // Shader start times (Assets/Shaders/GrowthCable.shader, uv1.x): a cable not yet
         // growing is hidden, a finished or restored one is fully grown.
         private const float CableNotStarted = 1e6f, CableGrown = -1000f;
+        // The cable winds: amplitude and wavelength in units of the hex outer radius. The
+        // wave fades to nothing at both ends, so they stay on the two artworks.
+        private const float CableWaveAmplitude = 0.035f, CableWaveLength = 0.30f, CableSegmentLength = 0.04f;
 
         private sealed class GrowthVisual
         {
@@ -36,6 +39,7 @@ namespace Game.Map
         private readonly List<Vector2> cableUv = new List<Vector2>();
         private readonly List<Vector3> cableTiming = new List<Vector3>();
         private readonly List<int> cableTriangles = new List<int>();
+        private readonly List<Vector3> cablePath = new List<Vector3>();
         private Sprite[,] growthSprites;
         private MapGrowth observedGrowth;
         private GameObject growthRoot;
@@ -214,7 +218,7 @@ namespace Game.Map
             Bounds bounds = sprite.bounds;
             float diagonal = new Vector2(bounds.size.x, bounds.size.y).magnitude;
             float size = MapGrowth.IsCitadel(entry.Kind) ? gameConfig.growthCitadelScale : gameConfig.growthExtractionScale;
-            float scale = 2f * MapGrowth.Radius(entry.Kind) * map.OuterRadius * Mathf.Clamp(size, 0.35f, 1f)
+            float scale = 2f * MapGrowth.Radius(entry.Kind) * map.OuterRadius * Mathf.Clamp(size, 0.35f, 2f)
                 / Mathf.Max(diagonal, 0.0001f);
             prop.transform.localScale = new Vector3(scale, scale, 1f);
             prop.transform.localPosition = HexGridMath.AxialToWorld(entry.Target.Q, entry.Target.R, map.OuterRadius)
@@ -252,7 +256,8 @@ namespace Game.Map
             Vector3 edge = (source + target) * 0.5f;
             Vector3 up = map.transform.up;
             Vector3 lift = up * 0.004f;
-            Vector3 art = MapObjectVisual.MapGrowthGroundAnchor(visual.Sprite);
+            // From the middle of the decoration's artwork; the cable is drawn beneath it.
+            Vector3 art = MapObjectVisual.ArtCentre(visual.Sprite);
             visual.Start = art - Vector3.Project(art - target, up) + lift;
             // Inset the fogged end enough to keep the cable's full width on the target hex.
             visual.Edge = (visual.SourceVisible ? edge : Vector3.Lerp(edge, target, 0.025f)) + lift;
@@ -266,35 +271,34 @@ namespace Game.Map
             }
         }
 
-        // A flat ribbon along decoration -> shared edge (-> source when seen). Rebuilt only when
-        // the route or the start time changes; the growth and the pulse run in the shader.
+        // A flat winding ribbon along decoration -> shared edge (-> source when seen). Rebuilt
+        // only when the route or the start time changes; growth and pulse run in the shader.
         private void BuildGrowthCable(GrowthVisual visual)
         {
             Mesh mesh = visual.CableMesh;
             if (mesh == null)
                 return;
-            cableVertices.Clear(); cableUv.Clear(); cableTiming.Clear(); cableTriangles.Clear();
-            int count = visual.SourceVisible ? 3 : 2;
-            Vector3 Point(int i) => i == 0 ? visual.Start : i == 1 ? visual.Edge : visual.End;
-            float length = Vector3.Distance(visual.Start, visual.Edge) + (count == 3 ? Vector3.Distance(visual.Edge, visual.End) : 0f);
             mesh.Clear();
-            visual.Cable.enabled = length > 0.0001f;
+            BuildGrowthCablePath(visual);
+            visual.Cable.enabled = cablePath.Count > 1;
             if (!visual.Cable.enabled)
                 return;
+            cableVertices.Clear(); cableUv.Clear(); cableTiming.Clear(); cableTriangles.Clear();
+            float length = 0f;
+            for (int i = 1; i < cablePath.Count; i++)
+                length += Vector3.Distance(cablePath[i - 1], cablePath[i]);
 
             Vector3 up = map.transform.up;
             float halfWidth = map.transform.TransformVector(Vector3.right * map.OuterRadius).magnitude * 0.007f;
-            var entry = visual.Entry;
-            float phase = ((entry.Slot * 37 + entry.Target.Q * 11 + entry.Target.R * 7) & 255) / 256f;
-            var timing = new Vector3(visual.CableStart, phase, visual.SourceVisible ? 0f : 1f);
+            var timing = new Vector3(visual.CableStart, CablePhase(visual.Entry), visual.SourceVisible ? 0f : 1f);
             Transform local = visual.Cable.transform;
             float along = 0f;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < cablePath.Count; i++)
             {
-                Vector3 point = Point(i);
+                Vector3 point = cablePath[i];
                 if (i > 0)
-                    along += Vector3.Distance(Point(i - 1), point);
-                Vector3 direction = Point(Mathf.Min(i + 1, count - 1)) - Point(Mathf.Max(i - 1, 0));
+                    along += Vector3.Distance(cablePath[i - 1], point);
+                Vector3 direction = cablePath[Mathf.Min(i + 1, cablePath.Count - 1)] - cablePath[Mathf.Max(i - 1, 0)];
                 Vector3 side = Vector3.Cross(up, direction).normalized * halfWidth;
                 float u = along / length;
                 cableVertices.Add(local.InverseTransformPoint(point - side));
@@ -314,6 +318,38 @@ namespace Game.Map
             mesh.SetUVs(1, cableTiming);
             mesh.SetTriangles(cableTriangles, 0);
             mesh.RecalculateBounds();
+        }
+
+        private static float CablePhase(MapGrowth.Decoration entry) =>
+            ((entry.Slot * 37 + entry.Target.Q * 11 + entry.Target.R * 7) & 255) / 256f;
+
+        // Resample decoration -> edge (-> source) evenly and bend it sideways by a sine wave
+        // whose envelope sin(pi s) is zero at both ends. Deterministic per decoration.
+        private void BuildGrowthCablePath(GrowthVisual visual)
+        {
+            cablePath.Clear();
+            Vector3 start = visual.Start, edge = visual.Edge, end = visual.SourceVisible ? visual.End : visual.Edge;
+            float first = Vector3.Distance(start, edge), second = Vector3.Distance(edge, end), length = first + second;
+            float radius = map.transform.TransformVector(Vector3.right * map.OuterRadius).magnitude;
+            if (length <= radius * 0.001f)
+                return;
+            Vector3 up = map.transform.up;
+            int segments = Mathf.Clamp(Mathf.RoundToInt(length / (radius * CableSegmentLength)), 6, 48);
+            float phase = CablePhase(visual.Entry) * 2f * Mathf.PI;
+            // Mirrored decorations bend the other way first, so neighbouring cables differ.
+            float sign = visual.Entry.MirrorX ? -1f : 1f;
+            for (int k = 0; k <= segments; k++)
+            {
+                float distance = length * k / segments;
+                bool onFirst = distance <= first || second <= 0f;
+                Vector3 from = onFirst ? start : edge, to = onFirst ? edge : end;
+                float part = onFirst ? (first > 0f ? distance / first : 1f) : (distance - first) / second;
+                Vector3 point = Vector3.Lerp(from, to, part);
+                Vector3 side = Vector3.Cross(up, to - from).normalized;
+                float s = (float)k / segments;
+                float wave = Mathf.Sin(2f * Mathf.PI * distance / (radius * CableWaveLength) + phase) * Mathf.Sin(Mathf.PI * s);
+                cablePath.Add(point + side * (sign * wave * CableWaveAmplitude * radius));
+            }
         }
 
         private void RefreshGrowthSourcePosition(HexCoord hex)

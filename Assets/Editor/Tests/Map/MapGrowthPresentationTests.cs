@@ -72,15 +72,19 @@ namespace Game.EditorTests
                 var cable = prop.GetComponentInChildren<MeshFilter>();
                 Mesh mesh = cable.sharedMesh;
                 Assert.That(cable.GetComponent<MeshRenderer>().enabled, Is.True);
-                // Fogged source: decoration -> shared edge, ending on the target hex; already grown.
-                Assert.That(mesh.vertexCount, Is.EqualTo(4));
-                Assert.That(map.WorldToHex(RibbonPoint(cable, 1)), Is.EqualTo(target));
+                // Fogged source: from the middle of the decoration's art to the shared edge,
+                // winding (more than one straight segment) and ending on the target hex.
+                Assert.That(mesh.vertexCount, Is.GreaterThan(4));
+                Vector3 art = MapObjectVisual.ArtCentre(prop);
+                Vector3 first = RibbonPoint(cable, 0);
+                Assert.That(new Vector2(first.x - art.x, first.z - art.z).magnitude, Is.LessThan(0.001f));
+                Assert.That(map.WorldToHex(RibbonPoint(cable, LastPoint(cable))), Is.EqualTo(target));
+                Assert.That(IsWinding(cable), Is.True);
                 Assert.That(CableStart(mesh), Is.LessThan(0f));
                 Assert.That(prop.GetComponentInChildren<Collider>(), Is.Null);
 
                 SetVision(selection, viewer, source, target);
-                Assert.That(mesh.vertexCount, Is.EqualTo(6));
-                Assert.That(map.WorldToHex(RibbonPoint(cable, 2)), Is.EqualTo(source));
+                Assert.That(map.WorldToHex(RibbonPoint(cable, LastPoint(cable))), Is.EqualTo(source));
                 SetVision(selection, new PlayerSetupData { PlayerId = "other-seat" }, source);
                 Assert.That(prop.gameObject.activeInHierarchy, Is.False);
                 SetVision(selection, viewer, target);
@@ -137,6 +141,22 @@ namespace Game.EditorTests
             return cable.transform.TransformPoint((vertices[2 * point] + vertices[2 * point + 1]) * 0.5f);
         }
 
+        private static int LastPoint(MeshFilter cable) => cable.sharedMesh.vertexCount / 2 - 1;
+
+        // Some middle point lies off the straight line between the cable's ends.
+        private static bool IsWinding(MeshFilter cable)
+        {
+            Vector3 a = RibbonPoint(cable, 0), b = RibbonPoint(cable, LastPoint(cable));
+            Vector3 line = (b - a).normalized;
+            for (int i = 1; i < LastPoint(cable); i++)
+            {
+                Vector3 p = RibbonPoint(cable, i) - a;
+                if ((p - Vector3.Dot(p, line) * line).magnitude > 0.005f)
+                    return true;
+            }
+            return false;
+        }
+
         private static float CableStart(Mesh mesh)
         {
             var timing = new List<Vector3>();
@@ -177,11 +197,15 @@ namespace Game.EditorTests
                 BuildingRegistry.Register(source, new BuildingData { Hex = source, IsBase = true, IsStartingCitadel = true });
                 map.Growth.EnsureStarted("citadel-growth", 1);
                 map.Growth.AdvanceRound(3);
-                Assert.That(map.Growth.Decorations.Single().Target, Is.EqualTo(target));
+                // One neighbour per wave, filled at once with different district kinds.
+                var districts = map.Growth.Decorations.ToArray();
+                Assert.That(districts.Length, Is.InRange(2, 3));
+                Assert.That(districts.All(d => d.Target.Equals(target)), Is.True);
+                Assert.That(districts.Select(d => d.Kind).Distinct().Count(), Is.EqualTo(districts.Length));
                 Assert.That(root.GetComponentsInChildren<SpriteRenderer>(false), Is.Empty);
 
                 SetVision(selection, viewer, target);
-                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(false), Has.Length.EqualTo(1));
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(false), Has.Length.EqualTo(districts.Length));
             }
             finally
             {

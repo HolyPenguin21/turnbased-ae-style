@@ -507,8 +507,6 @@ namespace Game.Saves
                 ConfigureMarker(b.Visual, map, b.Hex, b.Owner, MapSortingOrder.BuildingCircle, MapSortingOrder.BuildingIcon);
                 MapFlagAnimator.ApplyFaction(b.Visual, b.Owner.Faction);
                 if (buildingIcons.TryGetValue(b, out var icon)) b.Visual.SetIcon(icon);
-                if (MapGrowth.IsExtraction(b))
-                    b.Visual.ApplyExtractionGroundArt(config.growthContactShadow);
                 if (b.IsStartingCitadel) PlayerRootRegistry.FindFor(b.Owner).SetCitadel(b.Visual);
             }
             foreach (var a in registered)

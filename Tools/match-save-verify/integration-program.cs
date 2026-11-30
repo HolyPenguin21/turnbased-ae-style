@@ -100,29 +100,33 @@ internal static class IntegrationProgram
             map.Growth.AdvanceRound(2);
             Check(map.Growth.AtSource(citadelHex).Count == 0, "citadel grew before round 3");
             map.Growth.AdvanceRound(3);
-            Check(map.Growth.AtSource(citadelHex).Count == 4 && map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 4,
-                "first citadel wave must open four neighbours in round 3");
+            Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 1
+                && map.Growth.AtSource(citadelHex).Count >= 2 && map.Growth.AtSource(citadelHex).Count <= 3,
+                "the first citadel wave must fill exactly one neighbour with 2-3 districts in round 3");
             map.Growth.AdvanceRound(5);
-            Check(map.Growth.AtSource(citadelHex).Count == 8 && map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 4,
-                "second citadel wave must add one district to each of its four neighbours");
+            Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 2,
+                "the second citadel wave must open exactly one more neighbour");
             BuildingRegistry.Register(Home, site);
             map.Growth.AdvanceRound(6);
             Check(map.Growth.AtSource(Home).Count == 0, "growth on placement round + 1");
             map.Growth.AdvanceRound(7);
-            var districts = map.Growth.AtSource(citadelHex);
-            Check(districts.Select(x => x.Target).Distinct().Count() == 4,
-                "a citadel spreads into at most four neighbours");
-            Check(districts.GroupBy(x => x.Target).All(g => g.Count() >= 2 && g.Count() <= 3 && g.Select(x => x.Kind).Distinct().Count() == g.Count()),
-                "each citadel neighbour holds 2-3 districts, one per wave");
-            Check(districts.GroupBy(x => x.Kind).Count() == 3, "each citadel wave places its own kind");
-            Check(districts.All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
-                "a district must stay on the citadel's side of its hex, short of the centre");
+            Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 3,
+                "the third citadel wave must open exactly one more neighbour");
             Check(map.Growth.AtSource(Home).Count == 0, "placed on an ineligible hex");
             var failed = map.Growth.Capture().Sources.Single(x => x.Hex.Equals(Home));
             Check(failed.Waves == 0 && failed.NextRound == 9, "blocked attempt consumed a wave");
             BuildingRegistry.Unregister(target);
             map.Growth.AdvanceRound(9);
             map.Growth.AdvanceRound(9);
+            var districts = map.Growth.AtSource(citadelHex);
+            Check(districts.Select(x => x.Target).Distinct().Count() == 4,
+                "four waves fill four neighbours, one per wave");
+            Check(districts.GroupBy(x => x.Target).All(g => g.Count() >= 2 && g.Count() <= 3 && g.Select(x => x.Kind).Distinct().Count() == g.Count()),
+                "each citadel neighbour holds 2-3 districts of different kinds");
+            Check(districts.All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
+                "a district must stay on the citadel's side of its hex, short of the centre");
+            Check(map.Growth.Capture().Sources.Single(x => x.Hex.Equals(citadelHex)).NextRound == 0,
+                "a citadel stops after four neighbours");
             Check(map.Growth.AtSource(Home).Select(x => x.Kind).Distinct().Count() == 2 && map.Growth.AtSource(Home).Count == 2,
                 "a wave must place each resource once and check shared target occupancy");
             Check(map.Growth.AtSource(Home).All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
@@ -145,7 +149,7 @@ internal static class IntegrationProgram
             using (MatchRestoreScope.Begin()) map.Growth.Restore(damaged, "growth", 9);
             var repaired = map.Growth.Capture();
             var repairedCitadel = repaired.Sources.Single(x => x.Hex.Equals(citadelHex));
-            Check(repairedCitadel.Waves == 3 && repairedCitadel.NextRound == 0 && repairedCitadel.Placements.Length == citadelPlacements - 1,
+            Check(repairedCitadel.Waves == 4 && repairedCitadel.NextRound == 0 && repairedCitadel.Placements.Length == citadelPlacements - 1,
                 "invalid citadel growth was not repaired");
             var restarted = repaired.Sources.Single(x => x.Hex.Equals(Home));
             Check(restarted.Waves == 0 && restarted.NextRound == 11 && restarted.Placements.Length == 0,
