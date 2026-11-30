@@ -220,7 +220,7 @@ internal static class IntegrationProgram
         var bytes=MatchSaveCodec.Capture(config,map,turns,selection);SameIds(identity);
         var legacyEnvelope = MatchSaveCodec.ReadEnvelope(bytes);
         var newPayload = MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(legacyEnvelope.payload);
-        legacyEnvelope.schemaHash = MatchSaveSchema.Hash;
+        legacyEnvelope.schemaHash = MatchSaveSchema.LegacyV2Hash;
         legacyEnvelope.payload = MatchSaveJson.Serialize<MatchSaveData>(newPayload);
         legacyEnvelope.payloadSha256 = MatchSaveCodec.Sha256(legacyEnvelope.payload);
         var legacyBytes = System.Text.Encoding.UTF8.GetBytes(MatchSaveJson.Serialize(legacyEnvelope));

@@ -99,6 +99,57 @@ namespace Game.EditorTests
             }
         }
 
+        // Every growth kind is content of its own hex: a citadel district shows on a seen hex
+        // while the citadel itself is out of sight, exactly like an extraction prop.
+        [Test]
+        public void CitadelDistrictShowsWhenOnlyItsOwnHexIsSeen()
+        {
+            VisionSystem.Clear();
+            BuildingRegistry.Clear();
+            VisionSystem.DebugRevealAll = false;
+            var root = new GameObject("citadel growth test");
+            var config = ScriptableObject.CreateInstance<GameConfig>();
+            var texture = new Texture2D(4, 4);
+            Sprite sprite = Sprite.Create(texture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
+            root.SetActive(false);
+            var map = root.AddComponent<HexMap>();
+            BuildingRegistry.GrowthSiteChanged += map.Growth.SiteChanged;
+            try
+            {
+                var source = new HexCoord(0, 0);
+                var target = new HexCoord(1, 0);
+                var terrain = new TerrainTypeEntry();
+                map.SetData(1, 1f, new Dictionary<HexCoord, TerrainTypeEntry> { { source, terrain }, { target, terrain } });
+                config.growthCitadelHousing = config.growthCitadelWarehouses = config.growthCitadelWorkshops = new[] { sprite };
+                var selection = root.AddComponent<HexSelectionController>();
+                Set(selection, "map", map);
+                Set(selection, "gameConfig", config);
+                root.SetActive(true);
+                Invoke(selection, "BindGrowthPresentation");
+
+                var viewer = new PlayerSetupData { PlayerId = "growth-viewer" };
+                SetVision(selection, viewer);
+                BuildingRegistry.Register(source, new BuildingData { Hex = source, IsBase = true, IsStartingCitadel = true });
+                map.Growth.EnsureStarted("citadel-growth", 1);
+                map.Growth.AdvanceRound(3);
+                Assert.That(map.Growth.Decorations.Single().Target, Is.EqualTo(target));
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(false), Is.Empty);
+
+                SetVision(selection, viewer, target);
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(false), Has.Length.EqualTo(1));
+            }
+            finally
+            {
+                BuildingRegistry.GrowthSiteChanged -= map.Growth.SiteChanged;
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(sprite);
+                Object.DestroyImmediate(texture);
+                Object.DestroyImmediate(config);
+                BuildingRegistry.Clear();
+                VisionSystem.Clear();
+            }
+        }
+
         private static void SetVision(HexSelectionController selection, PlayerSetupData viewer, params HexCoord[] visible)
         {
             VisionSystem.RestoreState(new VisionState

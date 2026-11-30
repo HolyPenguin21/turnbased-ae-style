@@ -26,6 +26,10 @@ byte[] payload           // NetWriter; при gzip — сжатый
 ## 2. Идентичность и совместимость
 - `NetPeerId` = SteamID64 (Steam) или случайный ulong (Dev).
 - `PlayerId` (строка-GUID из `PlayerSetupData.PlayerId`) назначает **хост** при старте матча.
+- `MatchSaveSchema.Hash` — хеш **текущей** структуры файла сейва: с ним пишется каждый сейв, его сравнивают
+  `buildHash`, снимки и сетевые сейвы. Устаревшие структуры (`MatchSaveSchema.LegacyV2Hash` — v2 до роста
+  карты, 2026-11-30) `MatchSaveSchema.ReadablePayload` / `MatchSaveCodec.Decode` принимают **только для
+  офлайн-загрузки файлов**; онлайн-путь принимает исключительно `MatchSaveSchema.Hash` и проверяет его до `Decode`.
 - `buildHash` = sha256 от строки `MatchSaveSchema.Hash + "|" + MatchSaveAssetManifest.ContentFingerprint
   + "|" + Application.version + "|" + NetProtocol.Version`. Хеш схемы сам по себе **не** ловит разный
   баланс: сохранение v2 намеренно переживает балансные правки (перебазирование каталога), поэтому нужен
@@ -339,7 +343,7 @@ byte[] saveBytes           // MatchSaveCodec.Capture(...) — существую
 
 Проверка на приёме (в этом порядке):
 `canonSeq` ≤ последнего применённого → **штатно игнорировать** (дубликат или устаревший — без `CanonRequest`,
-иначе повторная рассылка после переподключения зациклится); иначе: `matchId` совпадает → `schemaHash` совпадает →
+иначе повторная рассылка после переподключения зациклится); иначе: `matchId` совпадает → `schemaHash` == `MatchSaveSchema.Hash` (устаревший читаемый хеш — отказ, §2) →
 sha256 совпадает → `MatchSaveCodec.Decode` + `Validate` без исключений → декодированные `MatchId`,
 текущий игрок = `perspectivePlayerId`. Отказ на любом из этих шагов → отбросить и запросить `CanonRequest`.
 Пропуск номеров (seq 7 после 5) — норма: хост нумерует и каноны, которые этой машине не отправлялись.
