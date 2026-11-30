@@ -63,6 +63,7 @@ namespace Game.Saves
         {
             if (!knowledgeRestored || presentationRestored || !MatchRestoreScope.IsRestoring) throw new InvalidOperationException("Invalid presentation restore stage.");
             graph.BindPresentation(restoredMap);
+            restoredMap.Growth.Restore((data as MatchSaveDataWithGrowth)?.growth, MatchId, data.turn.Round);
             MatchPresentationCodec.RestorePresentation(data.presentation, selection, config, graph.Player);
             presentationRestored = true;
         }

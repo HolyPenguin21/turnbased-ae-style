@@ -140,8 +140,14 @@ namespace Game.Map
         private void BindExtractionVisual(BuildingData building)
         {
             FactionCardCatalog catalog = cardHandUI?.StartingDeckCatalog?.GetCatalog(building.Owner.Faction);
-            if (gameConfig?.facilityMarkerPrefab != null)
-                building.Visual = CreateBuildingMarker(building.Hex, building.Owner, gameConfig.facilityMarkerPrefab, catalog?.facilityIcon);
+            if (gameConfig?.facilityMarkerPrefab == null)
+                return;
+            Sprite icon = catalog?.facilityIcon;
+            int variant = MapGrowth.MainArtVariant(GameSession.MatchId, building.Hex);
+            Sprite[] alternatives = gameConfig.growthFacilityAlternatives;
+            if (variant > 0 && alternatives != null && variant <= alternatives.Length && alternatives[variant - 1] != null)
+                icon = alternatives[variant - 1];
+            building.Visual = CreateBuildingMarker(building.Hex, building.Owner, gameConfig.facilityMarkerPrefab, icon);
         }
 
         private MapObjectVisual CreateBuildingMarker(HexCoord hex, PlayerSetupData owner, MapObjectVisual prefab, Sprite icon = null)

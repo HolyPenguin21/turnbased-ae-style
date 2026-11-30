@@ -182,6 +182,7 @@ namespace Game.Map
             AviationActions.ReturnedWingDeletionRequested += DeleteReturnedWing;
             ArmyRegistry.ArmyRemoved += OnArmyRemoved;
             ArmyRegistry.ArmyRelocated += OnArmyRelocated;
+            BindGrowthPresentation();
             if (!ReferenceEquals(_selectedArmy, null) && !ArmyRegistry.IsRegistered(_selectedArmy.Data)) SetSelectedArmy(null);
             RefreshAllVisibility();
         }
@@ -190,10 +191,12 @@ namespace Game.Map
         {
             CancelResearchProduction();StopResidentContactPump();_revealedArmyContacts.Clear();
             AviationCombatPresenter?.CancelForExit();
+            UnbindGrowthPresentation();
             StopAllCoroutines();
         }
         private void OnDisable()
         {
+            UnbindGrowthPresentation();
             CancelResearchProduction();
             if (turnController != null)
             {
@@ -233,6 +236,7 @@ namespace Game.Map
             if (HumanVisualMemory.Tracks(viewer) && turnController != null && turnController.CurrentPlayer == viewer)
                 RememberCurrentlyVisibleContent(viewer);
             RefreshAllVisibility();
+            OnGrowthTurnStateChanged();
         }
 
         private void OnTurnChangingForVisualMemory()
@@ -255,7 +259,10 @@ namespace Game.Map
             if (HumanVisualMemory.Tracks(player))
                 RememberCurrentlyVisibleContent(player);
             if (player == VisionSystem.CurrentViewer)
+            {
                 RefreshAllVisibility();
+                RefreshGrowthVisibility();
+            }
         }
 
         // A registry change on a hex which this player can already see must still update its
@@ -448,6 +455,7 @@ namespace Game.Map
 
         private void Update()
         {
+            UpdateGrowthAnimations();
             ResolveRevealedArmyContacts();
             if (targetCamera == null || map == null || gameConfig == null)
                 return;

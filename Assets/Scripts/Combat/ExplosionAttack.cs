@@ -305,15 +305,21 @@ namespace Game.Combat
             BuildingData building = BuildingRegistry.FindAt(Hex);
             if (building != null)
             {
+                bool lostFacility = false;
                 for (int i = 0; i < building.FacilitySlots.Length; i++)
                     if (building.FacilitySlots[i]?.StructurePointsCurrent <= 0)
+                    {
                         building.FacilitySlots[i] = null;
+                        lostFacility = true;
+                    }
                 if (building.StructurePointsCurrent <= 0)
                 {
                     BuildingRegistry.Unregister(Hex);
                     BuildingRegistry.RaiseStructureLost(Hex, building.Owner);
                     if (building.Visual != null) UnityEngine.Object.Destroy(building.Visual.gameObject);
                 }
+                else if (lostFacility)
+                    BuildingRegistry.NotifyGrowthSiteChanged(Hex);
             }
             foreach (ArmyData army in Targets.Where(t => t.Army != null).Select(t => t.Army).Distinct())
             { ArmyActions.DeleteArmyIfEmptied(army); VisionSystem.RecomputeFor(army.Owner); }

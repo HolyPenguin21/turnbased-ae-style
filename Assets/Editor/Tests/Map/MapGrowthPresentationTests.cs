@@ -1,0 +1,104 @@
+#if UNITY_INCLUDE_TESTS
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Game.Cards;
+using Game.Core;
+using Game.Economy;
+using Game.HexGrid;
+using Game.Map;
+using Game.Players;
+using Game.Terrain;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Game.EditorTests
+{
+    public sealed class MapGrowthPresentationTests
+    {
+        [Test]
+        public void FogReusesThePropAndRazingRemovesItsCableFromTheHierarchy()
+        {
+            VisionSystem.Clear();
+            BuildingRegistry.Clear();
+            VisionSystem.DebugRevealAll = false;
+            var root = new GameObject("growth test");
+            var config = ScriptableObject.CreateInstance<GameConfig>();
+            var texture = new Texture2D(4, 4);
+            Sprite sprite = Sprite.Create(texture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
+            root.SetActive(false);
+            var map = root.AddComponent<HexMap>();
+            BuildingRegistry.GrowthSiteChanged += map.Growth.SiteChanged;
+            try
+            {
+                var source = new HexCoord(0, 0);
+                var target = new HexCoord(1, 0);
+                var terrain = new TerrainTypeEntry { resourceYields = new ResourceYields { energy = 1 } };
+                map.SetData(1, 1f, new Dictionary<HexCoord, TerrainTypeEntry> { { source, terrain }, { target, terrain } });
+                config.growthEnergy = new[] { sprite };
+                var selection = root.AddComponent<HexSelectionController>();
+                Set(selection, "map", map);
+                Set(selection, "gameConfig", config);
+                root.SetActive(true);
+
+                var building = new BuildingData { Hex = source, HasTieredUnlock = false };
+                building.Abilities.Add(UnitAbilities.CollectEnergy);
+                BuildingRegistry.Register(source, building);
+                map.Growth.EnsureStarted("growth-visual", 1);
+                map.Growth.AdvanceRound(3);
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.Empty);
+
+                var viewer = new PlayerSetupData { PlayerId = "growth-viewer" };
+                SetVision(selection, viewer, target);
+                var prop = root.GetComponentsInChildren<SpriteRenderer>(true).Single();
+                var cable = prop.GetComponentInChildren<LineRenderer>();
+                Assert.That(cable.enabled, Is.True);
+                Assert.That(cable.positionCount, Is.EqualTo(2));
+                Assert.That(map.WorldToHex(cable.GetPosition(1)), Is.EqualTo(target));
+                Assert.That(prop.GetComponentInChildren<Collider>(), Is.Null);
+
+                SetVision(selection, viewer, source, target);
+                Assert.That(cable.positionCount, Is.EqualTo(3));
+                Assert.That(map.WorldToHex(cable.GetPosition(2)), Is.EqualTo(source));
+                SetVision(selection, new PlayerSetupData { PlayerId = "other-seat" }, source);
+                Assert.That(prop.gameObject.activeInHierarchy, Is.False);
+                SetVision(selection, viewer, target);
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true).Single(), Is.SameAs(prop));
+
+                BuildingRegistry.Unregister(source);
+                Assert.That(map.Growth.Decorations, Is.Empty);
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.Empty);
+                Assert.That(root.GetComponentsInChildren<LineRenderer>(true), Is.Empty);
+                Assert.That(root.transform.Find("Map Growth"), Is.Null);
+            }
+            finally
+            {
+                BuildingRegistry.GrowthSiteChanged -= map.Growth.SiteChanged;
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(sprite);
+                Object.DestroyImmediate(texture);
+                Object.DestroyImmediate(config);
+                BuildingRegistry.Clear();
+                VisionSystem.Clear();
+            }
+        }
+
+        private static void SetVision(HexSelectionController selection, PlayerSetupData viewer, params HexCoord[] visible)
+        {
+            VisionSystem.RestoreState(new VisionState
+            {
+                CurrentViewerId = viewer.PlayerId,
+                Players = new List<PlayerVisionState>
+                {
+                    new PlayerVisionState { PlayerId = viewer.PlayerId, Visible = visible.ToList(),
+                        EverSeen = visible.ToList(), Visited = visible.ToList() }
+                }
+            }, _ => viewer);
+            selection.RefreshGrowthVisibility();
+        }
+
+        private static void Set(object target, string field, object value) =>
+            target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(target, value);
+    }
+}
+#endif
