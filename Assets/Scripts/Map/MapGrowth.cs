@@ -345,64 +345,50 @@ namespace Game.Map
             }).ToArray()
         };
 
-        internal static void Validate(SavedState saved, string matchId, int currentRound,
-            IReadOnlyDictionary<HexCoord, BuildingData> buildings, IReadOnlyDictionary<HexCoord, TerrainTypeEntry> terrain)
-        {
-            if (saved?.Sources == null)
-                throw new ArgumentException("Missing map growth.");
-            var remaining = new HashSet<HexCoord>(buildings.Where(pair => IsSource(pair.Value)).Select(pair => pair.Key));
-            var occupied = new Dictionary<HexCoord, List<Decoration>>();
-            ulong seed = Seed(matchId);
-            foreach (var source in saved.Sources)
-            {
-                if (source == null || !remaining.Remove(source.Hex))
-                    throw new ArgumentException("Invalid or duplicate map growth source.");
-                var building = buildings[source.Hex];
-                bool citadel = building.IsStartingCitadel;
-                int limit = WaveLimit(building);
-                if (source.Waves < 0 || source.Waves > limit || source.Placements == null
-                    || (source.Waves == limit ? source.NextRound != 0
-                        : source.NextRound <= currentRound || source.NextRound > (long)currentRound + Interval)
-                    || source.Placements.Length > source.Waves * (citadel ? CitadelGroupsPerWave : 4))
-                    throw new ArgumentException("Invalid map growth schedule.");
-                var counts = new int[7];
-                foreach (var place in source.Placements)
-                {
-                    if (place == null || !Enum.IsDefined(typeof(Kind), place.Kind) || IsCitadel(place.Kind) != citadel
-                        || place.Slot < 0 || place.Slot >= SlotCount || place.Variant < 0 || place.Variant >= VariantCount
-                        || !terrain.TryGetValue(place.Target, out var targetTerrain) || !IsEligibleTerrain(targetTerrain)
-                        || buildings.ContainsKey(place.Target) || HexGridMath.Distance(source.Hex, place.Target) != 1
-                        || ++counts[(int)place.Kind] > (citadel ? CitadelGroupsPerWave : source.Waves))
-                        throw new ArgumentException("Invalid map growth placement.");
-                    if (citadel && !Enumerable.Range(0, source.Waves).Any(w => CitadelKind(seed, source.Hex, w) == place.Kind))
-                        throw new ArgumentException("Invalid citadel wave decoration.");
-                    if (!occupied.TryGetValue(place.Target, out var entries))
-                        occupied.Add(place.Target, entries = new List<Decoration>(TargetLimit));
-                    if (entries.Count == TargetLimit || !CanFit(place.Kind, place.Slot, entries))
-                        throw new ArgumentException("Overlapping map growth placements.");
-                    entries.Add(new Decoration(source.Hex, place));
-                }
-            }
-            if (remaining.Count > 0)
-                throw new ArgumentException("A map growth source is missing.");
-        }
-
+        // Growth is scenery: it never makes a save unloadable (owner, 2026-11-04: values and art
+        // patches keep saves). An entry the current rules, terrain or art no longer accept is
+        // dropped, and a site without a usable entry starts its schedule afresh.
         internal void Restore(SavedState saved, string matchId, int currentRound)
         {
             Reset();
-            if (saved == null)
-            {
-                EnsureStarted(matchId, currentRound);
-                return;
-            }
             seed = Seed(matchId);
-            round = currentRound;
-            foreach (var entry in saved.Sources)
+            round = Math.Max(1, currentRound);
+            var savedSources = new Dictionary<HexCoord, SavedSource>();
+            if (saved?.Sources != null)
+                foreach (var entry in saved.Sources)
+                    if (entry != null && !savedSources.ContainsKey(entry.Hex))
+                        savedSources.Add(entry.Hex, entry);
+            foreach (BuildingData building in BuildingRegistry.AllBuildings().OrderBy(b => b.Hex.Q).ThenBy(b => b.Hex.R))
             {
-                var source = AddSource(BuildingRegistry.FindAt(entry.Hex), entry.Waves, entry.NextRound);
-                foreach (var place in entry.Placements)
-                    Add(source, place, publish: false);
+                if (!IsSource(building))
+                    continue;
+                if (!savedSources.TryGetValue(building.Hex, out var entry))
+                {
+                    AddSource(building, 0, round + Interval);
+                    continue;
+                }
+                int limit = WaveLimit(building);
+                int waves = Math.Max(0, Math.Min(limit, entry.Waves));
+                int next = waves == limit ? 0
+                    : entry.NextRound > round && entry.NextRound <= (long)round + Interval ? entry.NextRound : round + Interval;
+                var source = AddSource(building, waves, next);
+                if (entry.Placements != null)
+                    foreach (var place in entry.Placements)
+                        if (CanRestore(source, place))
+                            Add(source, place, publish: false);
             }
+        }
+
+        private bool CanRestore(Source source, SavedPlacement place)
+        {
+            HexCoord hex = source.Building.Hex;
+            if (place == null || !Enum.IsDefined(typeof(Kind), place.Kind) || IsCitadel(place.Kind) != source.Building.IsStartingCitadel
+                || place.Slot < 0 || place.Slot >= SlotCount || place.Variant < 0 || place.Variant >= VariantCount
+                || HexGridMath.Distance(hex, place.Target) != 1 || BuildingRegistry.FindAt(place.Target) != null
+                || !map.TryGetTerrainAt(place.Target, out var terrain) || !IsEligibleTerrain(terrain))
+                return false;
+            targets.TryGetValue(place.Target, out var occupied);
+            return (occupied?.Count ?? 0) < TargetLimit && CanFit(place.Kind, place.Slot, occupied);
         }
     }
 }

@@ -42,6 +42,8 @@ namespace Game.EditorTests
                 Set(selection, "gameConfig", config);
                 root.SetActive(true);
 
+                var viewer = new PlayerSetupData { PlayerId = "growth-viewer" };
+                SetVision(selection, viewer);
                 var building = new BuildingData { Hex = source, HasTieredUnlock = false };
                 building.Abilities.Add(UnitAbilities.CollectEnergy);
                 BuildingRegistry.Register(source, building);
@@ -49,7 +51,11 @@ namespace Game.EditorTests
                 map.Growth.AdvanceRound(3);
                 Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.Empty);
 
-                var viewer = new PlayerSetupData { PlayerId = "growth-viewer" };
+                // AI-only observer: no viewer sees the whole map, as for every other map object.
+                VisionSystem.Clear();
+                selection.RefreshGrowthVisibility();
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(false), Has.Length.EqualTo(2));
+
                 SetVision(selection, viewer, target);
                 var renderers = root.GetComponentsInChildren<SpriteRenderer>(true);
                 Assert.That(renderers, Has.Length.EqualTo(2));

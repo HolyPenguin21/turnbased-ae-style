@@ -172,8 +172,7 @@ namespace Game.Saves
             HexMapGenerator.ValidateLayout(data.map, config);
             var graph = MatchWorldCodec.Decode(data.world, config, data.identity);
             graph.ValidateMap(data.map);
-            if (data is MatchSaveDataWithGrowth withGrowth)
-                graph.ValidateGrowth(withGrowth.growth, data.matchId, data.turn.Round, data.map);
+            // Map growth is scenery and is not validated: MapGrowth.Restore drops what no longer fits.
             // Hotseat saves carry several humans (the campaign exactly one). The settled turn is
             // a living human's; the saved perspective is that current human's.
             var humans = graph.Players.Where(p => p.IsHuman).ToArray();

@@ -117,16 +117,25 @@ internal static class IntegrationProgram
             Check(mirror.Values.Distinct().Count() == 2, "growth should use both sprite orientations");
             var first = MatchSaveJson.Serialize(map.Growth.Capture());
             var saved = MatchSaveJson.Deserialize<MapGrowth.SavedState>(first);
-            var buildings = BuildingRegistry.AllBuildings().ToDictionary(x => x.Hex);
-            MapGrowth.Validate(saved, "growth", 9, buildings, cells);
             using (MatchRestoreScope.Begin()) map.Growth.Restore(saved, "growth", 9);
             Check(MatchSaveJson.Serialize(map.Growth.Capture()) == first, "growth layout changed on restore");
             Check(map.Growth.Decorations.All(x => mirror[(x.Source, x.Target, x.Slot)] == x.MirrorX),
                 "restoring growth must retain sprite orientation");
-            var legacy = MatchSaveJson.Deserialize<MapGrowth.SavedState>(first);
-            var legacyCitadel = legacy.Sources.Single(x => x.Hex.Equals(citadelHex));
-            legacyCitadel.Placements = legacyCitadel.Placements.GroupBy(x => x.Kind).Select(g => g.First()).ToArray();
-            MapGrowth.Validate(legacy, "growth", 9, buildings, cells);
+            // Scenery never rejects a save: what no longer fits is dropped and schedules are clamped.
+            var damaged = MatchSaveJson.Deserialize<MapGrowth.SavedState>(first);
+            var damagedCitadel = damaged.Sources.Single(x => x.Hex.Equals(citadelHex));
+            damagedCitadel.Waves = 99; damagedCitadel.NextRound = 1; damagedCitadel.Placements[0].Variant = 99;
+            damaged.Sources = damaged.Sources.Where(x => !x.Hex.Equals(Home)).ToArray();
+            using (MatchRestoreScope.Begin()) map.Growth.Restore(damaged, "growth", 9);
+            var repaired = map.Growth.Capture();
+            var repairedCitadel = repaired.Sources.Single(x => x.Hex.Equals(citadelHex));
+            Check(repairedCitadel.Waves == 3 && repairedCitadel.NextRound == 0 && repairedCitadel.Placements.Length == 5,
+                "invalid citadel growth was not repaired");
+            var restarted = repaired.Sources.Single(x => x.Hex.Equals(Home));
+            Check(restarted.Waves == 0 && restarted.NextRound == 11 && restarted.Placements.Length == 0,
+                "a site without saved growth did not restart");
+            using (MatchRestoreScope.Begin()) map.Growth.Restore(saved, "growth", 9);
+            Check(MatchSaveJson.Serialize(map.Growth.Capture()) == first, "growth layout changed on second restore");
 
             using (var mutation = VisionSystem.BeginMutation())
             {
