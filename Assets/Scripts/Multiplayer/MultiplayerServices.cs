@@ -48,12 +48,10 @@ namespace Game.Multiplayer
             if (IsInitialized) return true;
 
             string[] args = Environment.GetCommandLineArgs();
+            bool dev = WantsDevPlatform(args);
             string name = SteamPlatformName;
-            if (WantsDevPlatform(args))
+            if (dev)
             {
-                string mpid = ArgumentValue(args, DevPlatformIdentity.IdArgument);
-                // An invalid -mpid keeps the normal profile; DevNetPlatform.TryInitialize reports it below.
-                if (IsValidDevId(mpid)) ProfileStorage.UseDevProfile(mpid);
                 NetPlatformRegistry.Register(DevNetPlatform.PlatformName,
                     () => new DevNetPlatform(args, null, NowMs));
                 name = DevNetPlatform.PlatformName;
@@ -64,7 +62,10 @@ namespace Game.Multiplayer
                 error = SteamNotRunning;
                 return false;
             }
+            // An invalid -mpid fails here (DevPlatformIdentity validates it), before any profile switch.
             if (!created.TryInitialize(out error)) return false;
+            if (dev && ArgumentValue(args, DevPlatformIdentity.IdArgument) != null)   // no -mpid: a random id, normal profile
+                UseDevProfile(created.Identity.LocalPeer.Value.ToString(CultureInfo.InvariantCulture));
 
             var newCodec = new NetMessageCodec();
             NetMessages.RegisterAll(newCodec);
@@ -150,8 +151,14 @@ namespace Game.Multiplayer
             Array.IndexOf(args, DevArgument) >= 0
             || ((Application.isEditor || Debug.isDebugBuild) && PlayerPrefs.GetString(PlatformPreference) == DevNetPlatform.PlatformName);
 
-        private static bool IsValidDevId(string mpid) =>
-            mpid != null && ulong.TryParse(mpid, NumberStyles.None, CultureInfo.InvariantCulture, out ulong value) && value != 0;
+        // The collection is opened once per process: switching the root after that would split the profile.
+        private static void UseDevProfile(string mpid)
+        {
+            if (Game.Progression.ProgressionContext.Collection != null)
+                Debug.LogWarning("[MP] Dev profile " + mpid + " chosen after the collection was loaded; "
+                    + "call MultiplayerServices.TryInitialize before the collection is first opened.");
+            ProfileStorage.UseDevProfile(mpid);
+        }
 
         // The argument after the flag; null when the flag or its value is missing.
         private static string ArgumentValue(string[] args, string flag)

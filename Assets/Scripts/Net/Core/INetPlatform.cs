@@ -42,7 +42,7 @@ namespace Game.Net
         void Leave();
         void SetData(string key, string value);
         string GetData(string key);
-        event Action<string> JoinRequestedExternally;   // Steam invite / +connect_lobby
+        event Action<string> JoinRequestedExternally;   // Steam invite while the game runs (+connect_lobby at launch: MultiplayerServices.LaunchLobbyId)
         void Tick();
     }
 

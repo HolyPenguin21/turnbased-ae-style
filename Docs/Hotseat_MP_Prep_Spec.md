@@ -115,7 +115,7 @@ public static class LocalSeat
 | AI | политика AI (как сейчас: `SuggestedFire`, `ChooseAiTactic` и т.п.) |
 | LocalHuman == `LocalSeat.Current` | показать popup сразу (как сейчас) |
 | LocalHuman ≠ `LocalSeat.Current` | шторка передачи «Решение игрока B» → `LocalSeat`=B, зритель=B → popup → шторка «Вернуть игроку A» → `LocalSeat`/зритель = A |
-| RemoteHuman | `NotSupportedException` в этом ТЗ (точка расширения для сети) |
+| RemoteHuman | `NotSupportedException` в этом ТЗ (точка расширения для сети); с MP S05 — `DecisionRoute.Remote`, до S13b вызывающие применяют политику AI |
 
 - Решение — объект (по образцу `AaDecisionRequest`/`MatchDecision`): завершается один раз,
   отменяется со сменой поколения матча.

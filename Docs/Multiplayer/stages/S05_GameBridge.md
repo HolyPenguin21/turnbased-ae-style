@@ -112,9 +112,14 @@ namespace Game.Multiplayer
   (общие для процессов; их же получает `DevNetPlatform`, каталог лобби `null` → `DevLobbyService.DefaultDirectory()`).
   Логи сессий — `Debug.Log("[MP] …")`. Константы: `DevArgument = "-mpdev"`, `ConnectLobbyArgument = "+connect_lobby"`,
   `PlatformPreference = "mp.platform"`, `SteamNotRunning`.
-- **Dev-профиль:** `ProfileStorage.UseDevProfile` вызывается только для корректного `-mpid` (ненулевое целое, как у
-  `DevPlatformIdentity`); неверный `-mpid` оставляет обычный профиль, а `DevNetPlatform.TryInitialize` возвращает ошибку.
-  `UseDevProfile` сам отклоняет id, не являющийся именем папки (`ArgumentException`).
+- **Dev-профиль (порядок отличается от псевдокода шага 2):** профиль переключается после успешного
+  `DevNetPlatform.TryInitialize`, а не до создания платформы, — `-mpid` разбирает только `DevPlatformIdentity` (без второго
+  разбора в мосте). Папка — `DevProfiles/<Identity.LocalPeer.Value>`; без `-mpid` (случайный id) профиль обычный; неверный
+  `-mpid` — `TryInitialize` возвращает ошибку платформы, профиль не меняется. Это по-прежнему внутри `TryInitialize`, т.е.
+  до первого чтения коллекции (S07 вызывает его в начале `MainMenuController.Awake`); если коллекция уже открыта —
+  предупреждение в лог. `UseDevProfile` сам отклоняет id, не являющийся именем папки (`ArgumentException`).
+- **Устаревшие описания (ответ владельца 2026-11-30):** поправлены комментарии `PlayerControl` (кто создаёт `RemoteHuman`),
+  `INetPlatform.JoinRequestedExternally` (`+connect_lobby` читает мост) и строка `RemoteHuman` в `Docs/Hotseat_MP_Prep_Spec.md`.
 - **Сессия — одна:** `StartHost`/`StartClient` закрывают предыдущую сессию (`Dispose` её транспорта). `StartHost` создаёт
   `HostSession(transport, Codec, Identity.LocalPeer, Identity.DisplayName)` и вызывает `Start` (он сам вызывает `Listen`).
   Без `TryInitialize` оба бросают `InvalidOperationException`. Вежливого прощания (`Disconnect(HostLeft)`, `Leave`) в
