@@ -71,7 +71,8 @@ namespace Game.Multiplayer
     {
         public static bool CanApplyInPlace(out string why);   // false: идёт бой/анимация движения/модальное окно решения
         public static void ApplyInPlace(MatchSnapshotEnvelope e, bool mayAct,
-            Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled);
+            Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled,
+            bool hostRollback = false);                         // true — только из RestoreHostCanon (S10b)
     }
 }
 ```
@@ -104,11 +105,12 @@ namespace Game.Multiplayer
        ClearSelection();   // существующий метод снятия выделения гекса (найти; если нет — сбросить поля выделения)
    }
    ```
-4. **`ApplyInPlace(e, mayAct, validation)`:**
+4. **`ApplyInPlace(e, mayAct, validation, hostRollback)`:**
    ```text
-   result = TryAccept(e, validation, out source, out err)       // вся проверка ДО очистки сцены, с режимом вызывающего
-   IgnoredDuplicate → return; Rejected → CanonRequest; return
-   if (!CanApplyInPlace(out why)) → ApplyByReload(e, mayAct, validation); return
+   result = TryAccept(e, validation, out source, out err, hostRollback)   // вся проверка ДО очистки сцены, с режимом вызывающего
+   IgnoredDuplicate → return                                    // при hostRollback не возникает
+   Rejected → как в ApplyByReload (S10b шаг 4): hostRollback → LogError + throw; иначе CanonRequest; return
+   if (!CanApplyInPlace(out why)) → ApplyByReload(e, mayAct, validation, hostRollback); return
    SceneLoadCurtain: затемнение 0.15 с без картинки (существующий API кривой затемнения; без нового UI)
    try:
        foreach reset in список шага 3: reset.ResetForSnapshot()
@@ -117,12 +119,15 @@ namespace Game.Multiplayer
        GameSession.TryPrepareRestore(source, config, out err, e.Phase, mayAct) — ошибка → throw
        MatchRestoreCoordinator.RestoreInto(GameSession.PendingRestore, …)   // внутри CompleteRestore, MarkRunning, OnRestoreCompleted
    catch ex:
-       лог; ApplyByReload(e, mayAct, validation)                 // ЗАНОВО декодирует e.SaveBytes с тем же режимом (источник одноразовый)
+       лог; ApplyByReload(e, mayAct, validation, hostRollback)   // ЗАНОВО декодирует e.SaveBytes с тем же режимом и флагом (источник одноразовый)
    finally: снять затемнение
    ```
    Поколение матча: `ResetForNewMatch` идёт через путь, который увеличивает `GameSession.Generation` (проверить; если нет —
    вызвать тот же метод, что `InitializeWorld` использует для `Generation++`), чтобы старые корутины с проверкой `IsCurrent` погасли.
 5. **`MatchSnapshotService`** по умолчанию вызывает `ApplyInPlace`; `PlayerPrefs "mp.debug.reloadApply" == 1` → всегда перезагрузка.
+   `RestoreHostCanon(e)` (S10b) переключить на тот же выбор: `ApplyInPlace(e, mayAct: false, Settled, hostRollback: true)`
+   (при `reloadApply` — `ApplyByReload(…, hostRollback: true)`). Флаг `hostRollback` проходит весь путь, включая откат на
+   перезагрузку; входящие снимки вызывают оба метода без флага.
 6. **Проверочная команда** `Tools/Multiplayer/Verify In-Place Apply` (в запущенном матче):
    `Capture()` → `ApplyInPlace` → `Capture()`; сравнить **payload** сейва (поле `payload` конверта сейва, без `savedUtc`,
    `summary`); 50 повторов → число `FindObjectsByType<Transform>(FindObjectsSortMode.None)` и подписчиков событий
@@ -135,6 +140,7 @@ namespace Game.Multiplayer
 | `FinalSubmissionApplyPathsTests` (приёмка S11b для обоих путей) | победный снимок (`TurnSubmitted.Final`) применяется на хосте (а) на месте, (б) через откат на перезагрузку (искусственное исключение после очистки) → оба раза восстановление проходит (режим `FinalTurnSubmission` дошёл до каждого `Decode`), `MatchFinished` разослан ровно один раз |
 | `InPlaceApplyRulesTests.CannotApplyDuringBattle` | условия с идущим боем → `CanApplyInPlace == false` |
 | `…FallbackRedecodes` (фиктивный применитель, исключение после очистки) | `ApplyByReload` получил конверт и декодировал заново (счётчик вызовов `Decode` = 2) |
+| `…HostRollbackInPlaceAndFallback` | `LastApplied == e.seq`; `RestoreHostCanon(e)` (а) на месте, (б) с исключением после очистки → оба раза восстановление выполнено, `OnRestoreCompleted` вызван; тот же `e` через `ApplyInPlace` без флага → `IgnoredDuplicate` |
 | существующие `MatchRestore*`, `MatchSave*` | зелёные (рефактор шага 2) |
 Сценарная проверка — команда шага 6 (в Unity).
 

@@ -136,11 +136,43 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    (`lease.EliminatedBefore.Length <= players - 2`) и в снимке остался один живой — арендатор; иначе `StateMismatch`.
    Применение и порядок — как обычно (S11a); `ConcludeRemoteTurn` даёт `MatchFinished`; `AdvanceAfterRemoteTurn` не вызывается;
    канон после этого не публикуется. Применение финального снимка на хосте идёт с режимом `FinalTurnSubmission` по всему
-   пути (S11a `applyContext.validation`).
+   пути (S11a `hostRestore.Validation`).
+   **Финальный снимок каноном не становится.** `LastPublished` — то, что получают переподключившиеся (`CanonUpdate`, проверка
+   `Settled` у клиента) и что берёт сейв; снимок с одним живым любой из них отклонит. Поэтому в ветке `AcceptSubmission`
+   обработчика `OnRestoreCompleted` (S11a) для `ctx.Msg.Final`:
+   ```text
+   if (!ctx.Msg.Final) CommitCanon(ctx.Envelope)
+   // Final: CommitCanon НЕ вызывается; LastPublished остаётся каноном начала этого хода (ctx.Lease.StartCanon) — последним
+   // снимком, пригодным для обычной синхронизации; зарезервированный номер пропускается (как при ApplyFailed в S11a)
+   accepted = TurnAccepted{ LeaseId, SubmissionId, AcceptedCanonSeq = ctx.Msg.Final ? 0 : ctx.Envelope.CanonSeq }
+   journal.SetSubmission(..., Accepted, accepted); SendTo(арендатор, accepted)
+   ConcludeRemoteTurn(...)  → OnMatchFinished → finished = MatchFinished{…}; Broadcast(finished)   (шаг 6)
+   journal.SetSubmission(..., Completed, accepted); journal.Close(...)   // подтверждение остаётся в журнале до конца матча
+   ```
+   Подтверждение финальной сдачи живёт в журнале отправок (S11a: `Close` записи не удаляет): повтор того же `TurnSubmitted`
+   после обрыва получает тот же `TurnAccepted` без повторного применения. Итог матча повторяется отдельно (шаг 6).
 6. **Рассылка итога** (`OnlineTurnCoordinator`, хост): `OnPlayerEliminated(p)` → `Broadcast(PlayerEliminated{p.PlayerId, round})`
-   + `ChatBridge.PostSystem("<name> was eliminated")`; `OnMatchFinished(w)` → `Broadcast(MatchFinished{w?.PlayerId, round})`.
-   Клиент: `PlayerEliminated` → `ShowSpawnHint`-текст и строка чата; `MatchFinished` → попап «<ник> wins» / «You win» /
-   «Draw» с кнопкой «Main menu» (`MultiplayerServices.Shutdown` → сцена меню). Экран наград не открывается (S20).
+   + `ChatBridge.PostSystem("<name> was eliminated")`; `OnMatchFinished(w)` → `finished = new MatchFinished{w?.PlayerId, round}`
+   (поле хоста, хранится до выхода из матча) → `Broadcast(finished)`.
+   **Повтор итога при возврате** (хост) — метод координатора:
+   ```csharp
+   // true — матч окончен: вернувшемуся отправлен только MatchFinished; канон и аренда не отправляются.
+   internal bool TrySendFinished(NetPeerId peer)
+   {
+       if (finished == null) return false;
+       MultiplayerServices.Host.SendTo(peer, finished);
+       return true;
+   }
+   ```
+   Его вызывает **первой строкой** обработчик возврата участника: `if (TrySendFinished(peer)) return;` — временный в S11c и
+   окончательный в S18b. Ветки A/B/C после конца матча не разбираются: канон (`LastPublished` — снимок до финального хода)
+   и новая аренда вернувшемуся не нужны. Арендатор с неподтверждённой финальной сдачей (ветка B) повторит `TurnSubmitted`
+   сам; `AcceptSubmission` сначала смотрит журнал и отвечает прежним `TurnAccepted`. Отправка, которой нет в журнале, при
+   `finished != null` игнорируется (лог) — после проверки журнала, до обращения к `journal.Active`.
+   Клиент: `PlayerEliminated` → `ShowSpawnHint`-текст и строка чата; `MatchFinished` → `pending = null; myLease = null`, остановить
+   `RequestAutoSubmit`, попап «<ник> wins» / «You win» / «Draw» с кнопкой «Main menu» (`MultiplayerServices.Shutdown` → сцена
+   меню). Повторный `MatchFinished` (после переподключения) — без второго попапа (флаг `matchFinishedShown`). `TurnAccepted`,
+   не совпавший с `pending`, игнорируется. Экран наград не открывается (S20).
 7. **Коллекция в ходу.** Библиотека онлайн не размещается (S09). Поиск `ProgressionContext` в `Map/`, `Turns/`, `Combat/`,
    `Aviation/` — другой записи в постоянную коллекцию во время хода нет; найдена → стоп.
 
@@ -153,7 +185,11 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
 | `…SchemaHashUnchanged` | хеш = зафиксированному |
 | `RemoteEliminationTests.HostConcludesNewlyEliminated` (контроллер без сцены, фиктивный `ITurnAuthority`) | `eliminatedBefore = {}`, у игрока c `IsEliminated = true` → `ConcludeRemoteTurn` → `OnPlayerEliminated(c)` один раз |
 | `…ClientDoesNotSetGameOver` | `IsLeaseHolderClient = true`, `EliminatePlayer(last enemy)` → `_gameOver == false`, `RequestAutoSubmit(final:true)` вызван |
-| `FinalTurnEndToEndTests` (Loopback + две фиктивные машины-применителя) | клиент: выбывание последнего соперника → `RequestAutoSubmit(final)` → `Capture` (самопроверка проходит) → `TurnSubmitted(Final)` → хост `AcceptSubmission` → `TurnAccepted` → ровно один `MatchFinished`; `AdvanceAfterRemoteTurn` не вызван; `PublishCanon` после этого не вызван |
+| `FinalTurnEndToEndTests` (Loopback + две фиктивные машины-применителя) | клиент: выбывание последнего соперника → `RequestAutoSubmit(final)` → `Capture` (самопроверка проходит) → `TurnSubmitted(Final)` → хост `AcceptSubmission` → `TurnAccepted` (`AcceptedCanonSeq == 0`) → ровно один `MatchFinished`; `AdvanceAfterRemoteTurn` не вызван; `PublishCanon` и `CommitCanon` после этого не вызваны; `LastPublished` — тот же конверт, что `lease.StartCanon` (тот же `CanonSeq`), и `TryAccept(LastPublished, Settled)` на клиенте даёт не `Rejected` |
+| `FinalTurnReconnectTests.ReturnAfterFinishGetsResultOnly` (Loopback) | матч окончен (`finished != null`); `TrySendFinished(peer)` для не-арендатора с `LastAppliedCanonSeq` меньше `LastPublished` → `true`; отправлен ровно один `MatchFinished`, `CanonUpdate` и `LeaseGranted` не отправлены |
+| `…HolderRetryAfterFinish` | арендатор сдал финальный ход, ответ потерян, матч окончен → тот же `TurnSubmitted` снова → тот же `TurnAccepted` из журнала; `TrySendFinished` → `MatchFinished`; применение и `ConcludeRemoteTurn` — по одному разу |
+| `…UnknownSubmissionAfterFinishIgnored` | матч окончен, `TurnSubmitted` с новым `SubmissionId` → ответа нет, исключения нет, применения нет |
+| `…ClientShowsResultOnce` | клиент получает `MatchFinished` дважды → попап один; `pending == null`, `myLease == null` |
 | существующие `HotseatTurnFlowTests` (выбывание/награды хотсита) | зелёные |
 
 ## 6. Ожидаемый результат
@@ -162,6 +198,7 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
 ## 7. Критерии приёмки
 - [ ] Офлайн-сейв законченного матча по-прежнему невозможен (тест `SettledRejectsOneSurvivor`).
 - [ ] `FinalTurnSubmission` используется только в `RequestAutoSubmit(final:true)` и приёме этой отправки (поиск).
+- [ ] `CommitCanon` в обработчике принятия хода стоит под условием `!ctx.Msg.Final` (поиск `CommitCanon(`).
 - [ ] Тесты §5 зелёные; хотсит-тесты зелёные.
 
 ## 8. Ручная проверка (владелец)
@@ -172,7 +209,8 @@ Dev, хост A + клиент B (+ AI, если нужен третий): B у�
 Найдена запись в постоянную коллекцию во время хода (шаг 7) → стоп.
 
 ## 10. Не делать
-Отключать проверку «≥ 2 живых» в режиме по умолчанию; объявлять итог на клиенте; выдавать онлайн-награды (S20).
+Отключать проверку «≥ 2 живых» в режиме по умолчанию; объявлять итог на клиенте; выдавать онлайн-награды (S20);
+делать финальный снимок каноном (`CommitCanon`/`LastPublished`) или рассылать его `CanonUpdate`.
 
 ## 11. Чек-лист прогресса
 - [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md

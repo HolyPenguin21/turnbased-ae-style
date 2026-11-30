@@ -70,7 +70,18 @@ namespace Game.Multiplayer
         public LeaseRecord Grant(LeaseRecord r);
         public bool TryGetSubmission(string leaseId, string submissionId, out SubmissionState state, out Game.Net.INetMessage answer);
         public void SetSubmission(string leaseId, string submissionId, SubmissionState state, Game.Net.INetMessage answer);
+        // Снимает только Active (если это она). Записи отправок НЕ удаляются до конца матча: повтор TurnSubmitted после
+        // закрытия аренды (обрыв, ветка B) получает прежний ответ, в том числе после финальной сдачи (S11b).
         public void Close(string leaseId);
+    }
+    // Что хост делает после ближайшего OnRestoreCompleted, запущенного им самим. Одно поле, null = ничего (восстановление
+    // по входящему снимку или первая загрузка). Хранит только PlayerId — объекты игроков после восстановления новые.
+    public enum HostRestoreKind { AcceptSubmission, Regrant, SkipTurn /* S18a */, ReplaceWithAi /* S18b */ }
+    public sealed class HostRestoreContext
+    {
+        public HostRestoreKind Kind; public string PlayerId;
+        public LeaseRecord Lease; public Game.Net.TurnSubmitted Msg; public MatchSnapshotEnvelope Envelope;   // AcceptSubmission
+        public Game.Saves.MatchSaveValidation Validation;                                                      // AcceptSubmission
     }
     public static class TurnLeaseRules
     {
@@ -180,25 +191,56 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
          if st == Applying → запомнить, что ответить и этому повтору; return   // ответ уйдёт после применения
          SendTo(from, answer); return                                         // повтор — тот же ответ, без применения
      lease = journal.Active
+     if lease == null || m.LeaseId != lease.LeaseId || from != peer(lease.PlayerId)
+         → SendTo(from, TurnRejected{ WrongLease или WrongSender }); return   // устаревшая/чужая отправка: без записи в
+                                                                               // журнал и БЕЗ новой аренды — иначе перевыдача
+                                                                               // стёрла бы ход действующего арендатора
      validation = m.Final ? FinalTurnSubmission : Settled          // S11b; до S11b всегда Settled
      try source = Decode(m.Envelope.SaveBytes, config, validation) catch → Reject(DecodeFailed)
      r = TurnLeaseRules.Validate(lease, m, from, peer(lease.PlayerId), source, sha256(source.Map))
      if r != null → Reject(r.Value)
      journal.SetSubmission(..., Applying, null)
      e = m.Envelope с CanonSeq = ReserveCanonSeq()      // номер зарезервирован; LastPublished НЕ меняется
-     applyContext = (lease, m, e, validation)
-     ApplyByReload(e, mayAct: false, validation)         // хост — наблюдатель для чужого хода (S12 — ApplyInPlace с тем же режимом)
-   OnRestoreCompleted (на хосте, есть applyContext):
-     CommitCanon(e)                                      // только теперь снимок — канон (переподключение и сейв видят его)
-     journal.SetSubmission(..., Accepted, TurnAccepted{...}); SendTo(арендатор, TurnAccepted)
-     если ConcludeRemoteTurn(player, lease.EliminatedBefore) → turns.AdvanceAfterRemoteTurn()
-     journal.SetSubmission(..., Completed, тот же TurnAccepted); journal.Close(lease.LeaseId)
-   Reject(reason): journal.SetSubmission(..., Rejected, TurnRejected{...}); SendTo; новая аренда:
-     e2 = PublishCanon(lease.StartCanon копия с новым seq) → новая LeaseGranted (новый LeaseId) → ApplyByReload(e2, false) у хоста
-   ошибка применения (исключение в ApplyByReload/RestorePending) → Rejected(ApplyFailed); зарезервированный номер
-     пропускается (LastPublished остался каноном начала хода); хост заново применяет lease.StartCanon из байтов
-     (ApplyByReload, mayAct: false) и в его OnRestoreCompleted — новая аренда, как в Reject
+     hostRestore = { AcceptSubmission, PlayerId = lease.PlayerId, Lease = lease, Msg = m, Envelope = e, Validation = validation }
+     ApplyByReload(e, mayAct: false, validation)         // чужой (сданный) снимок: обычный путь С фильтром дубликатов —
+                                                         // e.CanonSeq только что зарезервирован и больше LastApplied; S12 — ApplyInPlace
+   OnRestoreCompleted (хост): ctx = hostRestore; hostRestore = null; ctx == null → только шаги S10b; иначе по ctx.Kind:
+     AcceptSubmission:
+       CommitCanon(ctx.Envelope)                         // только теперь снимок — канон (переподключение и сейв видят его);
+                                                         // S11b: для финальной сдачи (ctx.Msg.Final) НЕ вызывается
+       journal.SetSubmission(..., Accepted, TurnAccepted{...}); SendTo(арендатор, TurnAccepted)
+       player = GameSession.Players.Find(p => p.PlayerId == ctx.PlayerId)   // объект ИЗ ВОССТАНОВЛЕННОГО мира, не старый
+       если turns.ConcludeRemoteTurn(player, ctx.Lease.EliminatedBefore) → turns.AdvanceAfterRemoteTurn()
+       journal.SetSubmission(..., Completed, тот же TurnAccepted); journal.Close(ctx.Lease.LeaseId)
+     Regrant:                                            // мир хоста уже на e2 — только теперь арендатор получает аренду
+       если journal.Active != ctx.Lease → ничего (аренду за время отката сняли: S18a/S18b)
+       SendTo(арендатор, LeaseGranted{ ctx.Lease.LeaseId, ctx.Lease.BaseCanonSeq, deadline = 0 /* S18a: считается здесь */,
+                                       ctx.Lease.StartCanon })
+   Reject(reason):                                       // сюда попадает только отправка арендатора по активной аренде
+     journal.SetSubmission(..., Rejected, TurnRejected{...}); SendTo(арендатор, TurnRejected); RegrantLease(lease)
+   RegrantLease(lease):                                  // единственный путь повторной выдачи (отказ, ошибка применения, S11c ветка C)
+     e2 = PublishCanon(копия lease.StartCanon с новым seq)
+     newLease = journal.Grant(копия lease с LeaseId = Guid, BaseCanonSeq = e2.CanonSeq, StartCanon = e2)
+     hostRestore = { Regrant, PlayerId = lease.PlayerId, Lease = newLease }
+     MatchSnapshotService.RestoreHostCanon(e2)           // откат СВОЕГО мира к СВОЕМУ канону — не ApplyByReload (см. ниже)
+     // LeaseGranted здесь НЕ отправляется: его шлёт ветка Regrant после OnRestoreCompleted. Иначе быстрый клиент сдал бы
+     // ход, пока хост ещё восстанавливает e2, и приём сдачи начался бы поверх незаконченного восстановления.
+     // Пока идёт откат, journal.Active = newLease: повтор старой отправки получает TurnRejected(WrongLease) без перевыдачи.
+   ошибка применения сданного хода (исключение в ApplyByReload/RestorePending; S12 — после отката на перезагрузку) →
+     lease = hostRestore.Lease (аренда этой отправки); hostRestore = null;
+     journal.SetSubmission(..., Rejected, TurnRejected{ApplyFailed}); SendTo(арендатор, TurnRejected); RegrantLease(lease).
+     Зарезервированный номер пропускается; LastPublished остался каноном начала хода; RestoreHostCanon(e2) возвращает мир
+     хоста к канону начала хода (одно восстановление, а не два).
    ```
+   **Откат хоста ≠ входящий снимок.** После `RegrantLease` хост уже применил `e2`: `LastAppliedCanonSeq == e2.CanonSeq`, а `e2`
+   — `StartCanon` новой аренды. Следующий откат к `StartCanon` (ошибка применения, таймаут S18a, замена на AI S18b) через
+   `ApplyByReload` вернул бы `IgnoredDuplicate`: восстановления нет, `OnRestoreCompleted` не наступает, AI не запускается,
+   ход не переходит. Поэтому хост возвращает **свой** мир к **своему** канону только через `MatchSnapshotService.RestoreHostCanon`
+   (S10b) — он не применяет фильтр дубликатов. `ApplyByReload`/`ApplyInPlace` без флага — только для чужих снимков:
+   `CanonUpdate` и `LeaseGranted` у клиента, сданный ход (`TurnSubmitted`) у хоста.
+   `hostRestore` присваивается **до** вызова применения (S12 может завершить восстановление синхронно, внутри вызова).
+   Если `hostRestore != null` (идёт другое восстановление хоста), новый откат (S18a, S18b) не начинать: отложить и после
+   `OnRestoreCompleted` проверить условие заново (аренда могла закрыться принятием хода).
 7. **`TurnLeaseRules.Validate`:**
    ```text
    msg.LeaseId != lease.LeaseId                     → WrongLease
@@ -224,7 +266,11 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
 | `…ApplyingDuplicateWaits` | повтор приходит, пока `Applying` → ответа нет; после `OnRestoreCompleted` → два одинаковых `TurnAccepted` |
 | `…AcceptedOnlyAfterRestore` | `TurnAccepted` не отправлен до вызова `OnRestoreCompleted` |
 | `…LastPublishedUnchangedUntilRestore` | отправка в `Applying`, применение ещё идёт → `LastPublished` = канон начала хода; после `OnRestoreCompleted` → новый снимок; при ошибке применения `LastPublished` не меняется вовсе |
-| `…RejectedGivesNewLease` | неверный `BaseCanonSeq` → `TurnRejected` + `LeaseGranted` с новым LeaseId и seq > прежнего |
+| `…RejectedGivesNewLease` | неверный `BaseCanonSeq` → `TurnRejected`; после `OnRestoreCompleted` — `LeaseGranted` с новым LeaseId и seq > прежнего; `journal.Active.StartCanon.CanonSeq` = seq новой аренды |
+| `…ApplyFailedAfterRegrantRestoresHost` (фиктивный применитель: считает восстановления хоста, `LastAppliedCanonSeq` ведёт как S10b, фильтр дубликатов как S10a) | отказ → повторная выдача (`e2` применён, `LastApplied == e2.seq`) → верная отправка, применение бросает → `TurnRejected(ApplyFailed)`; откат хоста **выполнен** (счётчик +1, `OnRestoreCompleted` вызван), новая `LeaseGranted`; результата `IgnoredDuplicate` не было |
+| `…RegrantLeaseSentAfterHostRestore` (фиктивный применитель, `OnRestoreCompleted` вызывается тестом вручную) | отказ → `TurnRejected` отправлен, `LeaseGranted` **ещё не** отправлен; вызвать `OnRestoreCompleted` → ровно одна `LeaseGranted` с `LeaseId == journal.Active.LeaseId` и `Envelope.CanonSeq == journal.Active.BaseCanonSeq` |
+| `…StaleSubmissionDoesNotRegrant` | активна аренда L2; приходит `TurnSubmitted` по старой L1 (и отдельно — от чужого peer) → `TurnRejected(WrongLease / WrongSender)`; `LeaseGranted` не отправлен, `journal.Active` остаётся L2 |
+| `…JournalKeepsAnswerAfterClose` | ход принят, аренда закрыта (`Active == null`) → та же отправка снова → тот же `TurnAccepted`, `ConcludeRemoteTurn` второй раз не вызван |
 | `OnEndTurnOnlineTests` (образец `HotseatTurnFlowTests.Controller`, фиктивный `ITurnAuthority` с `TrySubmitLocalTurn = true`) | `OnEndTurnClicked` (через рефлексию, как в тестах проекта) → `AdvanceToNextPlayer` не вызван, `Phase == ExternalTurn` |
 | существующие тесты боя, ПВО, испытаний, хотсита | зелёные (офлайн не изменился) |
 
@@ -235,6 +281,8 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
 - [ ] `grep -n "NotSupportedException" Assets/Scripts/Turns/GameTurnController.cs` — пусто.
 - [ ] Номер канона присваивает только `PublishCanon` (поиск присваиваний `CanonSeq`).
 - [ ] `TurnAccepted` отправляется только из обработчика `OnRestoreCompleted`.
+- [ ] Повторная выдача аренды — только `RegrantLease`; откат мира хоста — только `RestoreHostCanon` (поиск `ApplyByReload(` в
+  `OnlineTurnCoordinator`: только приём `CanonUpdate`/`LeaseGranted` у клиента и сданного хода у хоста).
 - [ ] Тесты §5 зелёные; регрессий нет.
 
 ## 8. Ручная проверка (владелец)
@@ -246,7 +294,8 @@ Dev, хост A + клиент B + AI: ход A → B видит начало х
 сценарии → стоп с выводом причины.
 
 ## 10. Не делать
-Давать клиенту нумеровать каноны; отвечать `TurnAccepted` до восстановления; второй путь конца хода, кроме `AdvanceToNextPlayer`.
+Давать клиенту нумеровать каноны; отвечать `TurnAccepted` до восстановления; второй путь конца хода, кроме `AdvanceToNextPlayer`;
+откатывать мир хоста через `ApplyByReload` (только `RestoreHostCanon`); хранить объект игрока между восстановлениями.
 
 ## 11. Чек-лист прогресса
 - [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md

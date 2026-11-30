@@ -69,9 +69,11 @@ namespace Game.Multiplayer
         // Снимок в текущей сцене (canonSeq = 0; номер даёт только хост в PublishCanon, S10b)
         public static MatchSnapshotEnvelope Capture(Game.Turns.SnapshotPhase phase, string leaseHolderPlayerId);
         public enum AcceptResult { Accepted, IgnoredDuplicate, Rejected }
-        // Проверки Protocol.md §5 по порядку; при Accepted — декодированный источник с уже применённым OnlineControlMapper
+        // Проверки Protocol.md §5 по порядку; при Accepted — декодированный источник с уже применённым OnlineControlMapper.
+        // hostRollback = true — явный откат мира хоста к его же канону (S10b RestoreHostCanon): фильтр дубликатов
+        // (первая проверка шага 6) пропускается, все остальные проверки те же. Входящие снимки — всегда false.
         public static AcceptResult TryAccept(MatchSnapshotEnvelope e, Game.Saves.MatchSaveValidation validation,
-            out Game.Setup.IMatchRestoreSource source, out string error);
+            out Game.Setup.IMatchRestoreSource source, out string error, bool hostRollback = false);
     }
 }
 ```
@@ -127,7 +129,7 @@ namespace Game.Multiplayer
    ```
 6. **`TryAccept`** (порядок — Protocol.md §5):
    ```text
-   if e.CanonSeq <= LastAppliedCanonSeq → IgnoredDuplicate (без CanonRequest)
+   if !hostRollback && e.CanonSeq <= LastAppliedCanonSeq → IgnoredDuplicate (без CanonRequest)
    if e.MatchId != NetMatchContext.MatchId → Rejected
    if e.SchemaHash != MatchSaveSchema.Hash → Rejected
    if Sha256(e.SaveBytes) != e.Sha256 → Rejected
@@ -148,6 +150,8 @@ namespace Game.Multiplayer
 | `SnapshotPerspectiveTests.ForeignPerspectivePasses` | фикстура `MatchSaveIntegrationTests`: зритель машины A, текущий B → `Capture(perspective: B)` → `Decode` без ошибок |
 | `…OwnPerspectiveFails` | то же без параметра (перспектива A) → `Decode` бросает «perspective … mismatched» |
 | `SnapshotEnvelopeTests.DuplicateIgnored` | `LastApplied = 5`, конверт seq 5 → `IgnoredDuplicate` |
+| `…HostRollbackSkipsDuplicateFilter` | `LastApplied = 5`, верный конверт seq 5, `hostRollback: true` → `Accepted`; тот же конверт с `hostRollback: false` → `IgnoredDuplicate` |
+| `…HostRollbackStillChecksHash` | `hostRollback: true`, неверный sha256 → `Rejected` |
 | `…WrongMatchOrHashRejected` | неверный matchId / schemaHash / sha256 → `Rejected` |
 | `…PerspectiveMismatchRejected` | `PerspectivePlayerId` ≠ текущему в снимке → `Rejected` |
 | `MatchSaveSchemaHashUnchangedTest` | значение `MatchSaveSchema.Hash` = зафиксированному в тесте до правок |

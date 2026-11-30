@@ -66,9 +66,24 @@ namespace Game.UI
 5. **Истечение у арендатора** (клиент или хост для своего человека): `TurnAuthority.RequestAutoSubmit(final: false)` (S11b) —
    сдаст ход, как только `CanSaveMatch` истинно; во время боя — дождаться его конца. Хост для своего человека: тот же метод
    вызывает `OnEndTurnClicked`-путь (`AdvanceToNextPlayer`). Второй реализации автосдачи нет.
-6. **Жёсткий срок на хосте:** дедлайн + 90 с без `TurnSubmitted` → `LeaseRevoked(Timeout)` арендатору → хост применяет канон
-   начала хода (`lease.StartCanon`, повторно декодируя байты) → ход пропущен: `ConcludeRemoteTurn` + `AdvanceAfterRemoteTurn`
-   → системное сообщение «<ник>'s turn timed out». Клиент по `LeaseRevoked` сбрасывает аренду и неподтверждённую отправку.
+6. **Жёсткий срок на хосте:** дедлайн + 90 с без `TurnSubmitted` → ход пропускается. Откат мира хоста — **только**
+   `MatchSnapshotService.RestoreHostCanon` (S10b): аренда могла быть выдана повторно (S11a `RegrantLease`), тогда хост уже
+   применил `lease.StartCanon`, и `ApplyByReload` вернул бы `IgnoredDuplicate` — `OnRestoreCompleted` не наступил бы, ход не
+   перешёл бы.
+   ```text
+   OnHardDeadline(lease):                                       // проверка в Update хоста
+     если hostRestore != null → отложить (S11a: проверить заново после OnRestoreCompleted)
+     если journal.Active != lease или по этой аренде есть запись отправки → ничего (ход уже сдан)
+     SendTo(арендатор, LeaseRevoked{ lease.LeaseId, Timeout }) (если подключён); journal.Close(lease.LeaseId)
+     hostRestore = { SkipTurn, PlayerId = lease.PlayerId, Lease = lease }
+     MatchSnapshotService.RestoreHostCanon(lease.StartCanon)    // повторно декодирует байты; фильтр дубликатов не применяется
+   OnRestoreCompleted, ctx.Kind == SkipTurn (ветка в диспетчере S11a):
+     player = GameSession.Players.Find(p => p.PlayerId == ctx.PlayerId)       // объект восстановленного мира
+     ChatBridge.PostSystem("<ник>'s turn timed out")
+     если turns.ConcludeRemoteTurn(player, ctx.Lease.EliminatedBefore) → turns.AdvanceAfterRemoteTurn()
+   ```
+   Клиент по `LeaseRevoked` сбрасывает аренду и неподтверждённую отправку. `TurnSubmitted` по закрытой аренде, пришедший
+   позже, отклоняется обычной проверкой (`WrongLease`), новая аренда не выдаётся (аренды уже нет).
 
 ## 5. Тесты
 | Тест | Дано → Действие → Ожидание |
@@ -76,6 +91,8 @@ namespace Game.UI
 | `TurnTimerStateTests.PauseKeepsRemaining` | 120 с, через 30 с пауза на 60 с, затем Resume → остаток 90 с |
 | `…ExpiredOnlyWhenRunning` | остаток 0 на паузе → `Expired == false` |
 | `TurnTimeoutTests.HostRevokesAfterGrace` (Loopback, фиктивный применитель) | клиент не сдаёт; now = дедлайн + 90 001 → `LeaseRevoked(Timeout)`, ход продвинут один раз |
+| `…TimeoutAfterRegrant` (фиктивный применитель с фильтром дубликатов S10a и `LastAppliedCanonSeq` S10b) | отказ → `RegrantLease` (хост применил `e2`, `LastApplied == e2.seq`) → клиент молчит → дедлайн + 90 001 → откат хоста **выполнен** (`OnRestoreCompleted` вызван), `ConcludeRemoteTurn` и `AdvanceAfterRemoteTurn` — по одному разу; `IgnoredDuplicate` не возникал |
+| `…LateSubmitAfterTimeoutRejected` | после таймаута приходит `TurnSubmitted` по старой аренде → `TurnRejected(WrongLease)`, новой `LeaseGranted` нет, применения нет |
 | `…AutoSubmitOnExpiry` | истёк таймер у клиента, `CanSaveMatch` истинно → `TurnSubmitted` отправлен |
 
 ## 6. Ожидаемый результат
