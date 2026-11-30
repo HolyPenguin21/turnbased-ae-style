@@ -293,6 +293,49 @@ MonoBehaviour:
     defenseGain: 0
   resourceActionButtonPrefab: {fileID: 1960000000000010006, guid: d9be805d2651fbd9d4f84b4d48ee002c, type: 3}
   facilityMarkerPrefab: {fileID: 100002, guid: 94145d62198a4254392b0bc4953c1006, type: 3}
+  growthFacilityAlternatives:
+  - {fileID: 21300000, guid: 051143da1bd65917b8826dbaf1709078, type: 3}
+  - {fileID: 21300000, guid: 6ee37db7883756d2adefa6537dd43dab, type: 3}
+  growthHuman:
+  - {fileID: 21300000, guid: e9d8b64a1d7d5a7995ce8c7d952704f9, type: 3}
+  - {fileID: 21300000, guid: 6848a035cf1350eeac23622fd6465ad9, type: 3}
+  - {fileID: 21300000, guid: 1b33696f06dd55f0a3d020c6b8c2ee6f, type: 3}
+  - {fileID: 21300000, guid: 36c4898b2a17568181e4a16fc9c74841, type: 3}
+  growthEnergy:
+  - {fileID: 21300000, guid: 93c7811e03725421b43c1de7901735a1, type: 3}
+  - {fileID: 21300000, guid: 98d9784a1d605f4e94aae0fe00e9fcd0, type: 3}
+  - {fileID: 21300000, guid: 6acee1c1db735a63803049457728f4a4, type: 3}
+  - {fileID: 21300000, guid: 714f9b6ba66851e0b772407f561c26e3, type: 3}
+  growthMaterials:
+  - {fileID: 21300000, guid: 1fac1ca71c7059c2af9afe89cc592e36, type: 3}
+  - {fileID: 21300000, guid: 5cf4cf1aed3f52058de2784f66e17868, type: 3}
+  - {fileID: 21300000, guid: 6254d570feb653438c53e173ae60bf4a, type: 3}
+  - {fileID: 21300000, guid: 612c814aadc2571583ccad0c3f4ba2ac, type: 3}
+  growthTech:
+  - {fileID: 21300000, guid: 6648ab67e1a556bcb7781db06b514286, type: 3}
+  - {fileID: 21300000, guid: b8b1382e0e345d2497bac134d4fdae49, type: 3}
+  - {fileID: 21300000, guid: 3be0d2c2b3a156d697ed64196d751f67, type: 3}
+  - {fileID: 21300000, guid: e9e449d59d0e5e09a4daec32f434940c, type: 3}
+  growthCitadelHousing:
+  - {fileID: 21300000, guid: dafde27b6021512aba871343a1318def, type: 3}
+  - {fileID: 21300000, guid: 14568cea3507515483c37b1f3ee30c58, type: 3}
+  - {fileID: 21300000, guid: e26cfe05ee575f6e8adf4e28ded492a6, type: 3}
+  - {fileID: 21300000, guid: 9a2f63236c745aafbd4583ebf683fa93, type: 3}
+  growthCitadelWarehouses:
+  - {fileID: 21300000, guid: 90bbaf94a8d2550b989bf246aac6e5ba, type: 3}
+  - {fileID: 21300000, guid: def44f611cdc561996bdb64dc3da23d5, type: 3}
+  - {fileID: 21300000, guid: dcf8b2821c0f54179eeef2f4128e3326, type: 3}
+  - {fileID: 21300000, guid: d2a3611fe5a758ef9bad6609b972fa77, type: 3}
+  growthCitadelWorkshops:
+  - {fileID: 21300000, guid: 2adbc8fee00f52dd8487ebfe567cb09f, type: 3}
+  - {fileID: 21300000, guid: 4515bc7295235654940fae4c2382cb32, type: 3}
+  - {fileID: 21300000, guid: 19793417d60e55a9b951f561c055ee17, type: 3}
+  - {fileID: 21300000, guid: bcd60d5765425579b1bad1a432140420, type: 3}
+  growthCableMaterial: {fileID: 0}
+  growthContactShadow: {fileID: 21300000, guid: 6c12a00cac2a55ff938e6c9c0ecec281, type: 3}
+  growthExtractionScale: 0.8
+  growthCitadelScale: 0.84
+  growthDecorationTint: {r: 0.97, g: 0.96, b: 0.94, a: 0.9}
   resourceSiteStructurePoints: 6
   resourceSiteDefense: 2
   resourceSiteFate: 1

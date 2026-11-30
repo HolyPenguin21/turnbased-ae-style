@@ -131,7 +131,7 @@ namespace Game.Multiplayer
    ```text
    if !hostRollback && e.CanonSeq <= LastAppliedCanonSeq → IgnoredDuplicate (без CanonRequest)
    if e.MatchId != NetMatchContext.MatchId → Rejected
-   if e.SchemaHash != MatchSaveSchema.Hash → Rejected
+   if e.SchemaHash != MatchSaveSchema.Hash → Rejected   // строго текущий; LegacyV2Hash — только офлайн-файлы (Protocol.md §2)
    if Sha256(e.SaveBytes) != e.Sha256 → Rejected
    try source = MatchSaveCodec.Decode(e.SaveBytes, config, validation) catch → Rejected
    if source.MatchId != e.MatchId || source.Turn.CurrentPlayerId != e.PerspectivePlayerId → Rejected

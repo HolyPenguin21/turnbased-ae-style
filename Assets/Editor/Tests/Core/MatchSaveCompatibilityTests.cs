@@ -17,14 +17,20 @@ namespace Game.EditorTests
         [Test]
         public void FormatHashDescribesFieldsAndEnumNumbersOfTheWholeFile()
         {
-            string text = MatchSaveSchema.Describe(typeof(MatchSaveEnvelope), typeof(MatchSaveData));
+            string text = MatchSaveSchema.Describe(typeof(MatchSaveEnvelope), typeof(MatchSaveDataWithGrowth));
             Assert.That(text, Does.Contain("type Game.Saves.MatchUnitData{"));
             Assert.That(text, Does.Contain("source:System.String;"));
             Assert.That(text, Does.Contain("typeTags:list<" + typeof(UnitTypeTag).FullName + ">;"));
             Assert.That(text, Does.Contain("enum " + typeof(BattleRow).FullName + ":Int32;"));
             foreach (string name in System.Enum.GetNames(typeof(BattleRow)))
                 Assert.That(text, Does.Contain(";" + name + "=" + (int)System.Enum.Parse(typeof(BattleRow), name)));
-            Assert.That(MatchSaveSchema.Hash, Is.EqualTo(MatchSaveSchema.Compute(typeof(MatchSaveEnvelope), typeof(MatchSaveData))));
+            Assert.That(text, Does.Contain("growth:" + typeof(Game.Map.MapGrowth.SavedState).FullName + ";"));
+            Assert.That(MatchSaveSchema.Hash, Is.EqualTo(MatchSaveSchema.Compute(typeof(MatchSaveEnvelope), typeof(MatchSaveDataWithGrowth))));
+            // The original v2 file stays readable offline; it is never the written identity.
+            Assert.That(MatchSaveSchema.LegacyV2Hash, Is.Not.EqualTo(MatchSaveSchema.Hash));
+            Assert.That(MatchSaveSchema.ReadablePayload(MatchSaveSchema.LegacyV2Hash), Is.EqualTo(typeof(MatchSaveData)));
+            Assert.That(MatchSaveSchema.ReadablePayload(MatchSaveSchema.Hash), Is.EqualTo(typeof(MatchSaveDataWithGrowth)));
+            Assert.That(MatchSaveSchema.ReadablePayload(new string('0', 64)), Is.Null);
             Assert.That(MatchSaveSchema.Hash, Has.Length.EqualTo(64));
             Assert.That(MatchSaveSchema.Compute(typeof(MatchSaveEnvelope)), Is.Not.EqualTo(MatchSaveSchema.Hash));
         }

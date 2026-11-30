@@ -110,9 +110,10 @@ namespace Game.Map
             if (sprite == null)
                 return;
 
-            bool targetVisible = CanShowGrowth(entry.Target);
-            bool sourceVisible = targetVisible && CanShowGrowth(entry.Source);
-            bool visible = targetVisible && (!MapGrowth.IsCitadel(entry.Kind) || sourceVisible);
+            // One rule for every kind (owner, 2026-11-30): growth is content of the hex it stands
+            // on and shows whenever that hex is seen, whether or not its source hex is.
+            bool visible = CanShowGrowth(entry.Target);
+            bool sourceVisible = visible && CanShowGrowth(entry.Source);
             if (!growthVisuals.TryGetValue(entry, out var visual))
             {
                 if (!visible)

@@ -14,8 +14,18 @@ namespace Game.Saves
     // removing a member changes the meaning of old files). Nothing here is maintained by hand.
     internal static class MatchSaveSchema
     {
-        private static string hash;
-        internal static string Hash => hash ??= Compute(typeof(MatchSaveEnvelope), typeof(MatchSaveData));
+        private static string hash, legacyV2Hash;
+        // The one identity of the CURRENT file structure: what every save is written with and
+        // what multiplayer compares (build hash, snapshots). Online never accepts another one.
+        internal static string Hash => hash ??= Compute(typeof(MatchSaveEnvelope), CurrentPayload);
+        internal static Type CurrentPayload => typeof(MatchSaveDataWithGrowth);
+        // Original v2 structure before map growth (2026-11-30). Offline save files only: a read
+        // path adds a superseded structure here instead of replacing Hash.
+        internal static string LegacyV2Hash => legacyV2Hash ??= Compute(typeof(MatchSaveEnvelope), typeof(MatchSaveData));
+
+        // The payload type a save file with this structure hash is read as, or null.
+        internal static Type ReadablePayload(string schemaHash) =>
+            schemaHash == Hash ? CurrentPayload : schemaHash == LegacyV2Hash ? typeof(MatchSaveData) : null;
 
         internal static string Compute(params Type[] roots)
         {

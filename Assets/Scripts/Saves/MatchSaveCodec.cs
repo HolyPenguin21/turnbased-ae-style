@@ -56,7 +56,8 @@ namespace Game.Saves
         public MatchPresentationData presentation;
     }
 
-    // Keep the original v2 DTO and hash readable alongside the growth payload.
+    // Current payload (MatchSaveSchema.CurrentPayload); the base class stays the readable
+    // original v2 structure (MatchSaveSchema.LegacyV2Hash).
     [Serializable] internal sealed class MatchSaveDataWithGrowth : MatchSaveData
     {
         public MapGrowth.SavedState growth;
@@ -69,10 +70,6 @@ namespace Game.Saves
         internal const int SchemaVersion = 2;
         internal const string DifferentFormatMessage = "This save was created by a different version of the game and cannot be loaded.";
         internal const string Format = "turnbased-ae-match";
-        private static readonly Lazy<string> GrowthSchema = new Lazy<string>(() =>
-            MatchSaveSchema.Compute(typeof(MatchSaveEnvelope), typeof(MatchSaveDataWithGrowth)));
-        internal static string GrowthSchemaHash => GrowthSchema.Value;
-
         private static UTF8Encoding Utf8 => new UTF8Encoding(false, true);
 
         internal static byte[] Capture(GameConfig config, HexMap map, GameTurnController turns, HexSelectionController selection)
@@ -95,7 +92,7 @@ namespace Game.Saves
             string payload = MatchSaveJson.Serialize(data);
             var envelope = new MatchSaveEnvelope
             {
-                version = SchemaVersion, format = Format, schemaHash = GrowthSchemaHash,
+                version = SchemaVersion, format = Format, schemaHash = MatchSaveSchema.Hash,
                 matchId = data.matchId, savedUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
                 summary = SlotSummary(data.turn.Round, turns.CurrentPlayer, GameSession.Players),
                 payload = payload, payloadSha256 = Sha256(payload),
@@ -116,7 +113,7 @@ namespace Game.Saves
             // silently replaced by an older backup (AtomicJsonFile).
             try
             {
-                MatchSaveData data = envelope.schemaHash == GrowthSchemaHash
+                MatchSaveData data = MatchSaveSchema.ReadablePayload(envelope.schemaHash) == MatchSaveSchema.CurrentPayload
                     ? MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(envelope.payload)
                     : MatchSaveJson.Deserialize<MatchSaveData>(envelope.payload);
                 if (data == null || data.matchId != envelope.matchId) throw new ArgumentException("Saved match identity mismatch.");
@@ -138,7 +135,7 @@ namespace Game.Saves
             if (version != SchemaVersion) throw new NotSupportedException(DifferentFormatMessage);
             // Before the strict shape check: another structure is unsupported, not corrupt.
             string schemaHash = MatchSaveJson.TopLevelText(json, "schemaHash");
-            if (schemaHash != MatchSaveSchema.Hash && schemaHash != GrowthSchemaHash)
+            if (MatchSaveSchema.ReadablePayload(schemaHash) == null)
                 throw new NotSupportedException(DifferentFormatMessage);
             MatchSaveJson.Validate(json, typeof(MatchSaveEnvelope));
             var envelope = MatchSaveJson.Deserialize<MatchSaveEnvelope>(json);
