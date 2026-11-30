@@ -22,9 +22,9 @@ namespace Game.Saves
             this.navigate=navigate ?? throw new ArgumentNullException(nameof(navigate));
         }
         internal static MatchSaveApplication ForScene(GameConfig config,GameTurnController turns,Action<string> navigate) =>
-            new MatchSaveApplication(Path.Combine(Application.persistentDataPath,"Matches"),config,
+            new MatchSaveApplication(Path.Combine(ProfileStorage.Root,"Matches"),config,
                 UnityEngine.Object.FindAnyObjectByType<HexMap>(),turns,UnityEngine.Object.FindAnyObjectByType<HexSelectionController>(),navigate);
-        internal static bool HasSavedMatches() => new MatchSaveStore(Path.Combine(Application.persistentDataPath,"Matches")).Slots().Length>0;
+        internal static bool HasSavedMatches() => new MatchSaveStore(Path.Combine(ProfileStorage.Root,"Matches")).Slots().Length>0;
         public IReadOnlyList<MatchSaveSlot> ListSlots()
         {
             var slots=new List<MatchSaveSlot>();

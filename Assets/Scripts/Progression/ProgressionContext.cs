@@ -15,7 +15,7 @@ namespace Game.Progression
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() { Collection = null; Rewards = null; Error = null; Notice = null; }
         public static bool Initialize(IProgressionContent content)
-            => Initialize(content, () => new CollectionProfileStore(UnityEngine.Application.persistentDataPath));
+            => Initialize(content, () => new CollectionProfileStore(ProfileStorage.Root));
 
         internal static bool Initialize(IProgressionContent content, Func<CollectionProfileStore> openStore)
         {

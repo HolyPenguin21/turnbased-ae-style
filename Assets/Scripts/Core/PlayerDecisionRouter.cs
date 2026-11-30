@@ -11,11 +11,13 @@ namespace Game.Core
         Immediate,
         // Another local human holds the screen: curtain to the owner, decide, curtain back.
         Handoff,
+        // A human at another machine decides (online). Until S13b the call sites use the AI policy.
+        Remote,
     }
 
     // Single point for "player X must decide D while it may not be X's screen". Pure routing
     // here; the curtain itself is presentation (GameTurnController registers it as IDecisionHandoff).
-    // RemoteHuman is the networking extension point and is not supported yet.
+    // A RemoteHuman decides on their own machine (Remote route); their screen is never taken here.
     public static class PlayerDecisionRouter
     {
         public static DecisionRoute Route(PlayerSetupData owner) => Route(owner, LocalSeat.Current);
@@ -23,8 +25,7 @@ namespace Game.Core
         public static DecisionRoute Route(PlayerSetupData owner, PlayerSetupData seat)
         {
             if (owner == null || owner.Control == PlayerControl.Ai) return DecisionRoute.Ai;
-            if (owner.Control == PlayerControl.RemoteHuman)
-                throw new NotSupportedException("Decisions of a remote player need the network layer.");
+            if (owner.Control == PlayerControl.RemoteHuman) return DecisionRoute.Remote;
             // No seat at all (curtain up, or a screen that never seated anyone): the owner must
             // still take the screen first, otherwise the decision would show on an open map.
             return ReferenceEquals(owner, seat) ? DecisionRoute.Immediate : DecisionRoute.Handoff;
@@ -32,7 +33,8 @@ namespace Game.Core
 
         // An interactive encounter (battle, challenge) between these owners: the local human who
         // must hold the screen first, or null when the seat already takes part (owner decision
-        // D3: a human-vs-human fight is open, both sides on one screen) or no human takes part.
+        // D3: a human-vs-human fight is open, both sides on one screen) or no local human takes
+        // part (a remote human is never handed this screen).
         public static PlayerSetupData EncounterHandoffTarget(System.Collections.Generic.IEnumerable<PlayerSetupData> owners)
             => EncounterHandoffTarget(owners, LocalSeat.Current);
 
@@ -44,8 +46,7 @@ namespace Game.Core
             {
                 if (owner == null || !owner.IsHuman) continue;
                 if (seat != null && ReferenceEquals(owner, seat)) return null;
-                if (owner.Control == PlayerControl.RemoteHuman)
-                    throw new NotSupportedException("Decisions of a remote player need the network layer.");
+                if (owner.Control == PlayerControl.RemoteHuman) continue;
                 if (first == null) first = owner;
             }
             return first;
@@ -54,8 +55,12 @@ namespace Game.Core
         // Presentation hook, set by the turn controller of the running match.
         public static IDecisionHandoff Handoff { get; set; }
 
-        // Coroutine helper: take the screen for `owner` when the route says so. `returnTo`
-        // receives the player to give the screen back to afterwards (null = nothing to return).
+        // Network hook for Remote decisions, set by the bridge (S13b); null offline.
+        public static IRemoteDecisionChannel Remote { get; set; }
+
+        // Coroutine helper: take the screen for `owner` when the route says so (Handoff only; an
+        // Immediate, Ai or Remote route does nothing). `returnTo` receives the player to give the
+        // screen back to afterwards (null = nothing to return).
         public static System.Collections.IEnumerator TakeScreenFor(PlayerSetupData owner, string reason, Action<PlayerSetupData> returnTo)
         {
             if (owner == null || Handoff == null || Route(owner) != DecisionRoute.Handoff) yield break;

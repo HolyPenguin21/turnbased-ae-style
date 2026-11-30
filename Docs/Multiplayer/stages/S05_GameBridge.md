@@ -97,6 +97,47 @@ namespace Game.Multiplayer
 }
 ```
 
+### Уточнения реализации (S05, 2026-11-30) — дополняют контракт, не меняют его
+- **`MatchStateInventory` (ответ владельца 2026-11-30):** кроме `NetMatchContext` контракт заводит ещё два статических
+  держателя — добавлены `Game.Core.ProfileStorage` → `Profile` и `Game.Multiplayer.MultiplayerServices` → `Wiring`
+  (обе без `Reset`). `NetMatchContext` → `Wiring` (как `NetPlatformRegistry`: настраивается владельцем, не пишется в
+  сейв), `reset: null`, `resetNote` — как в шаге 3. S10b: записи `MatchSnapshotService`/`TurnAuthoritySlot` — тот же вид `Wiring`.
+- **`HotseatModelTests` (ответ владельца 2026-11-30):** два старых ассерта `Assert.Throws<NotSupportedException>` для
+  `RemoteHuman` (`RouterRoutesByControlAndSeat`, `EncounterOfAnotherHumanIsHandedOverButAnOpenHumanFightIsNot`) заменены
+  на `Route == Remote` и `EncounterHandoffTarget(...) == null`; остальное в файле не менялось.
+- **`MultiplayerServices`:** `TryInitialize` при уже инициализированных сервисах — `true` без повторной инициализации.
+  Скрытый компонент — `internal sealed class MultiplayerServicesRunner` в том же файле (`HideInHierarchy`,
+  `DontDestroyOnLoad`): `Update` → `MultiplayerServices.Tick()` (`platform.Tick()`, затем `Host/Client.Tick(nowMs)`),
+  `OnApplicationQuit` → `Shutdown()`. Часы — `internal static long NowMs()` = `DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()`
+  (общие для процессов; их же получает `DevNetPlatform`, каталог лобби `null` → `DevLobbyService.DefaultDirectory()`).
+  Логи сессий — `Debug.Log("[MP] …")`. Константы: `DevArgument = "-mpdev"`, `ConnectLobbyArgument = "+connect_lobby"`,
+  `PlatformPreference = "mp.platform"`, `SteamNotRunning`.
+- **Dev-профиль:** `ProfileStorage.UseDevProfile` вызывается только для корректного `-mpid` (ненулевое целое, как у
+  `DevPlatformIdentity`); неверный `-mpid` оставляет обычный профиль, а `DevNetPlatform.TryInitialize` возвращает ошибку.
+  `UseDevProfile` сам отклоняет id, не являющийся именем папки (`ArgumentException`).
+- **Сессия — одна:** `StartHost`/`StartClient` закрывают предыдущую сессию (`Dispose` её транспорта). `StartHost` создаёт
+  `HostSession(transport, Codec, Identity.LocalPeer, Identity.DisplayName)` и вызывает `Start` (он сам вызывает `Listen`).
+  Без `TryInitialize` оба бросают `InvalidOperationException`. Вежливого прощания (`Disconnect(HostLeft)`, `Leave`) в
+  S05 нет — это S08.
+- **`Shutdown`:** обнуляет всё (включая `LaunchLobbyId`; `IsInitialized` → `false`), `Dispose` транспорта сессии,
+  `Platform.Shutdown()` (Dev — удалить свой файл лобби; Steam — покинуть лобби), уничтожает скрытый объект. Повторный
+  `TryInitialize` создаёт платформу заново. `NetMatchContext` не трогает (его закрывает `End`).
+- **`LaunchLobbyId`:** значение `+connect_lobby` из аргументов процесса, читается при каждом успешном `TryInitialize`
+  (аргументы те же) — S07 сам помнит, что по нему уже входил.
+- **`NetMatchContext`:** `Begin` копирует словарь пиров и требует непустой `localPlayerId`; `PeerOf` неизвестного →
+  `NetPeerId.None`; `PlayerOf` ищет игрока по `PlayerId` в текущем `GameSession.Players` (объекты игроков после
+  перезагрузки сцены — новые). `End()` возвращает и `EndsWithSession = true`.
+- **Шаг 7:** `TurnOrderPopupUI` — покупатели фильтруются `IsLocalHuman`, панель — по `LocalSeat` (только `LocalHuman`):
+  изменений нет. `BattleScreenUI.ShowEncounter` и `GameTurnController.Battles` (`TakeScreenFor(PresentationObserver)`) —
+  изменений нет: `EncounterHandoffTarget` пропускает удалённого, `TakeScreenFor` для `Remote` ничего не делает.
+  Замечание для S13a/S13b: инициативу за удалённого человека сейчас никто не покупает (`InitiativeCoordinatorV2`
+  покупает только за `!IsHuman`) — фактически «0 жетонов», а не политика AI.
+- Тесты сверх §5: `OnlineControlMapperTests.RemappingMovesTheLocalSeatAndSkipsNulls`,
+  `LocalSeatOnlineTests.ContextFindsPlayersAndPeersInTheSession`, `…ClearMatchEndsTheContextOnlyWhenItEndsWithTheSession`,
+  `…EndRestoresEndsWithSession`, `PlayerDecisionRouterRemoteTests.TakeScreenForARemoteOwnerDoesNothing`,
+  `ProfileStorageTests.DevProfileRejectsIdsThatAreNotAFolderName`. `ProfileStorageTests.DefaultIsPersistentDataPath`
+  требует движка (вне Unity `Application` не инициализируется) — проходит только в Unity.
+
 ## 4. Шаги
 1. **`ProfileStorage`** и замена прямых `persistentDataPath`:
    - `ProgressionContext.cs:18`: `new CollectionProfileStore(UnityEngine.Application.persistentDataPath)` → `new CollectionProfileStore(ProfileStorage.Root)`.
@@ -184,10 +225,10 @@ namespace Game.Multiplayer
 Офлайн всё как раньше; мост готов к лобби (S07).
 
 ## 7. Критерии приёмки
-- [ ] `grep -rn "using Game.Net" Assets/Scripts | grep -v "Scripts/Multiplayer/\|Scripts/UI/Multiplayer/\|Scripts/Net/"` — пусто.
-- [ ] `grep -rn "persistentDataPath" Assets/Scripts` — только `Core/ProfileStorage.cs`.
-- [ ] `grep -rn "NotSupportedException" Assets/Scripts/Core/PlayerDecisionRouter.cs` — пусто.
-- [ ] Тесты §5 зелёные; регрессий нет.
+- [x] `grep -rn "using Game.Net" Assets/Scripts | grep -v "Scripts/Multiplayer/\|Scripts/UI/Multiplayer/\|Scripts/Net/"` — пусто.
+- [x] `grep -rn "persistentDataPath" Assets/Scripts` — только `Core/ProfileStorage.cs`.
+- [x] `grep -rn "NotSupportedException" Assets/Scripts/Core/PlayerDecisionRouter.cs` — пусто.
+- [x] Тесты §5 зелёные; регрессий нет.
 
 ## 8. Ручная проверка
 Офлайн-матч, кампания, коллекция — как раньше (профиль на месте).
@@ -199,4 +240,4 @@ namespace Game.Multiplayer
 Менять `BeginPlayerTurn`; создавать UI; трогать `LocalSeat`.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 6 - [x] 7 - [x] тесты - [x] PROGRESS.md

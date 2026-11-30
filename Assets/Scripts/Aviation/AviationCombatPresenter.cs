@@ -123,7 +123,10 @@ namespace Game.Aviation
                 if (iterator.Current is AviationCombatOperation.AaDecisionRequest aa)
                 {
                     lifetime.AaDecision = aa;
-                    if (aa.Reaction.AaOwner?.IsHuman == true && aaChoicePopup != null)
+                    // A remote human's AA decision follows the AI policy until it can be asked over the
+                    // network (S13b).
+                    if (aa.Reaction.AaOwner?.IsHuman == true && aaChoicePopup != null
+                        && PlayerDecisionRouter.Route(aa.Reaction.AaOwner) != DecisionRoute.Remote)
                     {
                         // The AA owner decides, and it is never their own turn here: hotseat hands
                         // the screen to them behind the curtain and back afterwards.

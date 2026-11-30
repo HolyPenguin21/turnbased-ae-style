@@ -96,7 +96,7 @@ namespace Game.EditorTests
             Assert.That(PlayerDecisionRouter.Route(b, a), Is.EqualTo(DecisionRoute.Handoff));
             Assert.That(PlayerDecisionRouter.Route(b, null), Is.EqualTo(DecisionRoute.Handoff), "Curtain up: the owner must still take the screen.");
             var remote = Human("r"); remote.Control = PlayerControl.RemoteHuman;
-            Assert.Throws<NotSupportedException>(() => PlayerDecisionRouter.Route(remote, a));
+            Assert.That(PlayerDecisionRouter.Route(remote, a), Is.EqualTo(DecisionRoute.Remote));
         }
 
         [Test] public void EncounterOfAnotherHumanIsHandedOverButAnOpenHumanFightIsNot()
@@ -108,7 +108,7 @@ namespace Game.EditorTests
             Assert.That(PlayerDecisionRouter.EncounterHandoffTarget(new[] { ai, Ai("d") }, a), Is.Null);
             Assert.That(PlayerDecisionRouter.EncounterHandoffTarget(new[] { ai, a }, a), Is.Null, "Single player: the human is the seat.");
             var remote = Human("r"); remote.Control = PlayerControl.RemoteHuman;
-            Assert.Throws<NotSupportedException>(() => PlayerDecisionRouter.EncounterHandoffTarget(new[] { ai, remote }, a));
+            Assert.That(PlayerDecisionRouter.EncounterHandoffTarget(new[] { ai, remote }, a), Is.Null, "A remote human is never handed this screen.");
         }
 
         [Test] public void SinglePlayerDecisionIsImmediateThroughTheImplicitSeat()

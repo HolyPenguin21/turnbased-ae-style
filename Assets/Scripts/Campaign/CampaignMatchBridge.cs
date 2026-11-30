@@ -62,7 +62,7 @@ namespace Game.Campaign
         // A manual battle may commit in Game before CampaignUI exists. Keep one live receipt across
         // that scene handoff, consume it once, and never reconstruct it from saved battle history.
         private static CampaignRegionOwnershipChange? pendingOwnershipChange;
-        public static CampaignStore Store => new CampaignStore(Application.persistentDataPath);
+        public static CampaignStore Store => new CampaignStore(ProfileStorage.Root);
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() { SetController(null); pendingOwnershipChange = null; Notice = null; }
         private static void SetController(CampaignController controller)
