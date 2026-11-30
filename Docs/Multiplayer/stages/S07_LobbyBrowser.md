@@ -32,6 +32,7 @@
 |---|---|
 | `UI/Menus/MainMenuController.cs` | поле `lobbyBrowser`, `OnMultiplayerClicked`, ранняя Dev-инициализация в `Awake`, вход по приглашению |
 | `Setup/GameSetupController.cs` | `PopulateMapDropdowns` → вызов `MapOptionsDropdowns.Populate(...)` (поведение то же) |
+| `Multiplayer/MultiplayerServices.cs` | `TakeLaunchLobbyId()` — вход по `+connect_lobby` один раз за процесс (шаг 5) |
 ### Запрещено трогать
 Сцены (кнопку и окно собирает владелец), `GameSetupModel`, кампанию.
 
@@ -127,8 +128,14 @@ namespace Game.UI
    }
    ```
    В начале `Awake`: если в аргументах есть `-mpdev` — `MultiplayerServices.TryInitialize(out _)` (Dev-профиль должен
-   включиться до `ProgressionContext`, S05 шаг 2). Если `MultiplayerServices.LaunchLobbyId != null` или пришло
-   `JoinRequestedExternally` — открыть браузер и сразу `Join`. В тактическом матче приглашение показывает
+   включиться до `ProgressionContext`, S05 шаг 2). Если `MultiplayerServices.TakeLaunchLobbyId()` вернул id или пришло
+   `JoinRequestedExternally` — открыть браузер и сразу `Join`.
+   **Один раз за процесс** (правка плана 2026-11-30, после S05): `LaunchLobbyId` — аргумент процесса, S05 перечитывает его
+   при каждом `TryInitialize` и не гасит после входа, поэтому меню при каждом возврате из матча вошло бы в то же лобби.
+   В `MultiplayerServices` добавить `public static string TakeLaunchLobbyId()`: возвращает `LaunchLobbyId` и запоминает
+   (статический флаг в том же классе — запись `MultiplayerServices` в `MatchStateInventory` уже есть), что аргумент
+   использован; дальше — `null`, в том числе после `Shutdown` + повторного `TryInitialize`. Тест в `LobbyControllerTests`
+   или отдельный: второй `TakeLaunchLobbyId()` → `null`. В тактическом матче приглашение показывает
    «Finish or leave the current match to join».
 6. `MainMenuController.Update` (Space = New Game) уже не срабатывает при модальном окне (`UIFocusUtility.HasOverlay`) —
    проверить чтением; изменений не требуется.

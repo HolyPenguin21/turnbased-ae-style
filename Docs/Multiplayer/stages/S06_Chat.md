@@ -30,6 +30,8 @@
 | Файл | Что |
 |---|---|
 | `Assets/Scripts/UI/Utilities/UIFocusUtility.cs` | добавить `ConsumeEscapeThisFrame()` (см. шаг 7) |
+| `Assets/Scripts/Multiplayer/MultiplayerServices.cs` | `Shutdown()` → `ChatBridge.Stop()` (до закрытия сессии) — шаг 5 |
+| `Assets/Scripts/Setup/MatchStateInventory.cs` | запись `Game.Multiplayer.ChatBridge` → `MatchStateKind.Wiring`, без `Reset` (как `MultiplayerServices`, S05) — шаг 5 |
 ### Запрещено трогать
 Сцены и префабы (их собирает владелец по UI_Assembly.md), шрифты, `GameMenuFont`.
 
@@ -117,7 +119,9 @@ namespace Game.UI
    `ChatHistory` → заменить `Visible`.
 5. **`ChatBridge`** (Assembly-CSharp): `static ChatService Service`; `Start(session, isHost)` создаёт сервис с
    `ChatMuteList.Parse(PlayerPrefs.GetString("mp.chat.muted"))`; `SetMuted(peer, bool)` сохраняет в PlayerPrefs;
-   `Stop()` при `MultiplayerServices.Shutdown`.
+   `Stop()` при `MultiplayerServices.Shutdown` (вызов добавить в `Shutdown`, первым действием). Статическое поле
+   `Service` — запись `MatchStateInventory` вида `Wiring` без `Reset`, с комментарием «chat of the network session;
+   closed by MultiplayerServices.Shutdown» (иначе `MatchStateInventoryTests` красный). Правка плана 2026-11-30 (после S05).
 6. **`ChatPanelUI`:**
    - строки — пул из 100 `ChatMessageRowUI`, переиспользуются по кругу; формат строки:
      `[hh:mm] <color=#RRGGBB>Ник</color>: текст`; системные — `<i><color=#9A9A9A>текст</color></i>`.
@@ -158,6 +162,7 @@ namespace Game.UI
 
 ## 7. Критерии приёмки
 - [ ] Тесты §5 зелёные. - [ ] Нет UI-тестов. - [ ] `ChatService` в `Net/Core` без `UnityEngine`.
+- [ ] `MatchStateInventoryTests` зелёные (запись `ChatBridge`). - [ ] `MultiplayerServices.Shutdown` вызывает `ChatBridge.Stop`.
 
 ## 8. Ручная проверка (владелец, после сборки префаба)
 Два экземпляра Dev: чат в обе стороны; кириллица и эмодзи (после ответа на Q1); mute скрывает сообщения;

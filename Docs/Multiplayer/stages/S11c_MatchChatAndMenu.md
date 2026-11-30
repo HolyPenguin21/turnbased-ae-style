@@ -24,6 +24,7 @@
 | место удержания AI при открытом меню (найти поиском) | онлайн — не удерживать |
 | `Multiplayer/OnlineTurnCoordinator.cs` | подписки `ConnectionLost`/`MemberLost` (временное ожидание) |
 | `Multiplayer/OnlineMatchLauncher.cs` | после загрузки сцены — `ChatPanelUI.Bind` (канал Match) |
+| `UI/Multiplayer/ChatPanelUI.cs` | `Awake`: в сцене `Game` вне онлайн-матча скрыть себя (шаг 1) |
 ### Запрещено трогать
 Сцены (объект чата в HUD ставит владелец), логику хода.
 
@@ -33,7 +34,10 @@
 ## 4. Шаги
 1. **Чат в матче.** После загрузки сцены Game в онлайне: найти `ChatPanelUI` в сцене (`FindFirstObjectByType<ChatPanelUI>()`,
    null → лог и пропуск), `ChatBridge.Service.SetChannel(ChatChannel.Match)`, `Bind(service, peer => NetMatchContext.PlayerOf(peer)?.ColorIndex)`.
-   Офлайн: панель скрывает себя (`gameObject.SetActive(false)` в `Awake`, если `!MultiplayerServices.IsInitialized`).
+   Офлайн: в сцене `Game` панель скрывает себя (`gameObject.SetActive(false)` в `Awake`, если
+   `SceneManager.GetActiveScene().name == SceneNames.Game && !NetMatchContext.IsOnline`). Не `!MultiplayerServices.IsInitialized`:
+   после захода в Multiplayer и возврата в меню сервисы остаются инициализированными (S05), и чат появился бы в
+   офлайн-матче. В лобби (сцена меню) панель не скрывается. Правка плана 2026-11-30 (после S05).
    При перезагрузке сцены ради канона панель создаётся заново из сцены и снова привязывается — история приходит из
    `ChatService.Visible` (не теряется: сервис живёт в `DontDestroyOnLoad`).
 2. **Меню паузы онлайн** (`GameMenuPanelUI`):
@@ -103,6 +107,7 @@ UI-тестов нет.
 
 ## 7. Критерии приёмки
 - [ ] Тесты §5 зелёные. - [ ] Офлайн-меню работает как раньше (сохранение, выход).
+- [ ] Офлайн-матч после захода в Multiplayer и возврата в меню — панели чата нет.
 
 ## 8. Ручная проверка (владелец)
 Чат в матче в обе стороны, сворачивается в Overlay; Enter открывает чат (вне модальных окон); Save у клиента неактивна;
