@@ -41,6 +41,8 @@ namespace Game.EditorTests
                 Set(selection, "map", map);
                 Set(selection, "gameConfig", config);
                 root.SetActive(true);
+                // Edit mode never calls OnEnable on a plain MonoBehaviour; bind as OnEnable does.
+                Invoke(selection, "BindGrowthPresentation");
 
                 var viewer = new PlayerSetupData { PlayerId = "growth-viewer" };
                 SetVision(selection, viewer);
@@ -110,6 +112,9 @@ namespace Game.EditorTests
             }, _ => viewer);
             selection.RefreshGrowthVisibility();
         }
+
+        private static void Invoke(object target, string method) =>
+            target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, null);
 
         private static void Set(object target, string field, object value) =>
             target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(target, value);
