@@ -618,7 +618,12 @@ namespace Game.Map
                 BuildingData building = BuildingRegistry.FindAt(hex);
                 if (building != null && building.Visual != null)
                 {
-                    building.Visual.transform.position = map.HexToWorld(hex) + ToWorldOffset(layout.BuildingOffset);
+                    Vector3 position = map.HexToWorld(hex) + ToWorldOffset(layout.BuildingOffset);
+                    if (building.Visual.transform.position != position)
+                    {
+                        building.Visual.transform.position = position;
+                        RefreshGrowthSourcePosition(hex);
+                    }
                     liveBuildingVisible = building.Owner == VisionSystem.CurrentViewer || CurrentViewerCanRenderLiveHex(hex);
                     building.Visual.SetVisible(liveBuildingVisible);
                 }

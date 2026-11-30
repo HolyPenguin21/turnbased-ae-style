@@ -40,6 +40,56 @@ namespace Game.Map
         // handing it to the remembered-visual importer. Never hand that importer a live marker.
         public bool IsFrozenRememberedAppearance { get; private set; }
 
+        internal const float GrowthShadowOpacity = 0.44f;
+        private SpriteRenderer extractionShadow;
+
+        internal Vector3 GrowthCableAnchor => objectImage != null && objectImage.sprite != null
+            ? MapGrowthGroundAnchor(objectImage) : transform.position;
+
+        internal static Vector3 MapGrowthGroundAnchor(SpriteRenderer renderer)
+        {
+            Bounds bounds = renderer.sprite.bounds;
+            float x = renderer.flipX ? -bounds.center.x : bounds.center.x;
+            return renderer.transform.TransformPoint(new Vector3(x, bounds.min.y, 0f));
+        }
+
+        internal void ApplyExtractionGroundArt(bool mirror, Sprite shadow)
+        {
+            if (objectImage == null || objectImage.sprite == null)
+                return;
+            objectImage.flipX = mirror;
+            if (shadow == null || extractionShadow != null)
+                return;
+
+            extractionShadow = CreateGrowthShadow(objectImage, shadow);
+            int index = auxiliaryRenderers?.Length ?? 0;
+            System.Array.Resize(ref auxiliaryRenderers, index + 1);
+            auxiliaryRenderers[index] = extractionShadow;
+        }
+
+        // Fit the common soft texture to the artwork and tuck its centre under the feet.
+        internal static SpriteRenderer CreateGrowthShadow(SpriteRenderer art, Sprite shadow)
+        {
+            var node = new GameObject("Contact Shadow");
+            node.transform.SetParent(art.transform, false);
+            Bounds artBounds = art.sprite.bounds;
+            Bounds shadowBounds = shadow.bounds;
+            float width = artBounds.size.x * 1.12f / Mathf.Max(shadowBounds.size.x, 0.0001f);
+            float height = artBounds.size.y * 1.02f / Mathf.Max(shadowBounds.size.y, 0.0001f);
+            node.transform.localScale = new Vector3(width, height, 1f);
+            float x = art.flipX ? -artBounds.center.x : artBounds.center.x;
+            node.transform.localPosition = new Vector3(x - shadowBounds.center.x * width,
+                artBounds.center.y - artBounds.extents.y * 0.50f - shadowBounds.center.y * height, 0f);
+
+            var renderer = node.AddComponent<SpriteRenderer>();
+            renderer.sprite = shadow;
+            renderer.sortingLayerID = art.sortingLayerID;
+            renderer.sortingOrder = MapSortingOrder.GrowthShadow;
+            renderer.color = new Color(1f, 1f, 1f, GrowthShadowOpacity);
+            renderer.enabled = art.enabled;
+            return renderer;
+        }
+
         public void FreezeRememberedAppearance()
         {
             foreach (MapFlagAnimator flag in GetComponentsInChildren<MapFlagAnimator>(true))
@@ -132,6 +182,8 @@ namespace Game.Map
             target.sprite = source.sprite;
             target.color = source.color;
             target.sharedMaterial = source.sharedMaterial;
+            target.flipX = source.flipX;
+            target.flipY = source.flipY;
             target.sortingLayerID = source.sortingLayerID;
             target.sortingOrder = source.sortingOrder;
             target.transform.localPosition = source.transform.localPosition;

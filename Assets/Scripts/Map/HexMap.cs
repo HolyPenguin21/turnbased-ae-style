@@ -32,6 +32,9 @@ namespace Game.Map
         // edits once that layout is published rather than silently desynchronizing its view.
         private bool _terrainLayoutPublished;
         private HexMapLayout _layout;
+        private MapGrowth growth;
+        internal MapGrowth Growth => growth ??= new MapGrowth(this);
+        internal void ClearGrowth() => growth?.Reset();
         public HexMapLayout Layout => _layout?.Copy();
 
         // Rendering publishes the descriptor only after the mesh and logical data agree.
@@ -106,6 +109,7 @@ namespace Game.Map
         // Called once by HexMapGenerator right after building the mesh.
         public void SetData(int ringRadius, float radius, Dictionary<HexCoord, TerrainTypeEntry> hexData)
         {
+            ClearGrowth();
             _layout = null;
             fieldRadius = ringRadius;
             outerRadius = radius;

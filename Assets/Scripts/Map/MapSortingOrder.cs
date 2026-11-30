@@ -12,6 +12,9 @@ namespace Game.Map
         // UNDER whichever army/building marker later shares its hex, per the project owner's own
         // call, not compete with them.
         public const int EventIcon = 1;
+        public const int GrowthShadow = 1;
+        public const int GrowthCable = 1;
+        public const int GrowthDecoration = 2;
         public const int BuildingCircle = 3;
         public const int BuildingIcon = 4;
         public const int ArmyCircle = 9;

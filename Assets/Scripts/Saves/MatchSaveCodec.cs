@@ -42,7 +42,7 @@ namespace Game.Saves
             Weather = (Game.Map.MatchWeatherProfile)weather, WeatherSeed = weatherSeed,
         };
     }
-    [Serializable] internal sealed class MatchSaveData
+    [Serializable] internal class MatchSaveData
     {
         public bool settledHumanTurn;
         public string matchId;
@@ -56,6 +56,12 @@ namespace Game.Saves
         public MatchPresentationData presentation;
     }
 
+    // Keep the original v2 DTO and hash readable alongside the growth payload.
+    [Serializable] internal sealed class MatchSaveDataWithGrowth : MatchSaveData
+    {
+        public MapGrowth.SavedState growth;
+    }
+
     internal static class MatchSaveCodec
     {
         // Version 2: structure hash in place of the content fingerprint. Later structure changes
@@ -63,6 +69,10 @@ namespace Game.Saves
         internal const int SchemaVersion = 2;
         internal const string DifferentFormatMessage = "This save was created by a different version of the game and cannot be loaded.";
         internal const string Format = "turnbased-ae-match";
+        private static readonly Lazy<string> GrowthSchema = new Lazy<string>(() =>
+            MatchSaveSchema.Compute(typeof(MatchSaveEnvelope), typeof(MatchSaveDataWithGrowth)));
+        internal static string GrowthSchemaHash => GrowthSchema.Value;
+
         private static UTF8Encoding Utf8 => new UTF8Encoding(false, true);
 
         internal static byte[] Capture(GameConfig config, HexMap map, GameTurnController turns, HexSelectionController selection)
@@ -72,18 +82,20 @@ namespace Game.Saves
             var world = new MatchWorldCapture(config, GameSession.Players);
             var ai = MatchAiCodec.Capture(p => { world.IncludePlayer(p); return p.PlayerId; }, world.IncludeArmy, world.IncludeUnit, world.IncludeCard);
             var presentation = MatchPresentationCodec.Capture(selection, config, world.IncludeArmy, world.IncludeUnit, world.IncludeCard, world.IncludePlayer);
-            var data = new MatchSaveData
+            var turn = turns.CaptureTurnState();
+            map.Growth.EnsureStarted(GameSession.MatchId, turn.Round);
+            var data = new MatchSaveDataWithGrowth
             {
                 settledHumanTurn = true, matchId = GameSession.MatchId, rewardsEligible = GameSession.RewardsEligible,
                 hasCampaign = GameSession.CampaignContext != null, campaign = MatchCampaignData.Capture(GameSession.CampaignContext),
                 map = map.Layout ?? throw new InvalidOperationException("The map layout is not available."),
-                turn = turns.CaptureTurnState(), world = world.Finish(), ai = ai, presentation = presentation,
+                turn = turn, world = world.Finish(), ai = ai, presentation = presentation, growth = map.Growth.Capture(),
                 identity = MatchIdentityState.Capture(),
             };
             string payload = MatchSaveJson.Serialize(data);
             var envelope = new MatchSaveEnvelope
             {
-                version = SchemaVersion, format = Format, schemaHash = MatchSaveSchema.Hash,
+                version = SchemaVersion, format = Format, schemaHash = GrowthSchemaHash,
                 matchId = data.matchId, savedUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
                 summary = SlotSummary(data.turn.Round, turns.CurrentPlayer, GameSession.Players),
                 payload = payload, payloadSha256 = Sha256(payload),
@@ -104,8 +116,9 @@ namespace Game.Saves
             // silently replaced by an older backup (AtomicJsonFile).
             try
             {
-                MatchSaveJson.Validate(envelope.payload, typeof(MatchSaveData));
-                var data = MatchSaveJson.Deserialize<MatchSaveData>(envelope.payload);
+                MatchSaveData data = envelope.schemaHash == GrowthSchemaHash
+                    ? MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(envelope.payload)
+                    : MatchSaveJson.Deserialize<MatchSaveData>(envelope.payload);
                 if (data == null || data.matchId != envelope.matchId) throw new ArgumentException("Saved match identity mismatch.");
                 return new MatchFileRestoreSource(data, config);
             }
@@ -124,12 +137,13 @@ namespace Game.Saves
             if (version > SchemaVersion) throw new NotSupportedException("This save was created by a newer game version.");
             if (version != SchemaVersion) throw new NotSupportedException(DifferentFormatMessage);
             // Before the strict shape check: another structure is unsupported, not corrupt.
-            if (MatchSaveJson.TopLevelText(json, "schemaHash") != MatchSaveSchema.Hash)
+            string schemaHash = MatchSaveJson.TopLevelText(json, "schemaHash");
+            if (schemaHash != MatchSaveSchema.Hash && schemaHash != GrowthSchemaHash)
                 throw new NotSupportedException(DifferentFormatMessage);
             MatchSaveJson.Validate(json, typeof(MatchSaveEnvelope));
             var envelope = MatchSaveJson.Deserialize<MatchSaveEnvelope>(json);
             if (envelope == null || envelope.format != Format || string.IsNullOrWhiteSpace(envelope.matchId)
-                || envelope.schemaHash != MatchSaveSchema.Hash
+                || envelope.schemaHash != schemaHash
                 || string.IsNullOrEmpty(envelope.payload) || envelope.payloadSha256 != Sha256(envelope.payload)
                 || !DateTimeOffset.TryParseExact(envelope.savedUtc, "O", System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out _))
@@ -158,6 +172,8 @@ namespace Game.Saves
             HexMapGenerator.ValidateLayout(data.map, config);
             var graph = MatchWorldCodec.Decode(data.world, config, data.identity);
             graph.ValidateMap(data.map);
+            if (data is MatchSaveDataWithGrowth withGrowth)
+                graph.ValidateGrowth(withGrowth.growth, data.matchId, data.turn.Round, data.map);
             // Hotseat saves carry several humans (the campaign exactly one). The settled turn is
             // a living human's; the saved perspective is that current human's.
             var humans = graph.Players.Where(p => p.IsHuman).ToArray();

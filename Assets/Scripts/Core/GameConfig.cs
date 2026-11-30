@@ -128,6 +128,16 @@ namespace Game.Core
         // runtime, since its icon is baked directly onto its own Object_Image sprite rather
         // than set via MapObjectVisual.SetIcon.
         public MapObjectVisual facilityMarkerPrefab;
+
+        [Header("Map Growth Art")]
+        public Sprite[] growthFacilityAlternatives;
+        public Sprite[] growthHuman, growthEnergy, growthMaterials, growthTech;
+        public Sprite[] growthCitadelHousing, growthCitadelWarehouses, growthCitadelWorkshops;
+        public Material growthCableMaterial;
+        public Sprite growthContactShadow;
+        [Range(0.35f, 1f)] public float growthExtractionScale = 0.80f;
+        [Range(0.35f, 1f)] public float growthCitadelScale = 0.84f;
+        public Color growthDecorationTint = new Color(0.97f, 0.96f, 0.94f, 0.90f);
         // A hero-built resource site has no CardDefinition of its own to source stats from
         // (unlike a citadel/card-built Base, which now reads its own card's hitPoints/
         // defenseRating/fate — see CitadelSetupController.SpawnCitadelMarker/

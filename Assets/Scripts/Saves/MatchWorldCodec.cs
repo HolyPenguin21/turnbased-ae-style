@@ -467,6 +467,14 @@ namespace Game.Saves
             foreach (var p in players.Values)
                 if (p.CitadelHexQ.HasValue) RequireLayoutHex(hexes, new HexCoord(p.CitadelHexQ.Value, p.CitadelHexR.Value));
         }
+        internal void ValidateGrowth(MapGrowth.SavedState growth, string matchId, int round, HexMapLayout layout)
+        {
+            var types = config.mapGeneration.ResolveBiome(layout.Biome).terrainTypes
+                .Where(type => type != null).ToDictionary(type => type.ContentKey, StringComparer.Ordinal);
+            var terrain = layout.Cells.ToDictionary(cell => new HexCoord(cell.Q, cell.R), cell => types[cell.TerrainKey]);
+            MapGrowth.Validate(growth, matchId, round, buildings, terrain);
+        }
+
         private static void RequireLayoutHex(HashSet<HexCoord> hexes, HexCoord hex)
         { if (!hexes.Contains(hex)) throw Invalid("Saved content lies outside the logical map: " + hex); }
         private void ValidateMarkerContent()
@@ -507,6 +515,8 @@ namespace Game.Saves
                 ConfigureMarker(b.Visual, map, b.Hex, b.Owner, MapSortingOrder.BuildingCircle, MapSortingOrder.BuildingIcon);
                 MapFlagAnimator.ApplyFaction(b.Visual, b.Owner.Faction);
                 if (buildingIcons.TryGetValue(b, out var icon)) b.Visual.SetIcon(icon);
+                if (MapGrowth.IsExtraction(b))
+                    b.Visual.ApplyExtractionGroundArt(MapGrowth.MainArtMirrored(GameSession.MatchId, b.Hex), config.growthContactShadow);
                 if (b.IsStartingCitadel) PlayerRootRegistry.FindFor(b.Owner).SetCitadel(b.Visual);
             }
             foreach (var a in registered)
