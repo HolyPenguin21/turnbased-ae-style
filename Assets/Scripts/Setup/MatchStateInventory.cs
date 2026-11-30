@@ -216,6 +216,8 @@ namespace Game.Setup
             // The running match's hotseat curtain, set/cleared by GameTurnController OnEnable/OnDisable.
             new MatchStateEntry("Game.Core.PlayerDecisionRouter", MatchStateKind.Wiring),
             new MatchStateEntry("Game.Map.HexShaderHighlight", MatchStateKind.Wiring),
+            // Network platform factories by name, registered by the platforms (S04, S05); outlives every match.
+            new MatchStateEntry("Game.Net.NetPlatformRegistry", MatchStateKind.Wiring),
             new MatchStateEntry("Game.Audio.GameAudioManager", MatchStateKind.Presentation),
             // Whose private UI this screen shows. Never saved: a load seats the saved current human.
             new MatchStateEntry("Game.Players.LocalSeat", MatchStateKind.Presentation,

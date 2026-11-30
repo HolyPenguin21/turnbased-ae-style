@@ -94,7 +94,7 @@ namespace Game.UI
      if lobby.InGame → done(false, "The match has already started.")
      platform.Lobbies.Join(lobby.Id, (ok, info, err) =>
         if !ok → done(false, err)
-        transport = platform.CreateTransport(); MultiplayerServices.StartClient(transport)
+        transport = platform.CreateTransport(); MultiplayerServices.StartClient(transport, NetBuildInfo.Hash)
         Client.Connect(info.HostAddress, Identity.DisplayName, password == null ? null : Sha256(password), null, default)
         ждать Connected → ChatBridge.Start(Client, false); done(true)
              | Rejected(r) → Leave(); done(false, текст по r)

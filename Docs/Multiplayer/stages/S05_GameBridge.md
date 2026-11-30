@@ -69,7 +69,7 @@ namespace Game.Multiplayer
         public static Game.Net.ClientSession Client { get; }        // null у хоста
         public static bool TryInitialize(out string error);         // выбор платформы, см. шаг 2
         public static void StartHost(Game.Net.ITransport transport, string passwordHash, int maxMembers, string buildHash);
-        public static void StartClient(Game.Net.ITransport transport);
+        public static void StartClient(Game.Net.ITransport transport, string buildHash);   // → new ClientSession(transport, Codec, buildHash)
         public static void Shutdown();                              // закрыть сессию, транспорт, лобби
         public static string LaunchLobbyId { get; }                 // из +connect_lobby
     }
