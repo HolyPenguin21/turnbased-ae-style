@@ -16,19 +16,24 @@ End Turn (мышь). Нужен чату (Enter = открыть/отправи�
    попап и завершил ход». Поиском `_turnConfirmedFrame` по `Assets/` убедиться, что других читателей
    нет, затем удалить поле и три присваивания: `CompleteTurnConfirmation`,
    `ResumeSeatAfterLoad` (Handoff.cs), `ResumeGame` (Persistence.cs).
-3. Защита от Submit: кнопка, выбранная кликом мыши, остаётся `currentSelectedGameObject` у
-   `EventSystem`, и Enter (UI Submit) нажал бы её снова. В `OnEndTurnClicked()` первой строкой после
-   проверок-guard добавить снятие выделения, если выбрана именно кнопка End Turn:
+3. Защита от UI Submit. Кнопка может стать `currentSelectedGameObject` двумя путями: кликом мышью
+   и **UI-навигацией** (стрелки/Tab после клика по соседней кнопке). Enter тогда вызывает её `onClick`
+   через Submit — снятие выделения внутри `OnEndTurnClicked` сработало бы уже после активации. Поэтому
+   защита — в самом обработчике, до любых действий:
    ```csharp
-   var events = UnityEngine.EventSystems.EventSystem.current;
-   if (events != null && endTurnButton != null && events.currentSelectedGameObject == endTurnButton.gameObject)
-       events.SetSelectedGameObject(null);
+   // End Turn is a mouse action only: a keyboard Submit (Enter) on a selected button never ends the turn.
+   var kb = Keyboard.current;
+   if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) return;
    ```
-   Проверить: `UIFocusUtility.KeepFocusWithinModal` не возвращает выделение на кнопку вне модала
-   (он трогает выделение только при открытом модальном окне — подтвердить чтением кода).
-4. Если `using UnityEngine.InputSystem;` в файле больше не нужен — удалить.
-5. Кампания (`Campaign/CampaignUI.cs`) не опрашивает Enter — не трогать. Поиском `enterKey`
-   по `Assets/Scripts` убедиться, что вхождений не осталось.
+   (первой строкой `OnEndTurnClicked`, до существующих guard). Затем, после guard, снять выделение,
+   если выбрана кнопка End Turn (`EventSystem.current.SetSelectedGameObject(null)`), чтобы она не оставалась
+   целью навигации. Навигацию кнопки (`Navigation.Mode`) в рантайме не менять — это настройка сцены; если
+   владелец захочет, ставит `None` у `EndTurnButton` в сцене руками (указать в отчёте как опцию).
+   `using UnityEngine.InputSystem;` в файле остаётся (нужен этой проверке).
+4. (пусто — `using UnityEngine.InputSystem;` остаётся, см. шаг 3).
+5. Кампания (`Campaign/CampaignUI.cs`) не опрашивает Enter — не трогать. Поиском `enterKey` по
+   `Assets/Scripts/Turns/` убедиться, что вхождения остались только в guard шага 3 (S06 позже добавит
+   Enter для чата в `UI/Multiplayer/` — это не нарушение).
 6. Справка/обучение: поиском по `GameHelpCatalog`, `TutorialHint*`, `Docs/GameHelp_English_Content.md`
    проверить, что нигде не написано «Enter ends the turn» (на 2026-11-29 не найдено). Если найдётся — убрать.
 
@@ -36,7 +41,8 @@ End Turn (мышь). Нужен чату (Enter = открыть/отправи�
 Логики для EditMode-теста нет (ввод клавиатуры + UI). Тест не добавлять (правило «без UI-тестов»).
 
 ## Критерии приёмки
-- [ ] `grep -rn "enterKey\|numpadEnterKey" Assets/Scripts` — пусто.
+- [ ] В `GameTurnController.Update` нет опроса клавиатуры; в `Assets/Scripts/Turns/` `enterKey`/`numpadEnterKey`
+  встречаются только в guard `OnEndTurnClicked`.
 - [ ] `grep -rn "_turnConfirmedFrame" Assets/` — пусто.
 - [ ] compile_check без новых ошибок, test_regress без регрессий.
 
@@ -44,6 +50,8 @@ End Turn (мышь). Нужен чату (Enter = открыть/отправи�
 1. Начало хода: Enter закрывает попап «Your turn» (UI Submit) — ход НЕ завершается.
 2. В ходе: Enter ничего не делает. Клик End Turn — ход завершается.
 3. Клик End Turn → на следующем своём ходу Enter — ход не завершается.
+3а. Кликнуть любую кнопку HUD рядом с End Turn, стрелками/Tab перевести выделение на End Turn, Enter —
+    ход не завершается.
 4. Переименование армии (поле ввода) — Enter не завершает ход.
 5. Хотсит: шторка подтверждается, Enter не завершает ход.
 

@@ -51,16 +51,20 @@
      `playerId, round, leaseId`), системное сообщение чата «Turn <round>: <ник>».
    - хост, свой ход и ход AI: `TurnStarted` всем при начале хода (хук в `BeginPlayerTurn` через
      `ITurnAuthority.OnTurnStarted(player)` — добавить в интерфейс; клиент показывает `ShowForOther(player, activity)`).
-   - клиент `LeaseGranted` → `MatchSnapshotService.TryAccept` → применить (фаза AwaitingConfirmation,
-     текущий — локальный) → обычный «Your turn».
-   - клиент `TrySubmitLocalTurn`: `CanSaveMatch(out reason)` (Settled) обязателен; `Capture(Settled)` →
-     `TurnSubmitted(leaseId, envelope)`.
-   - хост `TurnSubmitted`: проверки — активная аренда с этим `leaseId`; отправитель = `PeerOf(арендатор)`;
-     фаза Settled; `currentPlayerId` = арендатор; `Round`, `PlayerOrder`, `CurrentPlayerIndex` равны выданным;
-     `TryAccept` успешен. Отказ → `TurnRejected` + повторная `LeaseGranted` с прежним каноном.
-     Успех → канон = снимок; применить у себя (перезагрузкой; S12 — на месте) с продолжением
-     «после возобновления вызвать `CompleteRemoteTurn(арендатор)`» (хранится в мосте, выполняется
-     один раз после `ResumeGame`).
+   - клиент `LeaseGranted` → `MatchSnapshotService.TryAccept` → применить с `mayAct = true` (фаза
+     AwaitingConfirmation, текущий — локальный) → обычный «Your turn». Клиент запоминает `leaseId` и `baseCanonSeq`.
+   - клиент `TrySubmitLocalTurn`: `CanSaveMatch(out reason)` (Settled) обязателен; `Capture(Settled)` (canonSeq = 0) →
+     `TurnSubmitted(leaseId, submissionId = новый Guid, baseCanonSeq, envelope)`. Снимок и `submissionId`
+     хранятся до `TurnAccepted`/`TurnRejected`; при обрыве/переподключении (S18) отправляется **тот же**
+     `TurnSubmitted` повторно.
+   - хост `TurnSubmitted` → `AcceptSubmission` — **одна операция**, строго по Protocol.md §3.4
+     («Завершение аренды»): журнал `(leaseId, submissionId)` для идемпотентности; проверки конверта **и
+     декодированного снимка** против выданной аренды (matchId, ростер, Round, PlayerOrder, CurrentPlayerIndex,
+     хеш раскладки карты, perspective = арендатор); новый `canonSeq` назначает хост после принятия;
+     `TurnAccepted` арендатору; применить у себя (перезагрузкой; S12 — на месте) с продолжением
+     «после возобновления вызвать `CompleteRemoteTurn(арендатор)`» (выполняется ровно один раз — флаг в журнале).
+     Отказ → `TurnRejected` + **новая** аренда (новый leaseId, канон начала хода с новым canonSeq).
+     Проверки вынести в чистый `TurnLeaseRules` (тестируется без Unity).
    - Устаревшие сообщения (чужой `leaseId`, старый `seq`) — отбросить с записью в лог.
 7. **Чат в матче:** `ChatPanelUI` в режиме `Overlay`, канал `Match` (объект в HUD сцены Game —
    UI_Assembly.md «ChatPanel (match)»). Остаётся в сцене при перезагрузке, история — из `ChatService`.
@@ -71,12 +75,29 @@
    не держит AI (поиском найти «AI hold while menu open» — в онлайне отключить).
 9. Отладочные флаги (`debugWatchAiTurns`, наблюдатель AI) — в онлайне игнорировать.
 10. До S18: обрыв клиента во время его аренды — хост показывает `ShowForOther(player, "Connection lost — waiting")`,
-    ждёт без таймера; переподключение по токену → повторная `LeaseGranted` с каноном начала хода.
+    ждёт без таймера; переподключение по токену → если у клиента есть неподтверждённый `TurnSubmitted` — он
+    отправляется повторно (журнал вернёт тот же ответ); иначе — новая `LeaseGranted` с каноном начала хода.
+11. **Итог матча (минимум, нужен для приёмки этапа).** Выбывание и победа случаются только на хосте
+    (`EliminatePlayer` из `BeginPlayerTurn`), а снимок при `_gameOver` не снимается. Хост через
+    `ITurnAuthority.OnPlayerEliminated(player)` / `OnMatchFinished(winner)` (вызовы в `EliminatePlayer`)
+    рассылает `PlayerEliminated` / `MatchFinished` (Protocol.md §3.10). Клиент: `PlayerEliminated` →
+    сообщение `ShowSpawnHint`-текстом и системное сообщение чата; `MatchFinished` → попап «<ник> wins» /
+    «You win» → кнопка в меню (`MultiplayerServices.Shutdown`). Награды — S20; до S20 онлайн-награды не
+    выдаются: в онлайне `EliminatePlayer` не вызывает `PublishOutcome(_accountOutcome…)` (хотсит-правило считает
+    всех людей, включая удалённых, и экран награды через `CollectionRewardUI.returnToMenu` выкинул бы хоста
+    из матча) — проверить, что экран награды не открывается ни у кого.
+12. **Библиотека** в онлайне не размещается (MP-D12, S09 шаг 9), поэтому записи в профиль коллекции во время
+    чужого или отменённого хода нет. Проверить поиском, что другого пути записи в постоянную коллекцию во время
+    хода нет (`ProgressionContext` из `Map/`, `Turns/`, `Combat/`, `Aviation/`); найден — стоп, вопрос владельцу.
 
 ## Тесты
 - `PlayerControlRulesTests`; существующие тесты боя/ПВО/испытаний — зелёные (офлайн не изменился).
-- `TurnLeaseValidationTests` (чистая логика проверки шага 6, вынести в `TurnLeaseRules.Validate(...)`):
-  чужой отправитель, другой раунд, другой индекс, фаза AwaitingConfirmation, неверный leaseId → отказ.
+- `TurnLeaseValidationTests` (`TurnLeaseRules`): чужой отправитель, другой раунд, другой индекс, фаза
+  AwaitingConfirmation, неверный leaseId, иной `baseCanonSeq`, иной ростер/раскладка карты в декодированном
+  снимке → отказ.
+- `TurnSubmissionIdempotencyTests`: ответ хоста «потерян», та же отправка пришла повторно → тот же
+  `TurnAccepted`, `CompleteRemoteTurn` (а значит `StrategicTurnEffects.EndPlayer` и переход хода) — ровно один раз;
+  после отказа новая аренда принимается клиентом (новый canonSeq > старого).
 - `OnEndTurnOnlineTests` (если фикстура контроллера позволяет): клиент не вызывает `AdvanceToNextPlayer`.
 
 ## Ручная проверка (владелец) — главный сценарий

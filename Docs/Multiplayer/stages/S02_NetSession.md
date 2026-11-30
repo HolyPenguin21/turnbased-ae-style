@@ -25,8 +25,14 @@
    строка-имя. Доставка на следующем `Poll`. Методы для тестов: `DropConnection(c)` (обрыв без
    вежливого закрытия), `SetPaused(bool)` (задержка доставки).
 3. `IPlatformIdentity.cs`: `NetPeerId LocalPeer; string DisplayName; bool IsAvailable; string UnavailableReason`.
+   `INetPlatform.cs` — одна точка доступа к платформе: `string Name; IPlatformIdentity Identity; ILobbyService Lobbies;
+   ITransport CreateTransport(); bool TryInitialize(out string error); void Tick(); void Shutdown();`.
+   `NetPlatformRegistry` (static): `Register(string name, Func<INetPlatform> factory)`, `TryCreate(name, out INetPlatform)`.
+   Причина: `versionDefines` (`STEAMWORKS_NET`) действует **только внутри** сборки `Game.Net.Steam`, поэтому
+   Assembly-CSharp не может писать `#if STEAMWORKS_NET`; Steam-сборка регистрирует себя сама (S04), мост
+   спрашивает реестр по имени (S05).
 4. `ILobbyService.cs` + DTO (`LobbyInfo { string Id; string Name; string HostName; int Players; int Max;
-   string Map; string Biome; int TimerSeconds; bool HasPassword; bool InGame; string BuildHash; string MpSaveMatchId; NetPeerId Owner; string HostAddress }`,
+   string Map; string Biome; int TimerSeconds; bool HasPassword; bool InGame; bool IsFriendLobby; string BuildHash; string MpSaveMatchId; NetPeerId Owner; string HostAddress }`,
    `LobbySearchFilter { bool ShowFull; bool ShowPassworded; }`, `enum LobbyVisibility { Public, FriendsOnly, InviteOnly }`,
    `LobbyCreateRequest`). Методы асинхронные через колбэки (без `Task`, чтобы не тащить
    синхронизацию потоков): `Create(req, Action<bool,string lobbyId,string error>)`,

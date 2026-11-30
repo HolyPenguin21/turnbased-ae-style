@@ -46,7 +46,10 @@ Protocol.md §3.2–§3.3.
    - все (включая хоста): по `MatchStart` → `NetMatchContext.Begin(...)` → `OnlineControlMapper.Apply` →
      `GameSession.SelectedMapSize/Biome/SelectedWeather` из сообщения → `MapGenerationRandomSource.UseSeed(mapSeed)`
      → `TryPrepareOnlineMatch` → `SceneLoadCurtain.LoadScene(SceneNames.Game, …)`.
-   - клиент после загрузки сцены → `MatchStartAck`. Хост ждёт ack от всех (баннер «Waiting for players
+   - клиент после загрузки сцены и генерации карты → `MatchStartAck` с полем `layoutHash` (sha256
+     сериализованного `HexMapLayout` — тем же кодеком, что сейв; добавить поле в Protocol.md §3.2). Хост сравнивает
+     со своим; несовпадение → `MatchAborted(Error, "Map generation mismatch")` всем (значит, сборки различаются
+     в обход buildHash — ошибка, а не штатная ситуация). Хост ждёт ack от всех (баннер «Waiting for players
      to load (n/m)»; таймаут 90 с → игрок считается отключившимся → правило S18; до S18 — ждать).
 5. `CitadelSetupController` — **переписать** `BeginPlayerTurn(index)` под три случая:
    | Игрок | Офлайн (как сейчас) | Онлайн-хост | Онлайн-клиент |
@@ -64,8 +67,30 @@ Protocol.md §3.2–§3.3.
 7. Конец расстановки: хост → `turnController.BeginGame()` как сейчас. Клиент → `BeginGame` **не**
    вызывается; показывается «Waiting for the host…» (`popupPanel.ShowForOther`), пока не придёт первый
    канон (S10). Проверить, что у клиента до канона ничего не стартует (AI, ходы).
+8. **Что общее, а что — только с хоста.** Общий seed синхронизирует лишь генерацию карты и расстановку
+   (всё, что идёт через `IMapGenerationRandom`). Стартовые руки (`DeckDraw` берёт `UnityEngine.Random`),
+   содержимое мира после расстановки (нейтралы, ресурсы, события — если хоть что-то идёт мимо
+   `IMapGenerationRandom`), доход и инициатива формирует **только хост**; локальная копия клиента после
+   расстановки — черновик, который целиком заменяет первый канон. Поэтому клиент до первого канона не
+   показывает руку, ресурсы и панели хода (HUD скрыт или пуст — проверить `CardHandUI`/`ResourceBarUI` при
+   `Phase` расстановки) и не принимает ввод на карте.
+
+9. **Библиотека исключена из мультиплеера (MP-D12).** Размещает события `MatchMapContentPlanner.PlanEvents`
+   (вызов — `CitadelSetupController.GenerateRandomEvents`). Сейчас Библиотека обязательна: берётся первой записью
+   с `grantsRandomCollectionCard`, под неё резервируются место в бюджете и запасной гекс. Добавить параметр
+   `bool includeCollectionRewardEvents = true`; при `false`:
+   - `library = null` (резерв места и запасного гекса не выполняется);
+   - из списка выбора исключить **все** записи с `grantsRandomCollectionCard` (сейчас фильтр `e != library` —
+     при `library == null` он пропустил бы Библиотеку в обычную выборку);
+   - верхнюю границу `target` считать по числу оставшихся записей.
+   Её место в бюджете занимает обычное событие. Значение параметра задаёт единая точка настройки расстановки
+   (`ISetupAuthority` из шага 5): офлайн — `true`, онлайн — `false` на всех машинах. Существующие вызовы и тест
+   `MatchResourcePlacementTests` используют значение по умолчанию. Продолжение MP-сейва новых событий не генерирует.
+   Остальной код Библиотеки (выдача награды, попапы, справка) не менять — без размещения он в онлайне не вызывается.
 
 ## Тесты
+- `OnlineEventPlanTests`: `includeCollectionRewardEvents: false` на нескольких seed → в плане нет ни одной записи с
+  `grantsRandomCollectionCard`; `true` → Библиотека есть, план совпадает с прежним (офлайн не изменился).
 - `MapGenerationDeterminismTests` (шаг 3) — если `HexMapGenerator.Create` требует движка, пометить
   `Extended` и проверить в Unity.
 - `OnlineRosterTests`: ростер из `LobbyState` — PlayerId уникальны, Random разрешён, контроль по peer.

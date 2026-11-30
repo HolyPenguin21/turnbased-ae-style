@@ -38,15 +38,20 @@
    `MatchSnapshotApplier`, не `FindObjectsOfType` в произвольном порядке.
 5. `Multiplayer/MatchSnapshotApplier.cs`:
    ```
-   ApplyInPlace(source, phase):
-     if (!CanApplyInPlace(out why)) → ApplyByReload        // идёт бой/анимация/модальное окно решения
+   ApplyInPlace(envelope, phase, mayAct):
+     source = Decode(envelope.saveBytes); source.Validate(config)  // ВСЯ проверка — ДО очистки сцены;
+                                                                    // отказ → сцена не тронута, CanonRequest
+     if (!CanApplyInPlace(out why)) → ApplyByReload(envelope…)      // идёт бой/анимация/модальное окно решения
      SceneLoadCurtain (короткое затемнение 0.15 с, без картинки загрузки)
      GameSession: Generation++ (существующие корутины с проверкой IsCurrent гаснут сами)
      IMatchSceneReset по списку
      MatchStateInventory.ResetForNewMatch()                 // тот же сброс, что при новом матче
-     GameSession.TryPrepareRestore(source, config, out err, phase)  // те же проверки, что при загрузке
+     GameSession.TryPrepareRestore(source, config, out err, phase, mayAct)
      MatchRestoreCoordinator.RestoreInto(...)
-     снять затемнение; любая ошибка на любом шаге → лог + ApplyByReload (тот же source)
+     снять затемнение
+     любая ошибка после очистки → лог + ApplyByReload(envelope…): источник восстановления одноразовый,
+       запасной путь ЗАНОВО декодирует байты конверта (новый source), а не переиспользует частично
+       потреблённый
    ```
    Камера, чат, сессия, `NetMatchContext` не трогаются.
 6. `MatchSnapshotService` по умолчанию вызывает `ApplyInPlace`; `PlayerPrefs "mp.debug.reloadApply"=1`
@@ -55,8 +60,10 @@
 ## Тесты
 - Unity EditMode/PlayMode-эквивалент недоступен для сцены целиком → автоматическая проверка
   эквивалентности в редакторе: debug-команда (меню `Tools/Multiplayer/Verify In-Place Apply`, только
-  `UNITY_EDITOR`) в запущенном матче: `Capture()` → `ApplyInPlace` → `Capture()`; байты снимков равны
-  (сравнить JSON после декомпрессии); 50 повторов → число объектов сцены (`FindObjectsByType<Transform>`)
+  `UNITY_EDITOR`) в запущенном матче: `Capture()` → `ApplyInPlace` → `Capture()`; сравнивается
+  **нормализованное** игровое состояние — полезная нагрузка сейва (`payload`), без полей конверта сейва
+  (`savedUtc` создаётся заново при каждом захвате, `summary`, `payloadSha256` зависит от них не должен —
+  проверить); 50 повторов → число объектов сцены (`FindObjectsByType<Transform>`)
   и подписчиков ключевых static event не растёт. Результат команды — в лог; приложить к отчёту.
 - Логические части (`CanApplyInPlace` по условиям) — EditMode-тест.
 

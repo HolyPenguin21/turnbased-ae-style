@@ -11,8 +11,17 @@
 1. Папка `Assets/Scripts/Multiplayer/`, namespace `Game.Multiplayer` (Assembly-CSharp, без asmdef).
 2. `MultiplayerServices` (static + скрытый `MonoBehaviour`-хост для `Update`, `DontDestroyOnLoad`):
    - `static bool TryInitialize(out string error)`; платформа: если `-mpdev` в аргументах ИЛИ
-     (редактор/development-сборка И `PlayerPrefs "mp.platform" == "dev"`) → Dev (S03), иначе Steam
-     (`#if STEAMWORKS_NET`, при недоступности — ошибка «Steam is not running»).
+     (редактор/development-сборка И `PlayerPrefs "mp.platform" == "dev"`) → `"dev"` (мост сам регистрирует
+     `DevNetPlatform`), иначе `"steam"` через `NetPlatformRegistry.TryCreate`. Нет регистрации (пакет не
+     установлен) или `TryInitialize` неуспешен → ошибка «Steam is not running». **Никаких `#if STEAMWORKS_NET`
+     в Assembly-CSharp** — define там не существует.
+   - **2а. Отдельный профиль на экземпляр в Dev.** Сейчас профиль коллекции, кампания и сейвы лежат прямо в
+     `Application.persistentDataPath` (`ProgressionContext` → `CollectionProfileStore`, `CampaignMatchBridge.Store`,
+     `MatchSaveApplication`). Ввести одну точку `Core/ProfileStorage.cs`: `public static string Root` —
+     по умолчанию `persistentDataPath`; при `-mpdev -mpid <n>` — `persistentDataPath/DevProfiles/<n>`
+     (создать каталог). Заменить **все** прямые обращения (поиск `persistentDataPath` по `Assets/Scripts`;
+     на 2026-11-29 — `ProgressionContext`, `CampaignMatchBridge`, `MatchSaveApplication` в двух местах)
+     на `ProfileStorage.Root`. Офлайн-путь не меняется.
    - свойства `Identity`, `Lobbies`, `Transport` (создаётся при создании/входе в лобби), `Session`
      (`HostSession` или `ClientSession`), `Codec` (`NetMessageCodec` + `NetMessages.RegisterAll`).
    - `Update` → `Lobbies.Tick()`, `Session?.Tick(nowMs)`.
