@@ -22,8 +22,12 @@
 | `NetMessages.cs` | `RegisterAll(NetMessageCodec)` |
 | `Session/SessionRoster.cs`, `Session/NetSession.cs`, `Session/HostSession.cs`, `Session/ClientSession.cs` | сессия |
 | `Assets/Editor/Tests/Net/HostClientHandshakeTests.cs`, `SessionHeartbeatTests.cs`, `SessionRelayTests.cs`, `KickTests.cs` | тесты §5 |
+### Изменить
+| Файл | Что именно |
+|---|---|
+| `Assets/Scripts/Setup/MatchStateInventory.cs` | одна запись `new MatchStateEntry("Game.Net.NetPlatformRegistry", MatchStateKind.Wiring)` (строкой, без ссылки на сборку `Game.Net`): статический реестр фабрик — проводка, настраиваемая владельцем (решение владельца 2026-11-30) |
 ### Запрещено трогать
-Код игры, сцены, пакеты; сообщения лобби, чата и матча (S06+).
+Код игры (кроме записи выше), сцены, пакеты; сообщения лобби, чата и матча (S06+).
 
 ## 3. Контракты (C#)
 ```csharp
@@ -140,7 +144,7 @@ namespace Game.Net
 
     public sealed class ClientSession : NetSession
     {
-        public ClientSession(ITransport t, NetMessageCodec codec);
+        public ClientSession(ITransport t, NetMessageCodec codec, string buildHash);   // buildHash → Hello.BuildHash
         public ClientState State { get; }
         public RejectReason? RejectedReason { get; }
         public NetPeerId LocalPeer { get; }                              // из Welcome
@@ -199,13 +203,14 @@ namespace Game.Net
    - `Kick(peer)`: `Kick` → `Close`; токен отзывается.
    - хост — член ростера со слотом 0 и своим `NetPeerId`, без соединения.
 5. **`ClientSession`:**
-   - `Connect` → `transport.Connect(address)`; на `Connected` — `Hello` (токен и `resume`).
+   - `Connect` → `transport.Connect(address)`; на `Connected` — `Hello` (`BuildHash` из конструктора, токен и `resume`).
    - `Welcome` → `State = Connected`, `LocalPeer`, `ReconnectToken`, `Connected`; `Reject` → `State = Rejected`.
    - `Ping` → `Pong`. `Disconnect` с `Reason == HostLeft` → `HostLeft` (в S11c сюда же подписывается `MatchAborted(HostLeft)`).
    - транспортный `Disconnected` без `HostLeft` или тишина 10 с → `State = Lost`, `ConnectionLost`. Сессия **ничего не
      очищает** в верхних слоях.
    - `Reconnect(resume)` → новое соединение на тот же адрес, `Hello` с тем же токеном и новым `resume`.
-6. **`NetPlatformRegistry`** — статический словарь фабрик; повторная регистрация имени заменяет фабрику.
+6. **`NetPlatformRegistry`** — статический словарь фабрик; повторная регистрация имени заменяет фабрику. Запись в
+   `MatchStateInventory` — вид `Wiring`, без `Reset` (см. «Изменить»), иначе `MatchStateInventoryTests` красный.
 
 ## 5. Тесты (`Assets/Editor/Tests/Net/`)
 | Тест | Дано → Действие → Ожидание |
@@ -229,7 +234,7 @@ namespace Game.Net
     var net = new LoopbackNetwork(); long now = 0;
     var host = new HostSession(net.Create("host", new NetPeerId(1)), Codec(), new NetPeerId(1), "H");
     host.Start(null, 4, "b");
-    var client = new ClientSession(net.Create("c", new NetPeerId(2)), Codec());
+    var client = new ClientSession(net.Create("c", new NetPeerId(2)), Codec(), "b");
     bool lost = false, left = false; client.ConnectionLost += () => lost = true; client.HostLeft += () => left = true;
     client.Connect("host", "C", null, null, default);
     for (int i = 0; i < 5; i++) { host.Tick(now); client.Tick(now); }

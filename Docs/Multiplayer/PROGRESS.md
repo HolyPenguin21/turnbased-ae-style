@@ -59,6 +59,9 @@
 | Q6 | Событие «Библиотека» исключить из мультиплеера (→ MP-D12) | 2026-11-30 |
 
 ## Журнал (кратко, новые сверху)
+- 2026-11-30 — правка плана по ответу владельца (S02, ROADMAP §4): `ClientSession(ITransport, NetMessageCodec, string buildHash)` —
+  `Hello.BuildHash` берётся из конструктора (S05 `StartClient(transport, buildHash)`, S07 `StartClient(transport, NetBuildInfo.Hash)`);
+  `NetPlatformRegistry` — запись `Wiring` в `MatchStateInventory` (файл добавлен в границы S02).
 - 2026-11-30 — итоговая проверка M0 + S01 на master 07b88aea: ai-verify к 7a3af0b6 — 0 ошибок, 0 регрессий; полный EditMode на master 07b88aea: 5095/5119, 0 регрессий к 7a3af0b6 (2 падения общие с базой). Следующий этап — S02.
 - 2026-11-30 — S01 → DONE: модуль `Game.Net.Core` (кадр, gzip, куски, `Chunk`), 17 тестов; уточнения API для S02 — в файле S01 (`TryAdd(Chunk)`, `FlagChunk`, таймаут от последнего куска). Перепроверка чисто, слит в master (без push).
 - 2026-11-30 — S00 → DONE: перепроверка снизу вверх и по горизонтали без замечаний, слит в master (без push).
