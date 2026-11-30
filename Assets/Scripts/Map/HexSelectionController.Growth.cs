@@ -101,8 +101,8 @@ namespace Game.Map
                 RefreshGrowthDecoration(entry, animate: false);
         }
 
-        internal static bool CanShowGrowth(HexCoord hex) => VisionSystem.DebugRevealAll
-            || VisionSystem.CurrentViewer != null && VisionSystem.IsVisible(VisionSystem.CurrentViewer, hex);
+        // The live-content rule of every other map object: no viewer (AI-only observer) sees all.
+        internal static bool CanShowGrowth(HexCoord hex) => VisionSystem.IsVisibleToCurrentViewer(hex);
 
         private void RefreshGrowthDecoration(MapGrowth.Decoration entry, bool animate)
         {
@@ -227,8 +227,10 @@ namespace Game.Map
         {
             var color = new Color(0.27f, 0.21f, 0.16f);
             var gradient = new Gradient();
-            gradient.SetKeys(new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) },
-                new[] { new GradientAlphaKey(0.92f, 0f), new GradientAlphaKey(0.92f, 0.87f), new GradientAlphaKey(endAlpha, 1f) });
+            // Property setters: SetKeys also has ReadOnlySpan overloads, which the net472
+            // verification build (Tools/ai-verify) cannot resolve.
+            gradient.colorKeys = new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) };
+            gradient.alphaKeys = new[] { new GradientAlphaKey(0.92f, 0f), new GradientAlphaKey(0.92f, 0.87f), new GradientAlphaKey(endAlpha, 1f) };
             return gradient;
         }
 

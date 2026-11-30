@@ -41,7 +41,11 @@ namespace Game.EditorTests
                 Set(selection, "map", map);
                 Set(selection, "gameConfig", config);
                 root.SetActive(true);
+                // Edit mode never calls OnEnable on a plain MonoBehaviour; bind as OnEnable does.
+                Invoke(selection, "BindGrowthPresentation");
 
+                var viewer = new PlayerSetupData { PlayerId = "growth-viewer" };
+                SetVision(selection, viewer);
                 var building = new BuildingData { Hex = source, HasTieredUnlock = false };
                 building.Abilities.Add(UnitAbilities.CollectEnergy);
                 BuildingRegistry.Register(source, building);
@@ -49,7 +53,11 @@ namespace Game.EditorTests
                 map.Growth.AdvanceRound(3);
                 Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.Empty);
 
-                var viewer = new PlayerSetupData { PlayerId = "growth-viewer" };
+                // AI-only observer: no viewer sees the whole map, as for every other map object.
+                VisionSystem.Clear();
+                selection.RefreshGrowthVisibility();
+                Assert.That(root.GetComponentsInChildren<SpriteRenderer>(false), Has.Length.EqualTo(2));
+
                 SetVision(selection, viewer, target);
                 var renderers = root.GetComponentsInChildren<SpriteRenderer>(true);
                 Assert.That(renderers, Has.Length.EqualTo(2));
@@ -104,6 +112,9 @@ namespace Game.EditorTests
             }, _ => viewer);
             selection.RefreshGrowthVisibility();
         }
+
+        private static void Invoke(object target, string method) =>
+            target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, null);
 
         private static void Set(object target, string field, object value) =>
             target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(target, value);

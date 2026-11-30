@@ -240,6 +240,8 @@ namespace Game.Setup
             // the immutable empty-weather snapshot; live weather belongs to SandstormState
             new MatchStateEntry("Game.Map.SandstormSnapshot", MatchStateKind.Constant),
             new MatchStateEntry("Game.Saves.MatchSaveSchema", MatchStateKind.Constant),
+            // the lazily computed growth save schema hash
+            new MatchStateEntry("Game.Saves.MatchSaveCodec", MatchStateKind.Constant),
         };
 
         public static readonly IReadOnlyDictionary<string, MatchStateEntry> ByType =
