@@ -52,6 +52,41 @@ namespace Game.Net.Dev
 }
 ```
 
+### Уточнения реализации (S03, 2026-11-30) — дополняют контракт, не меняют его
+- **`TcpDevTransport`:** `public const int DefaultPort = 27777`; `BoundPort` = 0 до `Listen`. Адрес `Connect` — `"host:port"`,
+  хост — IPv4-литерал или `localhost`, иначе сразу `Disconnected("unreachable")`. TCP-connect идёт в потоке соединения (отказ
+  на Windows ~2 с); кадры, отправленные до его завершения, копятся и уходят после преамбулы. `Close`: у закрывающей стороны
+  событий нет; ждёт текущую запись, затем FIN (`Shutdown(Send)`); если connect ещё идёт — поток соединения отправит
+  накопленные кадры и FIN (как Loopback: `Connect` + `Send` + `Close` доставляет кадры). После локального `Close` чтение
+  продолжается вхолостую до EOF другой стороны (закрытие без RST). Причина `Disconnected` у другой стороны — `"closed"`
+  (TCP не переносит `reason` закрывающей стороны) или текст исключения. Кадр длиннее `NetProtocol.MaxBytes`: на отправке —
+  `ArgumentException`, на приёме — разрыв `"frame size"`. На соединение две блокировки (запись; состояние + очередь событий),
+  чтобы встречные большие `Send` не взаимоблокировались. `Dispose` ждёт потоки не более 1 с суммарно, затем рвёт сокеты.
+- **Порт хоста:** `DevNetPlatform.CreateTransport()` → `new TcpDevTransport(LocalPeer, 0)` — порт выбирает ОС (несколько
+  хостов на одном ПК без конфликта). Фактический порт попадает в `HostAddress` через `internal Func<int>
+  DevLobbyService.ListenPort` (платформа отдаёт `BoundPort` последнего созданного транспорта, если он слушает; иначе
+  `Create` → ошибка `"Listen before creating a lobby."`). `DevLobbyService` без платформы (`ListenPort` не задан) пишет
+  `DefaultPort`.
+- **`DevLobbyService`:** ключи файла — данные лобби `Protocol.md` §4 как есть + служебные `HostAddress`, `HeartbeatMs`,
+  `Owner`, `Visibility` (через `SetData` не меняются). `LobbyInfo` собирается из ключей так же, как у Steam (`ver` →
+  `BuildHash`, `pwd=1` → `HasPassword`, `state=ingame` → `InGame`, `mpsave` → `MpSaveMatchId`); `name`/`host`/`max` по
+  умолчанию — из запроса и личности. Экранирование `\\`, `\=`, `\n`, `\r`; запись через временный файл + замену. `Search`:
+  `BuildHash` сравнивается точно (как фильтр `ver` у Steam), `ShowFull = false` скрывает `players >= max`,
+  `ShowPassworded = false` — `pwd=1`; видимость не фильтруется. Колбэки вызываются синхронно. `SetData` — только владелец;
+  `GetData` участника перечитывает файл. `Join` принимает только id из букв и цифр. Каталог `null` → `DefaultDirectory()`.
+- **Часы `clockMs` общие для всех процессов** (реальное время, мс): `HeartbeatMs` пишет хост, а сравнивает другой процесс.
+  В S05 (`new DevNetPlatform(args, devLobbyDir, () => nowMs)`) `nowMs` для платформы должен быть реальным временем, а не
+  временем с запуска процесса.
+- **`DevPlatformIdentity`:** неверный `-mpid` (не число или 0) → `DevNetPlatform.TryInitialize` возвращает `false` с
+  текстом; ник обрезается `NetProtocol.ClampNickname`. `DevNetPlatform.Shutdown` → `Lobbies.Leave()` (транспорты
+  принадлежат сессиям). Статических полей в `Game.Net.Dev` нет (только константы).
+- Сокетные тесты в ai-verify проходят — `[Category("Extended")]` не понадобился. Тесты сверх §5:
+  `TcpDevTransportTests.CloseWhileConnectingDeliversQueuedFrames`, `…CloseWhileReceivingIsOrderly`,
+  `…HostCloseAfterSendDeliversFramesFirst`, `…FailedConnectReturnsIdAndReportsUnreachable`,
+  `…DisposeDisconnectsRemoteWithoutHanging`, `…TwoClientsGetSeparateConnections`, `…SessionsHandshakeOverTcp`;
+  `DevLobbyServiceTests.SearchFilters`, `…TickKeepsHeartbeatAlive`, `…JoinReadsHostAddressAndData`,
+  `…PlatformWritesTheListeningPort`, `…IdentityFromArguments`.
+
 ## 4. Шаги
 1. **`TcpDevTransport`:**
    - хост: `TcpListener(IPAddress.Loopback, port)`; приём в фоновом потоке; клиент: `Connect("127.0.0.1:27777")`.
@@ -109,7 +144,7 @@ namespace Game.Net.Dev
 Два экземпляра игры на одном ПК находят друг друга (это станет видно в S07).
 
 ## 7. Критерии приёмки
-- [ ] Тесты §5 зелёные. - [ ] `DevTesting.md` написан. - [ ] Нет `UnityEngine` в `Net/Dev`.
+- [x] Тесты §5 зелёные. - [x] `DevTesting.md` написан. - [x] Нет `UnityEngine` в `Net/Dev`.
 
 ## 8. Ручная проверка
 Нет (появится в S07).
@@ -121,4 +156,4 @@ namespace Game.Net.Dev
 UDP-обнаружение, LAN за пределами localhost, шифрование.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] тесты - [x] PROGRESS.md
