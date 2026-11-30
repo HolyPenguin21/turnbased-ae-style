@@ -374,8 +374,9 @@ namespace Game.Map
         private void Add(Source source, SavedPlacement place, bool publish = true)
         {
             HexCoord hex = source.Building.Hex;
-            ulong artKey = (ulong)place.Slot | ((ulong)place.Kind << 4) | ((ulong)place.Variant << 8);
-            ulong targetKey = SandstormRandom.Mix(CoordinateKey(place.Target) ^ (artKey << 48));
+            // Slot < 2^11, kind < 2^4, variant < 2^4; unsigned so nothing sign-extends (CS0675).
+            ulong artKey = (uint)place.Slot | ((ulong)(uint)place.Kind << 12) | ((ulong)(uint)place.Variant << 16);
+            ulong targetKey = SandstormRandom.Mix(CoordinateKey(place.Target) ^ (artKey << 40));
             bool mirror = (SandstormRandom.Mix(seed ^ CoordinateKey(hex) ^ targetKey) & 1UL) != 0;
             var entry = new Decoration(hex, place, mirror);
             source.Decorations.Add(entry);

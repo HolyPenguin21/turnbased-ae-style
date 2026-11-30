@@ -87,13 +87,13 @@ namespace Game.EditorTests
                 selection.RefreshGrowthVisibility();
                 // Fog, seat changes and repeated refreshes reuse the one prop, cable and mesh.
                 Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.EquivalentTo(new[] { prop, shadow }));
-                Assert.That(root.GetComponentsInChildren<MeshFilter>(true), Is.EquivalentTo(new[] { cable }));
+                Assert.That(GrowthOnly<MeshFilter>(root), Is.EquivalentTo(new[] { cable }));
                 Assert.That(cable.sharedMesh, Is.SameAs(mesh));
 
                 BuildingRegistry.Unregister(source);
                 Assert.That(map.Growth.Decorations, Is.Empty);
                 Assert.That(root.GetComponentsInChildren<SpriteRenderer>(true), Is.Empty);
-                Assert.That(root.GetComponentsInChildren<MeshRenderer>(true), Is.Empty);
+                Assert.That(GrowthOnly<MeshRenderer>(root), Is.Empty);
                 Assert.That((bool)mesh, Is.False, "razing must destroy the cable mesh asset too");
                 Assert.That(root.transform.Find("Map Growth"), Is.Null);
 
@@ -102,7 +102,7 @@ namespace Game.EditorTests
                 rebuilt.Abilities.Add(UnitAbilities.CollectEnergy);
                 BuildingRegistry.Register(source, rebuilt);
                 map.Growth.AdvanceRound(5);
-                var grown = root.GetComponentsInChildren<MeshFilter>(true);
+                var grown = GrowthOnly<MeshFilter>(root);
                 Assert.That(grown, Has.Length.EqualTo(1));
                 Assert.That(CableStart(grown[0].sharedMesh), Is.GreaterThan(1000f));
                 selection.FinishGrowthAnimations();
@@ -110,7 +110,7 @@ namespace Game.EditorTests
                 mesh = grown[0].sharedMesh;
                 // Map reuse (SetData/exit) clears records and every scene object and mesh.
                 map.ClearGrowth();
-                Assert.That(root.GetComponentsInChildren<MeshFilter>(true), Is.Empty);
+                Assert.That(GrowthOnly<MeshFilter>(root), Is.Empty);
                 Assert.That((bool)mesh, Is.False);
                 Assert.That(root.transform.Find("Map Growth"), Is.Null);
             }
@@ -126,6 +126,10 @@ namespace Game.EditorTests
                 VisionSystem.Clear();
             }
         }
+
+        // The map itself carries a MeshFilter/MeshRenderer; count only growth objects.
+        private static T[] GrowthOnly<T>(GameObject root) where T : Component =>
+            root.transform.Find("Map Growth")?.GetComponentsInChildren<T>(true) ?? new T[0];
 
         private static Vector3 RibbonPoint(MeshFilter cable, int point)
         {
