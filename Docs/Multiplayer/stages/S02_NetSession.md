@@ -160,6 +160,29 @@ namespace Game.Net
 ```
 Время — всегда параметр `nowMs`; `DateTime.Now` в логике запрещён.
 
+### Уточнения реализации (S02, 2026-11-30) — дополняют контракт, не меняют его
+- **`ITransport` (обязательно для S03/S04):** `Close(conn)` у закрывающей стороны события **не** порождает; удалённая сторона
+  получает `Disconnected(reason)` **после** всех кадров, отправленных до закрытия (`Reject` → `Close` доходит в этом порядке).
+  Неудачный `Connect` возвращает id и кладёт `Disconnected` с этим id (без `Connected`). `Send` в закрытое соединение
+  молча теряет кадр.
+- `NetSession`: константы `PingIntervalMs = 2000`, `SilenceTimeoutMs = 10000` (порог `>=`), `HelloTimeoutMs = 10000`; поле
+  `Action<string> Log` — неизвестные сообщения, ошибки протокола, исключения подписчиков (исключение подписчика ловится и
+  пишется в `Log`, остальные события пакета обрабатываются). Подписчики получают **все** сообщения, включая сессионные
+  (`Welcome`, `Reject`, `Kick`, `RosterUpdate`, …), после внутренней обработки. Ошибка разбора → `Disconnect(ProtocolError)` + закрытие.
+- `HostSession`: до `Hello` с соединения принимается только `Hello` (иное → `ProtocolError`); `Hello` без токена от peer, уже
+  стоящего в ростере (включая хоста), → `Reject(TokenPeerMismatch)` («переподключись с токеном»); возврат по токену при ещё
+  открытом старом соединении заменяет его без `MemberLost`. `Disconnect` от клиента → участник удаляется (токен отозван),
+  `MemberLeft`. `Kick` → `Kick`, закрытие, удаление, `MemberLeft`. `maxMembers` считает хоста. `RosterUpdate` — при входе,
+  возврате, потере, выходе и (если изменился пинг) перед очередной рассылкой `Ping`. Тишина → `Disconnect(Timeout)` + закрытие.
+- `ClientSession`: `ClientState` объявлен в `ClientSession.cs`. `Kick` и `Reject` → `State = Rejected` (`RejectedReason = Kicked` для
+  `Kick`), `ConnectionLost` не поднимается. `Disconnect(HostLeft)` → `State = Idle`, `HostLeft`. `Disconnect` с другой причиной
+  отдельно не обрабатывается — следом идёт транспортное закрытие → `ConnectionLost`. `Send` вне `Connected` — кадр
+  отбрасывается с записью в `Log`. Отсчёт тишины после `Connect`/`Reconnect` начинается со следующего `Tick` (они вызываются
+  вне `Tick`). `Reconnect` допустим и после `Rejected` (вход отозванным токеном → `Reject(Kicked)`).
+- `LoopbackTransport.OpenConnections` — тестовый помощник (чтобы слать «сырые» куски в обход сессии).
+- Тесты сверх §5: `SessionHeartbeatTests.SilenceMakesLost` (10 с без данных при `SetPaused`), `…PingKeepsConnectionAlive`
+  (30 с регулярных тиков без ложного обрыва). Общий помощник тестов `SessionTestKit` — в `HostClientHandshakeTests.cs`.
+
 ## 4. Шаги
 1. **`ITransport` и `LoopbackTransport`.** `LoopbackNetwork` — общий объект; `Create(address, peer)` создаёт транспорт.
    `Connect(address)` → у обеих сторон `Connected` на следующем `Poll`, с `RemotePeer` другой стороны. `Send` кладёт кадр в
@@ -250,9 +273,9 @@ private static NetMessageCodec Codec() { var c = new NetMessageCodec(); NetMessa
 Сессия работает поверх Loopback без Unity; все ветки рукопожатия и обрыва покрыты тестами.
 
 ## 7. Критерии приёмки
-- [ ] Тесты §5 зелёные в ai-verify.
-- [ ] Нет `UnityEngine` в `Net/Core`.
-- [ ] `Hello` не содержит peer; peer участника берётся из `TransportEvent.RemotePeer`.
+- [x] Тесты §5 зелёные в ai-verify.
+- [x] Нет `UnityEngine` в `Net/Core`.
+- [x] `Hello` не содержит peer; peer участника берётся из `TransportEvent.RemotePeer`.
 
 ## 8. Ручная проверка
 Нет: это сеть без игры.
@@ -264,4 +287,4 @@ private static NetMessageCodec Codec() { var c = new NetMessageCodec(); NetMessa
 Сообщения лобби, чата и матча; доверять peer из сообщений; очищать состояние клиента при `ConnectionLost`.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] тесты - [x] PROGRESS.md
