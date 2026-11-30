@@ -141,6 +141,17 @@ namespace Game.Net
 }
 ```
 
+### Уточнения реализации (S01, 2026-11-30) — дополняют контракт, не меняют его
+- `NetChunkAssembler.TryAdd(Chunk chunk, long nowMs, out byte[] frame)` — перегрузка для уже декодированного `Chunk`;
+  `TryAdd(byte[] chunkPayload, …)` принимает **payload** кадра `Chunk` (сериализованное сообщение). `PendingTransfers` — число
+  незавершённых передач. Таймаут `ChunkTimeoutMs` считается от **последнего** куска передачи. Буфер всех незавершённых
+  передач одного сборщика ограничен `2 × (MaxBytes + 64)`.
+- Кадр `Chunk` пишется без gzip и с флагом `NetMessageCodec.FlagChunk` (bit1); `FlagGzip` = bit0; неизвестные биты флагов →
+  отказ. Кадр `Chunk` чуть больше `ChunkSize` — сессия (S02) не режет его повторно.
+- `NetWriter.WriteString` сверх `MaxStringBytes` → `NetProtocolException` (как и чтение). `ReadBool` принимает только 0/1.
+- Статический кодировщик UTF-8 типизирован как `Encoding` (иначе `MatchStateInventoryTests` требует классифицировать поле).
+- Класс `Chunk` — в `Assets/Scripts/Net/Core/Messages/SessionMessages.cs` (путь по `Messages.md`).
+
 ## 4. Шаги
 1. Создать asmdef и папку. Пространство имён всех файлов — `Game.Net`.
 2. `NetWriter`/`NetReader`: little-endian **сдвигами вручную** (не `BinaryPrimitives`: тесты ai-verify собираются
@@ -214,9 +225,9 @@ namespace Game.EditorTests
 Сборка `Game.Net.Core` компилируется в Unity и в ai-verify; тесты зелёные.
 
 ## 7. Критерии приёмки
-- [ ] `grep -rn "using UnityEngine" Assets/Scripts/Net/Core` — пусто.
-- [ ] Все тесты §5 зелёные (ai-verify `test_regress.sh`), регрессий нет.
-- [ ] `NetMessageType` содержит все значения из Protocol.md §3 (сверить построчно).
+- [x] `grep -rn "using UnityEngine" Assets/Scripts/Net/Core` — пусто.
+- [x] Все тесты §5 зелёные (ai-verify `test_regress.sh`), регрессий нет.
+- [x] `NetMessageType` содержит все значения из Protocol.md §3 (сверить построчно).
 
 ## 8. Ручная проверка
 Unity открывает проект без ошибок, `Game.Net.Core` видна в Project.
@@ -228,4 +239,4 @@ ai-verify не может собрать `System.IO.Compression` даже пос
 Сторонние сериализаторы (MessagePack, protobuf); `UnityEngine` в модуле; асинхронность (`Task`).
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] тесты - [ ] критерии - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] тесты - [x] критерии - [x] PROGRESS.md
