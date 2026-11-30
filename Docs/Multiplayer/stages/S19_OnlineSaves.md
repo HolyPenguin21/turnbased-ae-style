@@ -76,8 +76,10 @@ namespace Game.Multiplayer
 2. **Точки сохранения** (принятый `Settled` клиента снят **до** завершающих эффектов хода — как есть его писать нельзя):
    - **автосохранение** (слот `auto`): при каждом `PublishCanon` фазы `AwaitingConfirmation` (начало хода любого человека) —
      `resumeAction = None`;
-   - **принятый ход клиента** пишется только если сохранение запрошено между `Applying/Accepted` и `Completed` (S11a журнал),
-     с `resumeAction = CompleteTurn` и `eliminatedBefore = lease.EliminatedBefore`;
+   - **принятый ход клиента** пишется только в состоянии журнала `Accepted` (снимок успешно восстановлен у хоста и закреплён
+     `CommitCanon`, но `ConcludeRemoteTurn` ещё не выполнен), с `resumeAction = CompleteTurn` и
+     `eliminatedBefore = lease.EliminatedBefore`. В состоянии `Applying` сохранение берёт `LastPublished` (канон начала хода,
+     `resumeAction = None`) — снимок, который хост ещё не принял, в сейв не попадает никогда;
    - **финальная сдача** (S11b, `Final == true`) не пишется никогда; конец матча удаляет `auto` (S20);
    - **ручное сохранение** хоста: в свой ход — текущее состояние (`CanSaveMatch(Settled)`, `resumeAction = None`); в остальное
      время — последний опубликованный канон (`LastPublished`, его фаза);

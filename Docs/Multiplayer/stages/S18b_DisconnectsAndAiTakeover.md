@@ -116,7 +116,25 @@ namespace Game.Ai
    }
    ```
    (Точные типы ключа `RuntimeId` и сигнатуру `RestoreCanonical` сверить с `PlayerHandData`; логику не менять.)
-7. **`AiTakeover.ReplaceWithAi(player, config, isStartingTurn)`:**
+7. **`AiTakeover.ReplaceWithAi(player, config, isStartingTurn)`.** Порядок зависит от того, арендатор ли он.
+   **Арендатор (живая замена во время его хода)** — сначала восстановление, потом замена: `GameSession.CommitPreparedRestore`
+   заменяет `GameSession.Players` объектами из снимка, где игрок ещё человек, поэтому конвертация до восстановления была бы
+   потеряна, а после неё проверка снимка (`ValidateHumanTurn`) не прошла бы:
+   ```text
+   ReplaceLeaseHolderWithAi(playerId):
+     LeaseRevoked(HostDecision) арендатору (если подключён); journal.Close(lease)
+     replacePending = playerId
+     ApplyByReload(lease.StartCanon, mayAct: false)        // канон начала его хода; S12 — ApplyInPlace; LastPublished не меняется
+   OnRestoreCompleted (replacePending != null):
+     player = GameSession.Players.Find(p => p.PlayerId == replacePending)      // объект ИЗ ВОССТАНОВЛЕННОГО мира
+     ConvertToAi(player)                                                        // блок ниже
+     PlayerRootRegistry.FindFor(player)?.BeginTradeTurn()   // торговля: BeginPlayer открывает её только AI, а в каноне он
+                                                            // был человеком; BeginPlayer повторно НЕЛЬЗЯ (движение, ПВО, стелс)
+     turns.PresentAiTurnStart(player)                       // AI-ветка без повторных стартовых эффектов
+     replacePending = null
+   ```
+   **Не арендатор** (его ход сейчас не идёт) — конвертация сразу, без восстановления: `ConvertToAi(GameSession.Players.Find(...))`.
+   Блок `ConvertToAi(player)` (общий для обоих случаев и для S19):
    ```text
    player.Control = PlayerControl.Ai
    MatchHands.ConvertHumanToAi(player, content.Card)
@@ -126,12 +144,8 @@ namespace Game.Ai
    (память AI ведётся для всех игроков — инициализация не нужна; проверяет тест шага §5)
    PlayerReplacedByAi всем; чат «<name> is now controlled by AI»; DecisionArbiter.CloseAllFor(player, OwnerReplacedByAi);
    бои/испытания: его сторона → AI (NetworkBattleInputSource/ChallengeMirror переключаются на AI)
-   если он арендатор (isStartingTurn — канон начала его хода): применить lease.StartCanon у хоста (заново из байтов) →
-       PlayerRootRegistry.FindFor(player)?.BeginTradeTurn()        // торговля: BeginPlayer открывает её только AI,
-                                                                    // а в каноне он был человеком; BeginPlayer повторно НЕЛЬЗЯ
-                                                                    // (сбросит движение, ПВО, стелс)
-       turns.PresentAiTurnStart(player)                             // AI-ветка без повторных стартовых эффектов
    ```
+   Ссылку на объект игрока между восстановлениями не хранить — только `PlayerId`.
    Изменение баланса для замещённого (AI производит по `AiBlueprints` без квоты человека) — указать владельцу в отчёте.
 8. **`PresentAiTurnStart(player)`** — вынести из `BeginPlayerTurn` AI-ветку после `StrategicTurnEffects.BeginPlayer`
    (`Phase = ExternalTurn`, `TakeDetectionNotices`, попап «Current turn», отладка, `StartCoroutine(RunAiTurnAfterTurnStartAntiAir(…))`);
@@ -153,6 +167,7 @@ namespace Game.Ai
 | `…DuplicateCanonIgnored` | клиент получил канон с тем же seq → `IgnoredDuplicate`, `CanonRequest` не отправлен |
 | `…HostLeftVsConnectionLost` | `MatchAborted(HostLeft)` → выход; транспортный обрыв → состояние сохранено |
 | `ReplaceWithAiTests.AiPlaysTurn` (EditMode, фикстуры AI) | замена → `AiTurnController.RunTurn` для игрока проходит без исключений; рука перенесена (число карт, ключи, RuntimeId) |
+| `…LeaseHolderReplacedAfterRestore` | арендатор заменён во время своего хода → после восстановления `StartCanon` игрок в `GameSession.Players` (новый объект) имеет `Control == Ai`, рука — `AiHandData`, торговля открыта, ход идёт как AI; старый объект игрока не использовался |
 | `…TradeOpenedOnStartingTurn` | замена на старте хода → `TradeTurnOpen == true`; первый обмен ресурсов AI проходит; движение/ПВО не сброшены повторно |
 | `…SaveAcceptsReplacedPlayer` | после замены снимок → `Decode` (тип руки = AI при `IsHuman == false`) без ошибок |
 

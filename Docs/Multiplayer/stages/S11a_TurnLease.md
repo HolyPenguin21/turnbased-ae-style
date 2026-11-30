@@ -180,20 +180,24 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
          if st == Applying → запомнить, что ответить и этому повтору; return   // ответ уйдёт после применения
          SendTo(from, answer); return                                         // повтор — тот же ответ, без применения
      lease = journal.Active
-     try source = Decode(m.Envelope.SaveBytes) catch → Reject(DecodeFailed)
+     validation = m.Final ? FinalTurnSubmission : Settled          // S11b; до S11b всегда Settled
+     try source = Decode(m.Envelope.SaveBytes, config, validation) catch → Reject(DecodeFailed)
      r = TurnLeaseRules.Validate(lease, m, from, peer(lease.PlayerId), source, sha256(source.Map))
      if r != null → Reject(r.Value)
      journal.SetSubmission(..., Applying, null)
-     e = PublishCanon(m.Envelope)                        // новый canonSeq — только хост
-     applyContext = (lease, m)
-     ApplyByReload(e, mayAct: false)                     // хост — наблюдатель для чужого хода
+     e = m.Envelope с CanonSeq = ReserveCanonSeq()      // номер зарезервирован; LastPublished НЕ меняется
+     applyContext = (lease, m, e, validation)
+     ApplyByReload(e, mayAct: false, validation)         // хост — наблюдатель для чужого хода (S12 — ApplyInPlace с тем же режимом)
    OnRestoreCompleted (на хосте, есть applyContext):
+     CommitCanon(e)                                      // только теперь снимок — канон (переподключение и сейв видят его)
      journal.SetSubmission(..., Accepted, TurnAccepted{...}); SendTo(арендатор, TurnAccepted)
      если ConcludeRemoteTurn(player, lease.EliminatedBefore) → turns.AdvanceAfterRemoteTurn()
      journal.SetSubmission(..., Completed, тот же TurnAccepted); journal.Close(lease.LeaseId)
    Reject(reason): journal.SetSubmission(..., Rejected, TurnRejected{...}); SendTo; новая аренда:
      e2 = PublishCanon(lease.StartCanon копия с новым seq) → новая LeaseGranted (новый LeaseId) → ApplyByReload(e2, false) у хоста
-   ошибка применения (исключение в ApplyByReload/RestorePending) → Rejected(ApplyFailed), затем как Reject
+   ошибка применения (исключение в ApplyByReload/RestorePending) → Rejected(ApplyFailed); зарезервированный номер
+     пропускается (LastPublished остался каноном начала хода); хост заново применяет lease.StartCanon из байтов
+     (ApplyByReload, mayAct: false) и в его OnRestoreCompleted — новая аренда, как в Reject
    ```
 7. **`TurnLeaseRules.Validate`:**
    ```text
@@ -219,6 +223,7 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
 | `TurnSubmissionIdempotencyTests` (Loopback + фиктивный применитель снимка) | хост принял отправку; «ответ потерян»; та же отправка снова → тот же `TurnAccepted`, `ConcludeRemoteTurn` вызван **один** раз |
 | `…ApplyingDuplicateWaits` | повтор приходит, пока `Applying` → ответа нет; после `OnRestoreCompleted` → два одинаковых `TurnAccepted` |
 | `…AcceptedOnlyAfterRestore` | `TurnAccepted` не отправлен до вызова `OnRestoreCompleted` |
+| `…LastPublishedUnchangedUntilRestore` | отправка в `Applying`, применение ещё идёт → `LastPublished` = канон начала хода; после `OnRestoreCompleted` → новый снимок; при ошибке применения `LastPublished` не меняется вовсе |
 | `…RejectedGivesNewLease` | неверный `BaseCanonSeq` → `TurnRejected` + `LeaseGranted` с новым LeaseId и seq > прежнего |
 | `OnEndTurnOnlineTests` (образец `HotseatTurnFlowTests.Controller`, фиктивный `ITurnAuthority` с `TrySubmitLocalTurn = true`) | `OnEndTurnClicked` (через рефлексию, как в тестах проекта) → `AdvanceToNextPlayer` не вызван, `Phase == ExternalTurn` |
 | существующие тесты боя, ПВО, испытаний, хотсита | зелёные (офлайн не изменился) |
