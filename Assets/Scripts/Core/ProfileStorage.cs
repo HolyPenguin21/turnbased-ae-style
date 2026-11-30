@@ -19,7 +19,7 @@ namespace Game.Core
         internal static void UseDevProfile(string mpid)
         {
             if (string.IsNullOrWhiteSpace(mpid) || mpid.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-                || mpid == "." || mpid == "..")
+                || mpid.IndexOf('/') >= 0 || mpid.IndexOf('\\') >= 0 || mpid == "." || mpid == "..")
                 throw new ArgumentException("A Dev profile id must be a plain folder name.", nameof(mpid));
             string root = Path.Combine(UnityEngine.Application.persistentDataPath, DevProfilesFolder, mpid);
             Directory.CreateDirectory(root);

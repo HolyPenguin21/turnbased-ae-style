@@ -213,7 +213,8 @@ namespace Game.Setup
             new MatchStateEntry("Game.Aviation.AviationRules", MatchStateKind.Wiring),
             new MatchStateEntry("Game.Cards.UnitAbilityCatalog", MatchStateKind.Wiring),
             new MatchStateEntry("Game.Core.GameAssetCatalog", MatchStateKind.Wiring),
-            // The running match's hotseat curtain, set/cleared by GameTurnController OnEnable/OnDisable.
+            // The running match's hotseat curtain, set/cleared by GameTurnController OnEnable/OnDisable;
+            // the network decision channel, set by the bridge (S13b).
             new MatchStateEntry("Game.Core.PlayerDecisionRouter", MatchStateKind.Wiring),
             new MatchStateEntry("Game.Map.HexShaderHighlight", MatchStateKind.Wiring),
             // Network platform factories by name, registered by the platforms (S04, S05); outlives every match.
