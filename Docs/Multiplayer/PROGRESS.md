@@ -59,6 +59,11 @@
 | Q6 | Событие «Библиотека» исключить из мультиплеера (→ MP-D12) | 2026-11-30 |
 
 ## Журнал (кратко, новые сверху)
+- 2026-11-30 — ревизия 5.3 по ревью: `OnlineTurnCoordinator` — один на матч в сетевой сессии (`NetMatchContext.TurnCoordinator`,
+  `TurnAuthoritySlot`), перепривязка к новому `GameTurnController` в `OnEnable`/`OnDisable`, тик от `MultiplayerServices`;
+  записи `NetMatchContext`/`MatchSnapshotService` в `MatchStateInventory` без `Reset`; ошибка восстановления онлайн —
+  явный `OnRestoreFailed` (сцена не чистит матч), сданный ход не остаётся в `Applying`; обработка `CanonRequest` на хосте;
+  отложенный канон во время применения (S05, S09, S10b, S11a, S11b, Protocol §3.4).
 - 2026-11-30 — ревизия 5.2 по ревью (2 замечания подтверждены): финальная сдача не делается каноном — `CommitCanon` не
   вызывается, `LastPublished` остаётся каноном начала хода, подтверждение — в журнале отправок, при возврате после конца
   матча повторяется `MatchFinished` (`TrySendFinished`; S11c теперь зависит от S11b) (Protocol §3.4/§3.9, S11a, S11b, S11c,

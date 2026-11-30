@@ -127,7 +127,7 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    `TryAccept` → `ApplyByReload` (S10a, S10b) и `ApplyInPlace` (S12) — здесь меняется только условие выше. Проверить поиском,
    что **каждый** вызов `Decode` на пути принятия финальной сдачи получает режим из `TurnSubmitted.Final` (`AcceptSubmission`,
    `ApplyByReload`, `ApplyInPlace` и их откат на перезагрузку).
-4. **Финальная сдача у клиента.** `OnlineTurnCoordinator.RequestAutoSubmit(final)`: каждый кадр, пока не сдано,
+4. **Финальная сдача у клиента.** `OnlineTurnCoordinator.RequestAutoSubmit(final)`: каждый кадр (в `Tick` координатора, S10b шаг 5), пока не сдано,
    `if (turns.CanSaveMatch(out _))` → как `TrySubmitLocalTurn`, но `Capture(..., validation: final ? FinalTurnSubmission : Settled)`
    и `TurnSubmitted.Final = final`. Ход блокируется (`Phase = ExternalTurn`) так же, как при End Turn.
    `IsLeaseHolderClient => !NetMatchContext.IsHost && myLease != null`.

@@ -176,7 +176,9 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
    OnTurnStarted(p): хост → Broadcast(TurnStarted{ p?.PlayerId, round, leaseId или null }); ChatBridge.PostSystem("Turn <r>: <name>")
    клиент TurnStarted → popupPanel.ShowForOther(player) (если не его аренда)
 
-   клиент LeaseGranted(m) → myLease = m; ApplyByReload(m.Envelope, mayAct: true)
+   клиент LeaseGranted(m) → если MatchSnapshotService.IsApplying → отложить, как CanonUpdate в S10b (deferred хранит
+                            сообщение целиком; LeaseGranted важнее CanonUpdate с меньшим или равным seq);
+                            иначе myLease = m; ApplyByReload(m.Envelope, mayAct: true)
    клиент TrySubmitLocalTurn(p, out reason):
      if myLease == null → reason = null; return false            // хост/офлайн-путь
      if !turns.CanSaveMatch(out reason) → return false
@@ -226,12 +228,23 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
      // LeaseGranted здесь НЕ отправляется: его шлёт ветка Regrant после OnRestoreCompleted. Иначе быстрый клиент сдал бы
      // ход, пока хост ещё восстанавливает e2, и приём сдачи начался бы поверх незаконченного восстановления.
      // Пока идёт откат, journal.Active = newLease: повтор старой отправки получает TurnRejected(WrongLease) без перевыдачи.
-   ошибка применения сданного хода (исключение в ApplyByReload/RestorePending; S12 — после отката на перезагрузку) →
-     lease = hostRestore.Lease (аренда этой отправки); hostRestore = null;
-     journal.SetSubmission(..., Rejected, TurnRejected{ApplyFailed}); SendTo(арендатор, TurnRejected); RegrantLease(lease).
+   OnRestoreFailed(ex) (хост; единственный вход ошибки применения — S10b шаг 8: ошибка подготовки в ApplyByReload,
+   исключение восстановления в сцене, S12 — после отката на перезагрузку):
+     Debug.LogException(ex); MatchSnapshotService.EndApply(false); ctx = hostRestore; hostRestore = null
+     ctx.Kind == AcceptSubmission → SubmissionApplyFailed(ctx); return true          // сцена не уходит в меню
+     ctx == null или Regrant / SkipTurn / ReplaceWithAi → Abort(...) (S10b); return false   // не восстановился СВОЙ канон
+   SubmissionApplyFailed(ctx):
+     answer = TurnRejected{ ctx.Msg.LeaseId, ctx.Msg.SubmissionId, ApplyFailed }
+     journal.SetSubmission(..., Rejected, answer)        // запись выходит из Applying — повтор получит этот же ответ
+     SendTo(арендатор, answer) (и всем повторам, ждавшим Applying); RegrantLease(ctx.Lease)
      Зарезервированный номер пропускается; LastPublished остался каноном начала хода; RestoreHostCanon(e2) возвращает мир
      хоста к канону начала хода (одно восстановление, а не два).
+   OnRestoreFailed (клиент): myLease = null (мир аренды не загрузился), затем общий путь S10b (CanonRequest / Abort)
+   хост CanonRequest(from, …) от арендатора активной аренды → RegrantLease(journal.Active) (новая LeaseGranted придёт после
+     отката хоста и сама несёт канон начала хода); от остальных — как в S10b
    ```
+   Координатор и все его поля (журнал, `hostRestore`, `myLease`, `pending`) живут в сетевой сессии и переживают перезагрузку
+   сцены (S10b шаг 5); в ветках выше `turns` — контроллер **новой** сцены, привязанный через `Attach`.
    **Откат хоста ≠ входящий снимок.** После `RegrantLease` хост уже применил `e2`: `LastAppliedCanonSeq == e2.CanonSeq`, а `e2`
    — `StartCanon` новой аренды. Следующий откат к `StartCanon` (ошибка применения, таймаут S18a, замена на AI S18b) через
    `ApplyByReload` вернул бы `IgnoredDuplicate`: восстановления нет, `OnRestoreCompleted` не наступает, AI не запускается,
@@ -267,8 +280,12 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
 | `…AcceptedOnlyAfterRestore` | `TurnAccepted` не отправлен до вызова `OnRestoreCompleted` |
 | `…LastPublishedUnchangedUntilRestore` | отправка в `Applying`, применение ещё идёт → `LastPublished` = канон начала хода; после `OnRestoreCompleted` → новый снимок; при ошибке применения `LastPublished` не меняется вовсе |
 | `…RejectedGivesNewLease` | неверный `BaseCanonSeq` → `TurnRejected`; после `OnRestoreCompleted` — `LeaseGranted` с новым LeaseId и seq > прежнего; `journal.Active.StartCanon.CanonSeq` = seq новой аренды |
-| `…ApplyFailedAfterRegrantRestoresHost` (фиктивный применитель: считает восстановления хоста, `LastAppliedCanonSeq` ведёт как S10b, фильтр дубликатов как S10a) | отказ → повторная выдача (`e2` применён, `LastApplied == e2.seq`) → верная отправка, применение бросает → `TurnRejected(ApplyFailed)`; откат хоста **выполнен** (счётчик +1, `OnRestoreCompleted` вызван), новая `LeaseGranted`; результата `IgnoredDuplicate` не было |
+| `…ApplyFailedAfterRegrantRestoresHost` (фиктивный применитель: считает восстановления хоста, `LastAppliedCanonSeq` ведёт как S10b, фильтр дубликатов как S10a) | отказ → повторная выдача (`e2` применён, `LastApplied == e2.seq`) → верная отправка, применение завершается `OnRestoreFailed` → `TurnRejected(ApplyFailed)`; откат хоста **выполнен** (счётчик +1, `OnRestoreCompleted` вызван), новая `LeaseGranted`; результата `IgnoredDuplicate` не было |
 | `…RegrantLeaseSentAfterHostRestore` (фиктивный применитель, `OnRestoreCompleted` вызывается тестом вручную) | отказ → `TurnRejected` отправлен, `LeaseGranted` **ещё не** отправлен; вызвать `OnRestoreCompleted` → ровно одна `LeaseGranted` с `LeaseId == journal.Active.LeaseId` и `Envelope.CanonSeq == journal.Active.BaseCanonSeq` |
+| `…SceneRestoreFailureLeavesApplying` (фиктивный применитель: вместо `OnRestoreCompleted` тест вызывает `OnRestoreFailed(ex)`, как сцена) | отправка в `Applying` → `OnRestoreFailed` → возвращает `true`; запись журнала `Rejected(ApplyFailed)` (не `Applying`); `TurnRejected` арендатору; после `OnRestoreCompleted` отката — новая `LeaseGranted`; тот же `TurnSubmitted` снова → тот же `TurnRejected`, применения нет |
+| `…RollbackFailureAborts` | `hostRestore = Regrant`, `OnRestoreFailed` → `false`, `MatchAborted(Error)` разослан |
+| `…StateSurvivesControllerSwap` | отправка в `Applying`; `Detach(A)`, `Attach(B)` (новый контроллер) → `OnRestoreCompleted` → `ConcludeRemoteTurn`/`AdvanceAfterRemoteTurn` вызваны на B, журнал `Completed` |
+| `…HolderCanonRequestRegrants` | арендатор шлёт `CanonRequest` → после отката хоста одна новая `LeaseGranted`, `CanonUpdate` ему не отправлен |
 | `…StaleSubmissionDoesNotRegrant` | активна аренда L2; приходит `TurnSubmitted` по старой L1 (и отдельно — от чужого peer) → `TurnRejected(WrongLease / WrongSender)`; `LeaseGranted` не отправлен, `journal.Active` остаётся L2 |
 | `…JournalKeepsAnswerAfterClose` | ход принят, аренда закрыта (`Active == null`) → та же отправка снова → тот же `TurnAccepted`, `ConcludeRemoteTurn` второй раз не вызван |
 | `OnEndTurnOnlineTests` (образец `HotseatTurnFlowTests.Controller`, фиктивный `ITurnAuthority` с `TrySubmitLocalTurn = true`) | `OnEndTurnClicked` (через рефлексию, как в тестах проекта) → `AdvanceToNextPlayer` не вызван, `Phase == ExternalTurn` |
@@ -288,6 +305,9 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
 ## 8. Ручная проверка (владелец)
 Dev, хост A + клиент B + AI: ход A → B видит начало хода (канон). Ход AI → B видит «Current turn: AI». Ход B: «Your turn»,
 движение, карта, атака нейтрала, End Turn → у A мир с изменениями B. 3 раунда. Офлайн и хотсит — как раньше.
+На реальной перезагрузке сцены: у A в логе `[MP] coordinator <hash> attached …` — один хеш координатора за все 3 раунда.
+Ошибка применения у хоста: перед End Turn B у A выставить `mp.debug.failNextRestore = 1` (S10b §8) → A не уходит в меню,
+у B «Your turn» заново (новая аренда), повторный End Turn принимается; в журнале нет записи, оставшейся в `Applying`.
 
 ## 9. Стоп-условия
 Найдена развилка `IsHuman`, не перечисленная в таблице шага 1 → стоп. Снимок клиента не проходит `Validate` в штатном

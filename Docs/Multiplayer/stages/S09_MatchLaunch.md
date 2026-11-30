@@ -175,6 +175,7 @@ public static bool TryPrepareOnlineMatch(List<PlayerSetupData> roster, IProgress
    ```text
    players = из msg.Roster (LoadoutBytes → LoadoutTransfer.TryRead; ошибка → MatchAborted локально и сообщение)
    NetMatchContext.Begin(msg.MatchId, localPlayerId = игрок с Peer == мой peer, peers, isHost)
+   (S10b добавит сюда создание единственного OnlineTurnCoordinator — до загрузки сцены)
    OnlineControlMapper.Apply(players, localPlayerId)
    GameSession.SelectedMapSize/Biome/SelectedWeather = из msg
    MapGenerationRandomSource.UseSeed(msg.MapSeed)

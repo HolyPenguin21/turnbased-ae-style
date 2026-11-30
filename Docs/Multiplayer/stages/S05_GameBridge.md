@@ -125,7 +125,10 @@ namespace Game.Multiplayer
    `MainMenuController.Awake` **до** `ProgressionContext` при наличии `-mpdev` в аргументах (это одна строка в S07; здесь —
    только метод).
 3. **`NetMatchContext`** — статические поля; `End()` всё обнуляет. Запись в `MatchStateInventory` (вид — тот же, что у
-   других держателей сессии вне мира; выбрать по комментариям таблицы и добиться зелёного `MatchStateInventoryTests`).
+   других держателей сессии вне мира; выбрать по комментариям таблицы и добиться зелёного `MatchStateInventoryTests`)
+   **без `Reset`** (`reset: null`, `resetNote: "Online session: cleared by NetMatchContext.End from GameSession.ClearMatch when
+   EndsWithSession."`): `ResetForNewMatch` выполняется при каждой загрузке сцены, а онлайн-контекст обязан пережить
+   перезагрузку ради канона (S10b).
    В `GameSession.ClearMatch()` добавить в конце: `if (Game.Multiplayer.NetMatchContext.EndsWithSession) Game.Multiplayer.NetMatchContext.End();`
    (`EndsWithSession = true` по умолчанию; S10b выключает его на время перезагрузки сцены ради канона).
 4. **`OnlineControlMapper.Apply`:**
