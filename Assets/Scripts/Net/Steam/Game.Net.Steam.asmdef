@@ -1,0 +1,23 @@
+{
+    "name": "Game.Net.Steam",
+    "rootNamespace": "Game.Net.Steam",
+    "references": [
+        "Game.Net.Core",
+        "com.rlabrecque.steamworks.net"
+    ],
+    "includePlatforms": [
+        "Editor",
+        "WindowsStandalone64",
+        "LinuxStandalone64",
+        "macOSStandalone"
+    ],
+    "excludePlatforms": [],
+    "versionDefines": [
+        {
+            "name": "com.rlabrecque.steamworks.net",
+            "expression": "1.0.0",
+            "define": "STEAMWORKS_NET"
+        }
+    ],
+    "autoReferenced": true
+}
