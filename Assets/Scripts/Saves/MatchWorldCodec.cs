@@ -508,7 +508,7 @@ namespace Game.Saves
                 MapFlagAnimator.ApplyFaction(b.Visual, b.Owner.Faction);
                 if (buildingIcons.TryGetValue(b, out var icon)) b.Visual.SetIcon(icon);
                 if (MapGrowth.IsExtraction(b))
-                    b.Visual.ApplyExtractionGroundArt(MapGrowth.MainArtMirrored(GameSession.MatchId, b.Hex), config.growthContactShadow);
+                    b.Visual.ApplyExtractionGroundArt(config.growthContactShadow);
                 if (b.IsStartingCitadel) PlayerRootRegistry.FindFor(b.Owner).SetCitadel(b.Visual);
             }
             foreach (var a in registered)

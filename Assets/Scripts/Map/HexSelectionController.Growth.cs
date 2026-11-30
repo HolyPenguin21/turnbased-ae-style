@@ -9,29 +9,38 @@ namespace Game.Map
 {
     public partial class HexSelectionController
     {
-        private const float GrowthFadeSeconds = 0.30f, GrowthCableSeconds = 0.35f;
-        private const float CompletedGrowth = GrowthFadeSeconds + GrowthCableSeconds;
+        private const float GrowthFadeSeconds = 0.30f;
+        // Shader start times (Assets/Shaders/GrowthCable.shader, uv1.x): a cable not yet
+        // growing is hidden, a finished or restored one is fully grown.
+        private const float CableNotStarted = 1e6f, CableGrown = -1000f;
 
         private sealed class GrowthVisual
         {
             internal MapGrowth.Decoration Entry;
             internal SpriteRenderer Sprite, Shadow;
             internal Color Tint;
-            internal LineRenderer Cable;
+            internal MeshRenderer Cable;
+            internal Mesh CableMesh;
             internal Vector3 Start, Edge, End;
+            internal float CableStart = CableGrown;
             internal bool Visible, SourceVisible;
             internal float Elapsed;
         }
 
+        // One visual per decoration record: a record is added once and removed once
+        // (MapGrowth.Changed), and the dictionary is the only owner of its scene objects.
         private readonly Dictionary<MapGrowth.Decoration, GrowthVisual> growthVisuals =
             new Dictionary<MapGrowth.Decoration, GrowthVisual>();
         private readonly List<GrowthVisual> growthAnimations = new List<GrowthVisual>();
+        private readonly List<Vector3> cableVertices = new List<Vector3>();
+        private readonly List<Vector2> cableUv = new List<Vector2>();
+        private readonly List<Vector3> cableTiming = new List<Vector3>();
+        private readonly List<int> cableTriangles = new List<int>();
         private Sprite[,] growthSprites;
         private MapGrowth observedGrowth;
         private GameObject growthRoot;
         private PlayerSetupData growthViewer;
         private bool growthRevealAll;
-        private Gradient fullCable, fogCable;
 
         private void BindGrowthPresentation()
         {
@@ -55,6 +64,9 @@ namespace Game.Map
 
         internal void ClearGrowthPresentation()
         {
+            // Meshes are assets, not children: destroying the root alone would leak them.
+            foreach (var visual in growthVisuals.Values)
+                DestroyGrowthMesh(visual);
             growthAnimations.Clear();
             growthVisuals.Clear();
             growthViewer = null;
@@ -77,10 +89,18 @@ namespace Game.Map
                 return;
             growthVisuals.Remove(entry);
             growthAnimations.Remove(visual);
+            DestroyGrowthMesh(visual);
             visual.Sprite.gameObject.SetActive(false);
             UnityObjectLifetime.Destroy(visual.Sprite.gameObject);
             if (growthVisuals.Count == 0)
                 ClearGrowthPresentation();
+        }
+
+        private static void DestroyGrowthMesh(GrowthVisual visual)
+        {
+            if (visual.CableMesh != null)
+                UnityObjectLifetime.Destroy(visual.CableMesh);
+            visual.CableMesh = null;
         }
 
         private void OnGrowthTurnStateChanged()
@@ -120,7 +140,8 @@ namespace Game.Map
                     return;
                 visual = CreateGrowthVisual(entry, sprite);
                 growthVisuals.Add(entry, visual);
-                visual.Elapsed = animate ? 0f : CompletedGrowth;
+                visual.Elapsed = animate ? 0f : GrowthFadeSeconds;
+                visual.CableStart = animate ? CableNotStarted : CableGrown;
                 if (animate)
                     growthAnimations.Add(visual);
             }
@@ -131,14 +152,16 @@ namespace Game.Map
             visual.Sprite.gameObject.SetActive(visible);
             if (!visible)
             {
+                // Seen again later, it is simply there.
                 growthAnimations.Remove(visual);
-                visual.Elapsed = CompletedGrowth;
+                visual.Elapsed = GrowthFadeSeconds;
+                visual.CableStart = CableGrown;
                 return;
             }
             if (visual.Cable != null)
             {
-                visual.Cable.colorGradient = sourceVisible ? fullCable : fogCable;
                 SetGrowthCableRoute(visual);
+                BuildGrowthCable(visual);
             }
             DrawGrowth(visual);
         }
@@ -180,7 +203,7 @@ namespace Game.Map
             }
             var prop = new GameObject($"Growth {entry.Kind} ({entry.Source} to {entry.Target})");
             prop.transform.SetParent(growthRoot.transform, false);
-            var offset = MapGrowth.Offset(entry.Slot);
+            var offset = MapGrowth.Offset(entry.Source, entry.Target, entry.Slot);
             Quaternion rotation = Quaternion.Euler(90f, 0f, 0f);
             prop.transform.localRotation = rotation;
 
@@ -201,38 +224,24 @@ namespace Game.Map
             SpriteRenderer shadow = gameConfig.growthContactShadow != null
                 ? MapObjectVisual.CreateGrowthShadow(renderer, gameConfig.growthContactShadow) : null;
             var visual = new GrowthVisual { Entry = entry, Sprite = renderer, Shadow = shadow, Tint = gameConfig.growthDecorationTint };
-            if (MapGrowth.IsCitadel(entry.Kind))
+            // Citadel districts have no cable; without its material a cable is not drawn at all.
+            if (MapGrowth.IsCitadel(entry.Kind) || gameConfig.growthCableMaterial == null)
                 return visual;
 
+            // A child of the prop, so it lives and dies with it; its mesh is destroyed explicitly.
             var wire = new GameObject("Cable");
             wire.transform.SetParent(prop.transform, false);
-            var line = wire.AddComponent<LineRenderer>();
-            line.sharedMaterial = gameConfig.growthCableMaterial != null ? gameConfig.growthCableMaterial : renderer.sharedMaterial;
-            line.sortingOrder = MapSortingOrder.GrowthCable;
-            line.alignment = LineAlignment.TransformZ;
-            line.useWorldSpace = true;
-            line.shadowCastingMode = ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            line.widthMultiplier = map.transform.TransformVector(Vector3.right * map.OuterRadius).magnitude * 0.014f;
-            line.enabled = false;
-            visual.Cable = line;
-            if (fullCable == null)
-            {
-                fullCable = GrowthCableGradient(0.92f);
-                fogCable = GrowthCableGradient(0f);
-            }
+            visual.CableMesh = new Mesh { name = "Growth Cable" };
+            wire.AddComponent<MeshFilter>().sharedMesh = visual.CableMesh;
+            var cable = wire.AddComponent<MeshRenderer>();
+            cable.sharedMaterial = gameConfig.growthCableMaterial;
+            cable.sortingOrder = MapSortingOrder.GrowthCable;
+            cable.shadowCastingMode = ShadowCastingMode.Off;
+            cable.receiveShadows = false;
+            cable.lightProbeUsage = LightProbeUsage.Off;
+            cable.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            visual.Cable = cable;
             return visual;
-        }
-
-        private static Gradient GrowthCableGradient(float endAlpha)
-        {
-            var color = new Color(0.27f, 0.21f, 0.16f);
-            var gradient = new Gradient();
-            // Property setters: SetKeys also has ReadOnlySpan overloads, which the net472
-            // verification build (Tools/ai-verify) cannot resolve.
-            gradient.colorKeys = new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) };
-            gradient.alphaKeys = new[] { new GradientAlphaKey(0.92f, 0f), new GradientAlphaKey(0.92f, 0.87f), new GradientAlphaKey(endAlpha, 1f) };
-            return gradient;
         }
 
         private void SetGrowthCableRoute(GrowthVisual visual)
@@ -257,6 +266,56 @@ namespace Game.Map
             }
         }
 
+        // A flat ribbon along decoration -> shared edge (-> source when seen). Rebuilt only when
+        // the route or the start time changes; the growth and the pulse run in the shader.
+        private void BuildGrowthCable(GrowthVisual visual)
+        {
+            Mesh mesh = visual.CableMesh;
+            if (mesh == null)
+                return;
+            cableVertices.Clear(); cableUv.Clear(); cableTiming.Clear(); cableTriangles.Clear();
+            int count = visual.SourceVisible ? 3 : 2;
+            Vector3 Point(int i) => i == 0 ? visual.Start : i == 1 ? visual.Edge : visual.End;
+            float length = Vector3.Distance(visual.Start, visual.Edge) + (count == 3 ? Vector3.Distance(visual.Edge, visual.End) : 0f);
+            mesh.Clear();
+            visual.Cable.enabled = length > 0.0001f;
+            if (!visual.Cable.enabled)
+                return;
+
+            Vector3 up = map.transform.up;
+            float halfWidth = map.transform.TransformVector(Vector3.right * map.OuterRadius).magnitude * 0.007f;
+            var entry = visual.Entry;
+            float phase = ((entry.Slot * 37 + entry.Target.Q * 11 + entry.Target.R * 7) & 255) / 256f;
+            var timing = new Vector3(visual.CableStart, phase, visual.SourceVisible ? 0f : 1f);
+            Transform local = visual.Cable.transform;
+            float along = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 point = Point(i);
+                if (i > 0)
+                    along += Vector3.Distance(Point(i - 1), point);
+                Vector3 direction = Point(Mathf.Min(i + 1, count - 1)) - Point(Mathf.Max(i - 1, 0));
+                Vector3 side = Vector3.Cross(up, direction).normalized * halfWidth;
+                float u = along / length;
+                cableVertices.Add(local.InverseTransformPoint(point - side));
+                cableVertices.Add(local.InverseTransformPoint(point + side));
+                cableUv.Add(new Vector2(u, 0f));
+                cableUv.Add(new Vector2(u, 1f));
+                cableTiming.Add(timing);
+                cableTiming.Add(timing);
+                if (i == 0)
+                    continue;
+                int a = 2 * (i - 1);
+                cableTriangles.Add(a); cableTriangles.Add(a + 2); cableTriangles.Add(a + 1);
+                cableTriangles.Add(a + 1); cableTriangles.Add(a + 2); cableTriangles.Add(a + 3);
+            }
+            mesh.SetVertices(cableVertices);
+            mesh.SetUVs(0, cableUv);
+            mesh.SetUVs(1, cableTiming);
+            mesh.SetTriangles(cableTriangles, 0);
+            mesh.RecalculateBounds();
+        }
+
         private void RefreshGrowthSourcePosition(HexCoord hex)
         {
             if (observedGrowth == null || growthVisuals.Count == 0)
@@ -265,7 +324,7 @@ namespace Game.Map
                 if (growthVisuals.TryGetValue(entry, out var visual) && visual.Visible && visual.SourceVisible && visual.Cable != null)
                 {
                     SetGrowthCableRoute(visual);
-                    DrawGrowthCable(visual);
+                    BuildGrowthCable(visual);
                 }
         }
 
@@ -273,12 +332,14 @@ namespace Game.Map
         {
             foreach (var visual in growthAnimations)
             {
-                visual.Elapsed = CompletedGrowth;
+                visual.Elapsed = GrowthFadeSeconds;
                 DrawGrowth(visual);
+                SetCableStart(visual, CableGrown);
             }
             growthAnimations.Clear();
         }
 
+        // Only the sprite fade-in runs on the CPU; the cable starts once the prop has appeared.
         private void UpdateGrowthAnimations()
         {
             if (growthAnimations.Count == 0 || turnController != null && turnController.IsGrowthAnimationCovered)
@@ -289,9 +350,21 @@ namespace Game.Map
                 var visual = growthAnimations[i];
                 visual.Elapsed += dt;
                 DrawGrowth(visual);
-                if (visual.Elapsed >= (visual.Cable == null ? GrowthFadeSeconds : CompletedGrowth))
-                    growthAnimations.RemoveAt(i);
+                if (visual.Elapsed < GrowthFadeSeconds)
+                    continue;
+                // The shader's _Time.y is Time.timeSinceLevelLoad.
+                SetCableStart(visual, Time.timeSinceLevelLoad);
+                growthAnimations.RemoveAt(i);
             }
+        }
+
+        private void SetCableStart(GrowthVisual visual, float start)
+        {
+            if (visual.CableStart == start)
+                return;
+            visual.CableStart = start;
+            if (visual.Visible && visual.Cable != null)
+                BuildGrowthCable(visual);
         }
 
         private static void DrawGrowth(GrowthVisual visual)
@@ -302,26 +375,6 @@ namespace Game.Map
             visual.Sprite.color = color;
             if (visual.Shadow != null)
                 visual.Shadow.color = new Color(1f, 1f, 1f, MapObjectVisual.GrowthShadowOpacity * opacity);
-            if (visual.Cable != null)
-                DrawGrowthCable(visual);
-        }
-
-        private static void DrawGrowthCable(GrowthVisual visual)
-        {
-            LineRenderer cable = visual.Cable;
-            float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((visual.Elapsed - GrowthFadeSeconds) / GrowthCableSeconds));
-            cable.enabled = progress > 0f;
-            if (!cable.enabled)
-                return;
-            float first = Vector3.Distance(visual.Start, visual.Edge);
-            float second = Vector3.Distance(visual.Edge, visual.End);
-            float distance = (first + second) * progress;
-            bool entersSource = visual.SourceVisible && second > 0f && distance > first;
-            cable.positionCount = entersSource ? 3 : 2;
-            cable.SetPosition(0, visual.Start);
-            cable.SetPosition(1, entersSource ? visual.Edge : Vector3.Lerp(visual.Start, visual.Edge, first > 0f ? distance / first : 1f));
-            if (entersSource)
-                cable.SetPosition(2, Vector3.Lerp(visual.Edge, visual.End, (distance - first) / second));
         }
     }
 }

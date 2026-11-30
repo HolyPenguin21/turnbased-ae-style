@@ -12,10 +12,40 @@ namespace Game.Map
     {
         internal enum Kind { Human, Energy, Materials, Tech, Housing, Warehouse, Workshop }
         internal const int VariantCount = 4;
-        private const int CitadelGroupsPerWave = 2;
-        private const int Interval = 2, SlotCount = 12, TargetLimit = 2;
-        private const float OuterSlotRadius = 0.53f, Clearance = 0.02f;
-        private static readonly (float x, float z)[] Slots = CreateSlots();
+        private const int Interval = 2;
+        // A citadel spreads into at most this many neighbours, one district per neighbour and
+        // wave: 2-3 in the end, as the room on the citadel's side of each neighbour allows.
+        private const int CitadelTargetCount = 4, CitadelTargetLimit = 3, ExtractionTargetLimit = 2;
+        private const float Apothem = 0.8660254f, Clearance = 0.02f;
+        // Slots on the source's side of the target hex, in units of the outer radius: u along
+        // the shared edge's normal toward the source, v along that edge. Rows nearest the
+        // source come first; a decoration never crosses the target's centre line (u >= radius).
+        // A 0.02 grid: rows u = 0.68 .. 0.20, columns v = -0.60 .. 0.60.
+        private const int SlotRows = 25, SlotsPerRow = 61;
+        private const float SlotStep = 0.02f, FirstRowU = 0.68f, FirstColumnV = -0.60f;
+        private static int SlotCount => SlotRows * SlotsPerRow;
+        private static float SlotU(int slot) => FirstRowU - SlotStep * (slot / SlotsPerRow);
+        private static float SlotV(int slot) => FirstColumnV + SlotStep * (slot % SlotsPerRow);
+        private static int SlotAt(float u, float v) =>
+            (int)Math.Round((FirstRowU - u) / SlotStep) * SlotsPerRow + (int)Math.Round((v - FirstColumnV) / SlotStep);
+
+        // Precomputed best packings (Tools/match-save-verify checks them) for each pair of
+        // opposite neighbour directions, nearest the shared edge first. A citadel neighbour holds
+        // three districts except straight above/below, where the resource row and the
+        // coordinate label leave room for two. Index: HexGridMath.NeighborDirectionsByEdge % 3
+        // of the source as seen from the target (30/210, 90/270, 150/330 degrees).
+        private static readonly int[][] CitadelLayouts =
+        {
+            new[] { SlotAt(0.60f, -0.22f), SlotAt(0.60f, 0.26f), SlotAt(0.26f, -0.56f) },
+            new[] { SlotAt(0.52f, -0.40f), SlotAt(0.52f, 0.40f) },
+            new[] { SlotAt(0.60f, 0.22f), SlotAt(0.60f, -0.26f), SlotAt(0.26f, 0.56f) },
+        };
+        private static readonly int[][] ExtractionLayouts =
+        {
+            new[] { SlotAt(0.58f, 0.18f), SlotAt(0.54f, -0.36f) },
+            new[] { SlotAt(0.44f, -0.42f), SlotAt(0.44f, 0.42f) },
+            new[] { SlotAt(0.58f, -0.18f), SlotAt(0.54f, 0.36f) },
+        };
 
         [Serializable] internal sealed class SavedState { public SavedSource[] Sources; }
         [Serializable] internal sealed class SavedSource
@@ -80,8 +110,20 @@ namespace Game.Map
         private static bool IsSource(BuildingData building) => building != null && (building.IsStartingCitadel || IsExtraction(building));
         private static int WaveLimit(BuildingData building) => building.IsStartingCitadel ? 3 : 2;
         internal static bool IsCitadel(Kind kind) => kind >= Kind.Housing;
-        internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.31f : 0.26f;
-        internal static (float x, float z) Offset(int slot) => Slots[slot];
+        internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.23f : 0.26f;
+        private static int TargetLimit(Kind kind) => IsCitadel(kind) ? CitadelTargetLimit : ExtractionTargetLimit;
+
+        // Slot position relative to the target hex centre, in map x/z units of the outer radius.
+        internal static (float x, float z) Offset(HexCoord source, HexCoord target, int slot)
+        {
+            float u = SlotU(slot), v = SlotV(slot);
+            // HexGridMath.AxialToWorld at unit radius; neighbouring centres are sqrt(3) apart.
+            float dq = source.Q - target.Q, dr = source.R - target.R;
+            float x = 1.5f * dq, z = 1.7320508f * (dr + dq * 0.5f);
+            float length = (float)Math.Sqrt(x * x + z * z);
+            x /= length; z /= length;
+            return (u * x - v * z, u * z + v * x);
+        }
 
         internal void EnsureStarted(string matchId, int currentRound)
         {
@@ -167,7 +209,8 @@ namespace Game.Map
             var building = source.Building;
             var hex = building.Hex;
             var candidates = HexGridMath.Neighbors(hex).Where(target => map.TryGetTerrainAt(target, out var terrain)
-                && IsEligibleTerrain(terrain) && BuildingRegistry.FindAt(target) == null && Occupancy(target) < TargetLimit).ToArray();
+                && IsEligibleTerrain(terrain) && BuildingRegistry.FindAt(target) == null
+                && Occupancy(target) < (building.IsStartingCitadel ? CitadelTargetLimit : ExtractionTargetLimit)).ToArray();
             if (candidates.Length == 0)
                 return false;
 
@@ -180,11 +223,21 @@ namespace Game.Map
             }
             if (building.IsStartingCitadel)
             {
+                // One district of this wave's kind in every neighbour the citadel already
+                // occupies, then new neighbours until it holds CitadelTargetCount of them.
                 Kind district = CitadelKind(seed, hex, source.Waves);
-                int placedGroups = 0;
-                while (placedGroups < CitadelGroupsPerWave && Place(source, district, candidates, ref random))
-                    placedGroups++;
-                return placedGroups > 0;
+                var occupiedTargets = source.Decorations.Select(entry => entry.Target).Distinct().ToList();
+                bool grew = false;
+                foreach (HexCoord target in occupiedTargets.ToArray())
+                    grew |= PlaceAt(source, district, target, ref random);
+                foreach (HexCoord target in candidates)
+                    if (occupiedTargets.Count < CitadelTargetCount && !occupiedTargets.Contains(target)
+                        && PlaceAt(source, district, target, ref random))
+                    {
+                        occupiedTargets.Add(target);
+                        grew = true;
+                    }
+                return grew;
             }
 
             if (!map.TryGetTerrainAt(hex, out var sourceTerrain))
@@ -201,29 +254,43 @@ namespace Game.Map
             return placed;
         }
 
+        // The least occupied candidate first.
         private bool Place(Source source, Kind kind, HexCoord[] candidates, ref SandstormRandom random)
         {
-            int start = random.Next(SlotCount);
-            int step = random.Next(2) == 0 ? 1 : SlotCount - 1;
-            for (int occupancy = 0; occupancy < TargetLimit; occupancy++)
+            for (int occupancy = 0; occupancy < TargetLimit(kind); occupancy++)
                 foreach (var target in candidates)
-                {
-                    targets.TryGetValue(target, out var occupied);
-                    if ((occupied?.Count ?? 0) != occupancy)
-                        continue;
-                    // Each citadel expands into different neighbouring hexes.
-                    if (IsCitadel(kind) && occupied != null
-                        && occupied.Exists(entry => entry.Source.Equals(source.Building.Hex)))
-                        continue;
-                    for (int i = 0; i < SlotCount; i++)
-                    {
-                        int slot = (start + i * step) % SlotCount;
-                        if (!CanFit(kind, slot, occupied))
-                            continue;
-                        Add(source, new SavedPlacement { Target = target, Kind = kind, Slot = slot,
-                            Variant = random.Next(VariantCount) });
+                    if (Occupancy(target) == occupancy && PlaceAt(source, kind, target, ref random))
                         return true;
-                    }
+            return false;
+        }
+
+        // Rows nearest the source first; a random start along each row.
+        private bool PlaceAt(Source source, Kind kind, HexCoord target, ref SandstormRandom random)
+        {
+            targets.TryGetValue(target, out var occupied);
+            if ((occupied?.Count ?? 0) >= TargetLimit(kind))
+                return false;
+            int start = random.Next(SlotsPerRow);
+            int[] layout = (IsCitadel(kind) ? CitadelLayouts : ExtractionLayouts)[DirectionIndex(source.Building.Hex, target) % 3];
+            for (int i = 0; i < layout.Length; i++)
+            {
+                int slot = layout[(start + i) % layout.Length];
+                if (!CanFit(kind, source.Building.Hex, target, slot, occupied))
+                    continue;
+                Add(source, new SavedPlacement { Target = target, Kind = kind, Slot = slot,
+                    Variant = random.Next(VariantCount) });
+                return true;
+            }
+            // Shared with another source or partly built over: any free place, nearest first.
+            for (int row = 0; row < SlotRows; row++)
+                for (int i = 0; i < SlotsPerRow; i++)
+                {
+                    int slot = row * SlotsPerRow + (start + i) % SlotsPerRow;
+                    if (!CanFit(kind, source.Building.Hex, target, slot, occupied))
+                        continue;
+                    Add(source, new SavedPlacement { Target = target, Kind = kind, Slot = slot,
+                        Variant = random.Next(VariantCount) });
+                    return true;
                 }
             return false;
         }
@@ -235,37 +302,33 @@ namespace Game.Map
 
         private int Occupancy(HexCoord target) => targets.TryGetValue(target, out var entries) ? entries.Count : 0;
 
-        private static (float x, float z)[] CreateSlots()
-        {
-            var slots = new (float x, float z)[SlotCount];
-            for (int i = 0; i < slots.Length; i++)
-            {
-                double angle = Math.PI * (i % 6 + (i < 6 ? 0 : 0.5)) / 3;
-                float radius = i < 6 ? 0.40f : OuterSlotRadius;
-                slots[i] = (radius * (float)Math.Cos(angle), radius * (float)Math.Sin(angle));
-            }
-            return slots;
-        }
+        private static int DirectionIndex(HexCoord source, HexCoord target) =>
+            Array.IndexOf(HexGridMath.NeighborDirectionsByEdge, (source.Q - target.Q, source.R - target.R));
 
-        private static bool CanFit(Kind kind, int slot, List<Decoration> occupied)
+        private static bool CanFit(Kind kind, HexCoord source, HexCoord target, int slot, List<Decoration> occupied)
         {
-            var point = Offset(slot);
             float radius = Radius(kind);
+            float u = SlotU(slot), v = SlotV(slot);
+            // On the source's side of the centre line and inside all six edges.
+            if (u < radius)
+                return false;
+            for (int i = 0; i < 6; i++)
+            {
+                double angle = Math.PI * i / 3;
+                if (u * Math.Cos(angle) + v * Math.Sin(angle) + radius + Clearance > Apothem)
+                    return false;
+            }
+            var point = Offset(source, target, slot);
             // Reserve the map marker, the upper resource row and the lower coordinate label.
             if (Square(point.x) + Square(point.z) < Square(0.13f + radius)
                 || (Math.Abs(point.z) > 0.32f && Math.Abs(point.x) < radius + 0.15f))
                 return false;
-            for (int i = 0; i < 6; i++)
-            {
-                var normal = Slots[i + 6];
-                if ((point.x * normal.x + point.z * normal.z) / OuterSlotRadius + radius + Clearance > 0.8660254f)
-                    return false;
-            }
             if (occupied != null)
                 foreach (Decoration entry in occupied)
                 {
-                    var other = Offset(entry.Slot);
-                    if (Square(other.x - point.x) + Square(other.z - point.z) < Square(Radius(entry.Kind) + radius + Clearance))
+                    var other = Offset(entry.Source, entry.Target, entry.Slot);
+                    // The precomputed layouts touch the clearance exactly; allow float rounding.
+                    if (Square(other.x - point.x) + Square(other.z - point.z) < Square(Radius(entry.Kind) + radius + Clearance) - 0.0001f)
                         return false;
                 }
             return true;
@@ -284,9 +347,6 @@ namespace Game.Map
         private static ulong CoordinateKey(HexCoord hex) => ((ulong)(uint)hex.Q << 32) | (uint)hex.R;
         internal static int MainArtVariant(string matchId, HexCoord hex) =>
             (int)(SandstormRandom.Mix(Seed(matchId) ^ CoordinateKey(hex)) % 3UL);
-
-        internal static bool MainArtMirrored(string matchId, HexCoord hex) =>
-            (SandstormRandom.Mix(Seed(matchId) ^ CoordinateKey(hex) ^ 0xA71D63851E4B965FUL) & 1UL) != 0;
 
         private static Kind CitadelKind(ulong seed, HexCoord hex, int wave)
         {
@@ -314,13 +374,14 @@ namespace Game.Map
         private void Add(Source source, SavedPlacement place, bool publish = true)
         {
             HexCoord hex = source.Building.Hex;
-            ulong artKey = (ulong)place.Slot | ((ulong)place.Kind << 4) | ((ulong)place.Variant << 8);
-            ulong targetKey = SandstormRandom.Mix(CoordinateKey(place.Target) ^ (artKey << 48));
+            // Slot < 2^11, kind < 2^4, variant < 2^4; unsigned so nothing sign-extends (CS0675).
+            ulong artKey = (uint)place.Slot | ((ulong)(uint)place.Kind << 12) | ((ulong)(uint)place.Variant << 16);
+            ulong targetKey = SandstormRandom.Mix(CoordinateKey(place.Target) ^ (artKey << 40));
             bool mirror = (SandstormRandom.Mix(seed ^ CoordinateKey(hex) ^ targetKey) & 1UL) != 0;
             var entry = new Decoration(hex, place, mirror);
             source.Decorations.Add(entry);
             if (!targets.TryGetValue(entry.Target, out var entries))
-                targets.Add(entry.Target, entries = new List<Decoration>(TargetLimit));
+                targets.Add(entry.Target, entries = new List<Decoration>(CitadelTargetLimit));
             entries.Add(entry);
             if (publish)
                 VisionSystem.PublishAfterMutation(Changed, entry, true);
@@ -388,7 +449,10 @@ namespace Game.Map
                 || !map.TryGetTerrainAt(place.Target, out var terrain) || !IsEligibleTerrain(terrain))
                 return false;
             targets.TryGetValue(place.Target, out var occupied);
-            return (occupied?.Count ?? 0) < TargetLimit && CanFit(place.Kind, place.Slot, occupied);
+            if ((occupied?.Count ?? 0) >= TargetLimit(place.Kind) || !CanFit(place.Kind, hex, place.Target, place.Slot, occupied))
+                return false;
+            return !IsCitadel(place.Kind) || source.Decorations.Exists(entry => entry.Target.Equals(place.Target))
+                || source.Decorations.Select(entry => entry.Target).Distinct().Count() < CitadelTargetCount;
         }
     }
 }
