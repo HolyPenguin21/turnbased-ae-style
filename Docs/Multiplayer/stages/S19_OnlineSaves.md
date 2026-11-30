@@ -32,15 +32,25 @@
    слоты фиксированы из `roster` (фракции/цвета/колоды не меняются — только Ready); вошедший игрок с
    `peer` из ростера занимает свой слот автоматически; чужой peer — отказ `Reject(MatchInProgress)` с текстом
    «This lobby continues a saved match you are not part of»; хост может отметить отсутствующий слот «AI».
-5. Start продолжения: хост декодирует сейв, `OnlineControlMapper` (с учётом «AI» для отсутствующих —
-   через тот же `ReplaceWithAi` из S18), рассылает `MatchStart` в режиме продолжения (флаг + `firstCanonSeq`),
-   все загружают сцену; хост применяет канон и действует по фазе и `resumeAction`: `completeTurn` →
-   `CompleteRemoteTurn`; `AwaitingConfirmation` текущего удалённого → `LeaseGranted`; своего — свой ход;
-   остальным — `CanonUpdate`. Нумерация канонов продолжается с `firstCanonSeq`.
+5. Start продолжения — строгий порядок (замена на AI **после** восстановления: если заменить текущего игрока до
+   него, `GameTurnState.ValidateHumanTurn` отклонит снимок — текущий обязан быть живым человеком):
+   а) хост декодирует сейв, `OnlineControlMapper` — **все** люди из ростера остаются людьми (отсутствующие —
+      `RemoteHuman`); рассылает `MatchStart` в режиме продолжения (флаг + `firstCanonSeq`), все загружают сцену;
+   б) хост восстанавливает снимок как человеческий ход с `mayAct = false` (ввод заблокирован у всех);
+   в) в `ITurnAuthority.OnRestoreCompleted` (S10 шаг 6): выполнить `resumeAction` (`completeTurn` →
+      `CompleteRemoteTurn`);
+   г) затем замены на AI отмеченных хостом слотов (`ReplaceWithAi` из S18): если заменяется игрок, чей ход сейчас
+      начинается (фаза `AwaitingConfirmation`), — его ход идёт как ход AI через `PresentAiTurnStart` с открытием
+      торговли (S18 шаг 7); остальные заменяются без влияния на текущий ход;
+   д) дальше по фазе: `AwaitingConfirmation` текущего удалённого человека → `LeaseGranted`; своего — свой ход;
+      остальным — `CanonUpdate`. Нумерация канонов продолжается с `firstCanonSeq`.
 6. «Save and quit» в оверлее отключения (S18) — ручное сохранение + `MatchAborted(HostLeft)`.
 
 ## Тесты
 - `OnlineMatchSaveStoreTests`: запись/чтение конверта; повреждённый файл → карантин (как у `MatchSaveStore`).
+- `ContinueWithReplacedCurrentTests`: сейв фазы `AwaitingConfirmation`, текущий игрок отмечен «AI» → снимок
+  проходит проверку (замена после восстановления), ход идёт как ход AI, стартовые эффекты не применены дважды;
+  первый обмен ресурсов замещающего AI проходит (торговля открыта).
 - `OnlineResumePointTests`: сейв с `resumeAction = completeTurn` → после продолжения ход сдавшего игрока не
   возобновляется, `CompleteRemoteTurn` вызван один раз; сейв фазы AwaitingConfirmation → текущий игрок получает
   аренду с начала хода; автосохранение не пишет принятый `Settled` клиента.

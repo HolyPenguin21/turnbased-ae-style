@@ -11,7 +11,9 @@
    ```csharp
    public readonly struct NetConnectionId { public readonly uint Value; ... }
    public enum TransportEventKind { Connected, Data, Disconnected }
-   public readonly struct TransportEvent { Kind; NetConnectionId Connection; byte[] Data; string Reason; }
+   public readonly struct TransportEvent { Kind; NetConnectionId Connection; NetPeerId RemotePeer; byte[] Data; string Reason; }
+   // RemotePeer заполняется в Connected и далее: личность удалённой стороны знает ТРАНСПОРТ
+   // (Steam — подтверждённый SteamID соединения; Dev — id из преамбулы соединения, S03), а не Hello.
    public interface ITransport : IDisposable {
        bool IsListening { get; }
        void Listen();                                   // хост
@@ -48,9 +50,12 @@
    `Send(conn, msg)` с автоматическим разбиением > 256 КБ. Событие
    `event Action<INetMessage, NetPeerId> MessageReceived` для верхних слоёв (лобби, чат, матч) —
    **один** диспетчер на сессию; слои подписываются по типу: `Subscribe<T>(Action<T, NetPeerId>)`.
-8. `HostSession`: `Start(password, maxMembers, buildHash)`; на `Hello`: проверить buildHash → пароль
-   (sha256, сравнение) → места → выдать `Welcome` (+ новый reconnectToken = Guid); при наличии
-   reconnectToken от `Lost`-участника — вернуть ему прежний peer/слот. `Ping` раз в 2 с; нет данных
+8. `HostSession`: `Start(password, maxMembers, buildHash)`; peer участника = `TransportEvent.RemotePeer`
+   соединения (в `Hello` peer не передаётся и ему не доверяют); на `Hello`: проверить buildHash → пароль
+   (sha256, сравнение) → места → выдать `Welcome` (+ новый reconnectToken = Guid, **привязанный к peer**); при
+   наличии reconnectToken от `Lost`-участника — вернуть ему прежний слот, только если peer соединения совпадает с
+   peer токена (иначе `Reject`). Поле `Hello.resume` (Protocol.md §3.1) сессия передаёт вверх как есть — разбор
+   веток возврата делает мост (S18). `Ping` раз в 2 с; нет данных
    10 с → `State = Lost`, событие `MemberLost`; `MemberReturned` при переподключении по токену.
    `Broadcast(msg, except)`, `SendTo(peer, msg)`, `Relay(msg, toPeer)`. `Kick(peer, reason)`.
 9. `ClientSession`: `Connect(address, name, passwordHash, reconnectToken)`; состояние
@@ -62,7 +67,7 @@
 - `HostClientHandshakeTests`: подключение двух клиентов через Loopback → ростер у всех; неверный
   пароль → `Reject(WrongPassword)`; другой buildHash → `Reject(VersionMismatch)`; полное лобби → `LobbyFull`.
 - `SessionHeartbeatTests`: обрыв (`DropConnection`) → через 10 с `Lost` у хоста и `HostLost` у клиента;
-  переподключение с токеном → тот же слот, `MemberReturned`.
+  переподключение с токеном → тот же слот, `MemberReturned`; токен, предъявленный с другим peer, → `Reject`.
 - `SessionRelayTests`: клиент A → хост → клиент B; большой (1 МБ) кадр доходит целым.
 - `KickTests`: кик → клиент получает `Kick`, соединение закрыто, повторный вход с тем же токеном отклонён.
 

@@ -12,6 +12,9 @@
    - кадрирование: `int длина` + кадр; приём в фоновом потоке на соединение, события складываются в
      `ConcurrentQueue<TransportEvent>`; `Poll` (главный поток) только вычерпывает очередь;
    - отправка — синхронная запись в `NetworkStream` под `lock` на соединение;
+   - преамбула соединения: клиент сразу после connect пишет свой `NetPeerId` (8 байт, из `-mpid`); хост
+     поднимает событие `Connected` с `RemotePeer` только после её чтения (так Dev даёт ту же форму личности,
+     что Steam; подлинность не проверяется — только отладка);
    - `Dispose` закрывает всё и дожидается потоков (таймаут 1 с).
 3. `DevLobbyService : ILobbyService`: каталог `Path.Combine(Path.GetTempPath(), "rustmarch-dev-lobbies")`;
    `Create` пишет `<lobbyId>.json` (поля `LobbyInfo` + `HostAddress = 127.0.0.1:port` + `HeartbeatUtc`),

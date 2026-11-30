@@ -47,7 +47,8 @@
      IMatchSceneReset по списку
      MatchStateInventory.ResetForNewMatch()                 // тот же сброс, что при новом матче
      GameSession.TryPrepareRestore(source, config, out err, phase, mayAct)
-     MatchRestoreCoordinator.RestoreInto(...)
+     MatchRestoreCoordinator.RestoreInto(...)   // внутри — CompleteRestore, MarkRunning,
+                                                 // ITurnAuthority.OnRestoreCompleted (S10 шаг 6)
      снять затемнение
      любая ошибка после очистки → лог + ApplyByReload(envelope…): источник восстановления одноразовый,
        запасной путь ЗАНОВО декодирует байты конверта (новый source), а не переиспользует частично
