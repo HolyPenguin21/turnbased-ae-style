@@ -97,8 +97,11 @@ namespace Game.Net.Steam
   `RequestLobbyData` не дольше 5 с (`Tick`); дубль по Id получает `IsFriendLobby = true`; результат сортируется по Id.
   `Owner`/`HostAddress` известны только участнику — заполняются в `Join`. `players`/`max` — из данных лобби, иначе
   `GetNumLobbyMembers`/`GetLobbyMemberLimit`. Новый запрос того же рода (и `Leave` для `Create`/`Join`) завершает прежний
-  ошибкой (`"Cancelled…"`). `+connect_lobby <id>` из командной строки поднимает `JoinRequestedExternally` на первом `Tick`,
-  когда есть подписчик.
+  ошибкой (`"Cancelled…"`); у каждого вызова Steam свой `CallResult`, и если брошенный `Create`/`Join` всё же завершился
+  успешно, созданное/вошедшее лобби сразу покидается (кроме лобби, в которое клиент входит или уже вошёл заново).
+  Вызов, который Steam не запустил (`SteamAPICall_t.Invalid`, нет связи), сразу отвечает ошибкой. `JoinRequestedExternally` —
+  только приглашения во время игры (`GameLobbyJoinRequested_t`); `+connect_lobby` при запуске читает мост (S05
+  `MultiplayerServices.LaunchLobbyId`), не сервис — иначе вход по приглашению случился бы дважды.
 - **`SteamAppIdPostBuild`:** только `BuildOptions.Development` и Standalone Win64/Linux64/macOS; файл кладётся в папку exe
   (macOS — рядом с `.app`). Правило `.gitignore` `[Bb]uild/` скрывает `Assets/Editor/Build/` — файлы добавлены
   `git add -f`; новые файлы в этой папке тоже нужно добавлять с `-f`.
