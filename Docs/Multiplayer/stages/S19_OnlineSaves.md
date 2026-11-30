@@ -11,7 +11,10 @@
    `{ mpFormat: 1, matchId, savedUtc, round, phase, currentPlayerId, resumeAction, roster: [{playerId, peer, nickname, wasAi}],
      settings: {mapSize, biome, timerSeconds}, saveBase64 }`, где `saveBase64` — байты
    `MatchSaveCodec.Capture` (тот же формат и хеш схемы; перспектива — текущий игрок, S10).
-   `resumeAction`: `"none"` | `"completeTurn"` (см. шаг 2). `Multiplayer/OnlineMatchSaveStore.cs` поверх
+   `resumeAction`: `"none"` | `"completeTurn"` (см. шаг 2). При `completeTurn` конверт хранит и
+   `eliminatedBefore: [playerId]` — кто был выбывшим в каноне начала того хода (из записи аренды): без этого
+   продолжение не узнает, чьё выбывание ещё не объявлено (`ConcludeRemoteTurn` требует этот список, S11 шаг 5).
+   Финальная сдача хода (S11 шаг 13, режим `FinalTurnSubmission`) в MP-сейв не пишется никогда: матч окончен. `Multiplayer/OnlineMatchSaveStore.cs` поверх
    **существующего** `MatchSaveStore` с каталогом `ProfileStorage.Root/MpMatches` (класс уже принимает
    каталог — не писать второе хранилище файлов).
 2. **Точки сохранения.** Принятый `Settled`-снимок клиента снят **до** завершающих эффектов хода
@@ -37,17 +40,26 @@
    а) хост декодирует сейв, `OnlineControlMapper` — **все** люди из ростера остаются людьми (отсутствующие —
       `RemoteHuman`); рассылает `MatchStart` в режиме продолжения (флаг + `firstCanonSeq`), все загружают сцену;
    б) хост восстанавливает снимок как человеческий ход с `mayAct = false` (ввод заблокирован у всех);
-   в) в `ITurnAuthority.OnRestoreCompleted` (S10 шаг 6): выполнить `resumeAction` (`completeTurn` →
-      `CompleteRemoteTurn`);
-   г) затем замены на AI отмеченных хостом слотов (`ReplaceWithAi` из S18): если заменяется игрок, чей ход сейчас
-      начинается (фаза `AwaitingConfirmation`), — его ход идёт как ход AI через `PresentAiTurnStart` с открытием
-      торговли (S18 шаг 7); остальные заменяются без влияния на текущий ход;
-   д) дальше по фазе: `AwaitingConfirmation` текущего удалённого человека → `LeaseGranted`; своего — свой ход;
-      остальным — `CanonUpdate`. Нумерация канонов продолжается с `firstCanonSeq`.
+   в) в `ITurnAuthority.OnRestoreCompleted` (S10 шаг 6), при `resumeAction = completeTurn`:
+      `ConcludeRemoteTurn(сдавший, eliminatedBefore из конверта)` — итог выбывания объявляется **один раз**; матч
+      закончен → стоп;
+   г) замены на AI отмеченных хостом слотов (`ReplaceWithAi` из S18) — **до** того, как начнётся следующий ход;
+   д) запуск хода:
+      - `completeTurn` → `AdvanceToNextPlayer()` (S11 шаг 5): следующий ход начинается свежим `BeginPlayerTurn`; если
+        его игрок уже заменён на AI, он сразу идёт как ход AI (стартовые эффекты и открытие торговли для AI — обычным
+        `StrategicTurnEffects.BeginPlayer`, отдельное открытие торговли не нужно);
+      - `none`, фаза `AwaitingConfirmation`, текущий заменён на AI → `PresentAiTurnStart` с открытием торговли
+        (S18 шаг 7; стартовые эффекты уже в каноне);
+      - иначе по фазе: текущий удалённый человек → `LeaseGranted`; свой человек хоста — свой ход; остальным —
+        `CanonUpdate`. Нумерация канонов продолжается с `firstCanonSeq`.
 6. «Save and quit» в оверлее отключения (S18) — ручное сохранение + `MatchAborted(HostLeft)`.
 
 ## Тесты
 - `OnlineMatchSaveStoreTests`: запись/чтение конверта; повреждённый файл → карантин (как у `MatchSaveStore`).
+- `ContinueCompleteTurnWithReplacementTests` (приёмка): сейв `completeTurn`, в сданном ходу клиент уничтожил
+  цитадель соперника (выбывание ещё не объявлено), следующий по очереди игрок отмечен «AI» → после продолжения
+  хост объявляет выбывание ровно один раз (`PlayerEliminated` один), следующий ход сразу ведёт AI, аренда этому
+  игроку не выдаётся.
 - `ContinueWithReplacedCurrentTests`: сейв фазы `AwaitingConfirmation`, текущий игрок отмечен «AI» → снимок
   проходит проверку (замена после восстановления), ход идёт как ход AI, стартовые эффекты не применены дважды;
   первый обмен ресурсов замещающего AI проходит (торговля открыта).

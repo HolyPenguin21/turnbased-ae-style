@@ -105,6 +105,8 @@ Protocol.md §3.4, §5.
   подтверждения», запрещена в бою/движении; Settled — как раньше.
 - `SnapshotEnvelopeTests`: круговой проход; неверный matchId/schemaHash/sha256/старый seq → отказ;
   `perspectivePlayerId` ≠ текущему в декодированном снимке → отказ.
+- (S11 добавит режим проверки `MatchSaveValidation.FinalTurnSubmission` в `Capture`/`Decode`/`ValidateData` —
+  этот этап его не вводит; все вызовы S10 — режим по умолчанию.)
 - `SnapshotPerspectiveTests`: зритель машины A, текущий B → `Capture(perspective: B)` проходит `Decode` + `Validate`;
   без параметра (перспектива A) — `Validate` бросает (подтверждение причины параметра).
 - `MatchSnapshotRoundTripTests` (EditMode, если нужен движок — `Extended`): сцена-фикстура как в
