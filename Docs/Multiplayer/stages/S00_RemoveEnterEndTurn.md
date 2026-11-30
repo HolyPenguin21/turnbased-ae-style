@@ -11,7 +11,7 @@
 ## 1. Прочитать перед началом
 | Файл | Что найти |
 |---|---|
-| `Assets/Scripts/Turns/GameTurnController.cs` | поле `_turnConfirmedFrame` (~стр. 534), `Update()` (~541–563), `OnEndTurnClicked()` (~936), `CompleteTurnConfirmation()` (~903) |
+| `Assets/Scripts/Turns/GameTurnController.cs` | поле `_turnConfirmedFrame` (~стр. 547), `Update()` (~555–575), `OnEndTurnClicked()` (~952), `CompleteTurnConfirmation()` (~919) |
 | `Assets/Scripts/Turns/GameTurnController.Handoff.cs` | `ResumeSeatAfterLoad` (~62–76) |
 | `Assets/Scripts/Turns/GameTurnController.Persistence.cs` | `ResumeGame` (~82: `_turnConfirmedFrame = Time.frameCount;`) |
 
@@ -94,9 +94,9 @@ private void OnEndTurnClicked()
 Enter в матче не завершает ход ни в каком состоянии; клик по End Turn работает как раньше.
 
 ## 7. Критерии приёмки
-- [ ] `grep -n "enterKey\|numpadEnterKey" Assets/Scripts/Turns/*.cs` — только две проверки в `OnEndTurnClicked`.
-- [ ] `grep -rn "_turnConfirmedFrame" Assets/` — пусто.
-- [ ] `compile_check.sh` — без новых ошибок; `test_regress.sh` — без регрессий.
+- [x] `grep -n "enterKey\|numpadEnterKey" Assets/Scripts/Turns/*.cs` — только две проверки в `OnEndTurnClicked`.
+- [x] `grep -rn "_turnConfirmedFrame" Assets/` — пусто.
+- [x] `compile_check.sh` — без новых ошибок; `test_regress.sh` — без регрессий.
 
 ## 8. Ручная проверка (владелец)
 1. Начало хода: Enter закрывает попап «Your turn» — ход не завершается.
@@ -112,4 +112,4 @@ Enter в матче не завершает ход ни в каком состо
 Не добавлять горячую клавишу взамен; не менять навигацию кнопки в сцене; не трогать кампанию.
 
 ## 11. Чек-лист прогресса
-- [ ] 4.1 - [ ] 4.2 - [ ] критерии - [ ] PROGRESS.md
+- [x] 4.1 - [x] 4.2 - [x] критерии - [x] PROGRESS.md
