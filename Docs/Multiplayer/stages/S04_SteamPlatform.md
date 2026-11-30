@@ -44,7 +44,9 @@ Valve, поддерживает Mono и IL2CPP, ставится Unity-паке�
    - хост: `SteamNetworkingSockets.CreateListenSocketP2P(0, 0, null)`;
    - клиент: `SteamNetworkingIdentity id; id.SetSteamID(new CSteamID(ulong))`, `ConnectP2P(ref id, 0, 0, null)`;
    - `Callback<SteamNetConnectionStatusChangedCallback_t>`: `Connecting` у хоста → `AcceptConnection`;
-     `Connected` → событие; `ClosedByPeer`/`ProblemDetectedLocally` → `Disconnected` + `CloseConnection`;
+     `Connected` → событие с `RemotePeer` = `SteamNetConnectionInfo_t.m_identityRemote.GetSteamID64()`
+     (из колбэка или `GetConnectionInfo`) — это подтверждённая Steam личность, сессия берёт peer отсюда;
+     `ClosedByPeer`/`ProblemDetectedLocally` → `Disconnected` + `CloseConnection`;
    - отправка: `SendMessageToConnection(conn, ptr, len, k_nSteamNetworkingSend_Reliable, out _)`
      (Marshal/GCHandle, кадр ≤ 512 КБ — гарантирует `NetChunker`);
    - приём в `Poll`: `ReceiveMessagesOnConnection(conn, ptrs, 64)` в цикле до 0, копия в `byte[]`,

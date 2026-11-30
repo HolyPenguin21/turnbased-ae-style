@@ -77,13 +77,21 @@ Protocol.md §3.4, §5.
      хосту, лог, сообщение. Источник восстановления одноразовый (`MatchRestoreCoordinator` «consumes the source
      once») — повтор всегда заново декодирует сохранённые байты конверта, а не переиспользует `source`.
    - Хранит последний применённый `canonSeq` и сам последний канон (хост: для переподключения S18).
-6. Сообщения `CanonUpdate`, `CanonRequest` (Protocol.md §3.4). Хост: в `PresentHumanTurnStart`
-   для **своего** локального человека (онлайн) — `Capture(AwaitingConfirmation)` → `CanonUpdate` всем.
-   **Порядок важен:** снимок снимается после `Phase = AwaitingConfirmation`, но **до**
-   `popupPanel.ShowForHuman` — попап создаёт `MatchDecision`, и `BlockingDecision`
-   (`popupPanel.HasPendingDecision`) запретил бы снимок. Тест на это условие — в `MatchSaveEligibilityTests`.
-   Хук — через интерфейс `ITurnAuthority` (`Turns/ITurnAuthority.cs`, реализация в мосте; офлайн — null):
-   `void OnHumanTurnPresented(PlayerSetupData player)`. Никаких прямых ссылок `Turns` → `Multiplayer`.
+6. Сообщения `CanonUpdate`, `CanonRequest` (Protocol.md §3.4). **Публикация канона отделена от показа хода.**
+   `PresentHumanTurnStart` вызывается и из `BeginPlayerTurn`, и из `ResumeGame`; во время `ResumeGame` ещё
+   активен `PendingRestore` (`MatchRestoreCoordinator.RestorePending` вызывает `ResumeGame` **до**
+   `GameSession.CompleteRestore`/`MarkRunning`), поэтому условие `Restoring` в `ReadSaveConditions` запрещает захват.
+   Поэтому публикация живёт в двух других точках, обе через интерфейс `ITurnAuthority`
+   (`Turns/ITurnAuthority.cs`, реализация в мосте; офлайн — null; никаких прямых ссылок `Turns` → `Multiplayer`):
+   - `void OnHumanTurnStarting(PlayerSetupData player)` — вызывается только из `BeginPlayerTurn` (свежее начало
+     хода), после `Phase = AwaitingConfirmation` и **до** `PresentHumanTurnStart` (попап создаёт `MatchDecision`,
+     и `BlockingDecision` запретил бы снимок). Хост: для своего человека — `Capture(AwaitingConfirmation)` →
+     `CanonUpdate` всем (для удалённого — выдача аренды, S11). Тест условия — в `MatchSaveEligibilityTests`.
+   - `void OnRestoreCompleted(SnapshotPhase phase)` — вызывается `MatchRestoreCoordinator` **после**
+     `GameSession.CompleteRestore` и `MarkRunning` (единственная точка после полного восстановления; S12 использует
+     её же). Здесь мост выполняет отложенные действия: публикация восстановленного канона (продолжение MP-сейва —
+     переотправить его байты с новым номером, а не снимать заново), продолжение принятого хода (S11), выполнение
+     `resumeAction` и замены на AI (S19).
    Клиент: принять → применить перезагрузкой.
 7. Клиент, ожидающий первый канон после расстановки (S09 шаг 7), применяет его тем же путём.
 8. Перезагрузка не должна запускать интро и «новый матч»: проверить, что путь `PendingRestore` в
