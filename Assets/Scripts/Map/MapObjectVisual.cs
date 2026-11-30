@@ -40,8 +40,6 @@ namespace Game.Map
         // handing it to the remembered-visual importer. Never hand that importer a live marker.
         public bool IsFrozenRememberedAppearance { get; private set; }
 
-        internal const float GrowthShadowOpacity = 0.85f;
-
         // Where a growth cable meets this marker: the middle of its artwork (the cable runs
         // beneath the art, so it visibly reaches the building).
         internal Vector3 GrowthCableAnchor => objectImage != null && objectImage.sprite != null
@@ -52,24 +50,6 @@ namespace Game.Map
             Vector3 centre = renderer.sprite.bounds.center;
             if (renderer.flipX) centre.x = -centre.x;
             return renderer.transform.TransformPoint(centre);
-        }
-
-        // A decoration's soft contact shadow, in the artwork's own units (owner's tuning,
-        // 2026-11-30). The extraction site's shadow is part of MapObject_Facility.prefab.
-        internal static SpriteRenderer CreateGrowthShadow(SpriteRenderer art, Sprite shadow)
-        {
-            var node = new GameObject("Contact Shadow");
-            node.transform.SetParent(art.transform, false);
-            node.transform.localPosition = new Vector3(0f, -0.25f, 0f);
-            node.transform.localScale = new Vector3(2f, 2.5f, 1f);
-
-            var renderer = node.AddComponent<SpriteRenderer>();
-            renderer.sprite = shadow;
-            renderer.sortingLayerID = art.sortingLayerID;
-            renderer.sortingOrder = MapSortingOrder.GrowthShadow;
-            renderer.color = new Color(1f, 1f, 1f, GrowthShadowOpacity);
-            renderer.enabled = art.enabled;
-            return renderer;
         }
 
         public void FreezeRememberedAppearance()

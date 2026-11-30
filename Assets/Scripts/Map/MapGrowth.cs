@@ -12,7 +12,8 @@ namespace Game.Map
     {
         internal enum Kind { Human, Energy, Materials, Tech, Housing, Warehouse, Workshop }
         internal const int VariantCount = 4;
-        private const int Interval = 2;
+        // Rounds between waves: a citadel every third round (owner, 2026-11-30), a site every second.
+        private const int CitadelInterval = 3, ExtractionInterval = 2;
         // A citadel spreads into at most this many neighbours (owner, 2026-11-30). Each wave picks
         // one neighbour - a new one or one already started that still has room - and adds 1-2
         // districts of kinds it lacks, up to 3 per neighbour (2 where the room allows only two).
@@ -108,9 +109,10 @@ namespace Game.Map
         internal IReadOnlyList<Decoration> AtSource(HexCoord hex) =>
             sources.TryGetValue(hex, out var source) ? (IReadOnlyList<Decoration>)source.Decorations : Array.Empty<Decoration>();
 
-        internal static bool IsExtraction(BuildingData building) =>
+        private static bool IsExtraction(BuildingData building) =>
             building != null && !building.IsBase && !building.IsStartingCitadel && !building.HasTieredUnlock;
         private static bool IsSource(BuildingData building) => building != null && (building.IsStartingCitadel || IsExtraction(building));
+        private static int Interval(BuildingData building) => building.IsStartingCitadel ? CitadelInterval : ExtractionInterval;
         private static int WaveLimit(BuildingData building) => building.IsStartingCitadel ? CitadelWaveLimit : 2;
         internal static bool IsCitadel(Kind kind) => kind >= Kind.Housing;
         internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.22f : 0.26f;
@@ -136,7 +138,7 @@ namespace Game.Map
             round = Math.Max(1, currentRound);
             foreach (BuildingData building in BuildingRegistry.AllBuildings())
                 if (IsSource(building))
-                    AddSource(building, 0, round + Interval);
+                    AddSource(building, 0, round + Interval(building));
         }
 
         internal void Reset()
@@ -182,7 +184,7 @@ namespace Game.Map
                 while (entries.Count > 0)
                     Remove(entries[entries.Count - 1]);
             if (IsSource(building))
-                AddSource(building, 0, round + Interval);
+                AddSource(building, 0, round + Interval(building));
         }
 
         internal void AdvanceRound(int nextRound)
@@ -201,7 +203,7 @@ namespace Game.Map
                     var source = sources[hex];
                     if (PlaceWave(source))
                         source.Waves++;
-                    source.NextRound = source.Waves == WaveLimit(source.Building) ? 0 : round + Interval;
+                    source.NextRound = source.Waves == WaveLimit(source.Building) ? 0 : round + Interval(source.Building);
                     Schedule(hex, source.NextRound);
                 }
             }
@@ -439,13 +441,13 @@ namespace Game.Map
                     continue;
                 if (!savedSources.TryGetValue(building.Hex, out var entry))
                 {
-                    AddSource(building, 0, round + Interval);
+                    AddSource(building, 0, round + Interval(building));
                     continue;
                 }
                 int limit = WaveLimit(building);
                 int waves = Math.Max(0, Math.Min(limit, entry.Waves));
                 int next = waves == limit ? 0
-                    : entry.NextRound > round && entry.NextRound <= (long)round + Interval ? entry.NextRound : round + Interval;
+                    : entry.NextRound > round && entry.NextRound <= (long)round + Interval(building) ? entry.NextRound : round + Interval(building);
                 var source = AddSource(building, waves, next);
                 if (entry.Placements != null)
                     foreach (var place in entry.Placements)
@@ -465,7 +467,12 @@ namespace Game.Map
             targets.TryGetValue(place.Target, out var occupied);
             if ((occupied?.Count ?? 0) >= TargetLimit(place.Kind) || !CanFit(place.Kind, hex, place.Target, place.Slot, occupied))
                 return false;
-            return !IsCitadel(place.Kind) || source.Decorations.Exists(entry => entry.Target.Equals(place.Target))
+            if (!IsCitadel(place.Kind))
+                return true;
+            // One district of each kind per neighbour, at most CitadelTargetCount neighbours.
+            if (source.Decorations.Exists(entry => entry.Target.Equals(place.Target) && entry.Kind == place.Kind))
+                return false;
+            return source.Decorations.Exists(entry => entry.Target.Equals(place.Target))
                 || source.Decorations.Select(entry => entry.Target).Distinct().Count() < CitadelTargetCount;
         }
     }

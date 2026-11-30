@@ -97,23 +97,26 @@ internal static class IntegrationProgram
             BuildingRegistry.Register(citadelHex, citadel);
             BuildingRegistry.Register(target, baseOnTarget);
             map.Growth.EnsureStarted("growth", 1);
+            // A citadel grows every third round: rounds 4, 7, 10, ...
             map.Growth.AdvanceRound(2);
-            Check(map.Growth.AtSource(citadelHex).Count == 0, "citadel grew before round 3");
             map.Growth.AdvanceRound(3);
+            Check(map.Growth.AtSource(citadelHex).Count == 0, "citadel grew before round 4");
+            map.Growth.AdvanceRound(4);
             Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() == 1
                 && map.Growth.AtSource(citadelHex).Count >= 1 && map.Growth.AtSource(citadelHex).Count <= 2,
-                "the first citadel wave must add 1-2 districts to one neighbour in round 3");
+                "the first citadel wave must add 1-2 districts to one neighbour in round 4");
             int before = map.Growth.AtSource(citadelHex).Count;
             map.Growth.AdvanceRound(5);
-            Check(map.Growth.AtSource(citadelHex).Count - before >= 1 && map.Growth.AtSource(citadelHex).Count - before <= 2
-                && map.Growth.AtSource(citadelHex).Skip(before).Select(x => x.Target).Distinct().Count() == 1,
-                "the second citadel wave must add 1-2 districts to one neighbour");
             BuildingRegistry.Register(Home, site);
             map.Growth.AdvanceRound(6);
+            Check(map.Growth.AtSource(citadelHex).Count == before, "citadel grew before its third round");
             Check(map.Growth.AtSource(Home).Count == 0, "growth on placement round + 1");
             map.Growth.AdvanceRound(7);
-            Check(map.Growth.AtSource(citadelHex).Select(x => x.Target).Distinct().Count() <= 3,
-                "three waves reach at most three neighbours");
+            Check(map.Growth.AtSource(citadelHex).Count - before >= 1 && map.Growth.AtSource(citadelHex).Count - before <= 2
+                && map.Growth.AtSource(citadelHex).Skip(before).Select(x => x.Target).Distinct().Count() == 1,
+                "the second citadel wave (round 7) must add 1-2 districts to one neighbour");
+            Check(map.Growth.Capture().Sources.Single(x => x.Hex.Equals(citadelHex)).NextRound == 10,
+                "the next citadel wave is three rounds later");
             Check(map.Growth.AtSource(Home).Count == 0, "placed on an ineligible hex");
             var failed = map.Growth.Capture().Sources.Single(x => x.Hex.Equals(Home));
             Check(failed.Waves == 0 && failed.NextRound == 9, "blocked attempt consumed a wave");
@@ -202,7 +205,7 @@ internal static class IntegrationProgram
             map.Growth.EnsureStarted("waves", 1);
             var grownIn = new Dictionary<HexCoord, int>();
             int count = 0;
-            for (int round = 2; round <= 60; round++)
+            for (int round = 2; round <= 90; round++)
             {
                 map.Growth.AdvanceRound(round);
                 var all = map.Growth.AtSource(centre);
@@ -246,7 +249,7 @@ internal static class IntegrationProgram
                 {
                     BuildingRegistry.Register(centre, building);
                     map.Growth.EnsureStarted("layout", 1);
-                    for (int round = 2; round <= 30; round++) map.Growth.AdvanceRound(round);
+                    for (int round = 2; round <= 40; round++) map.Growth.AdvanceRound(round);
                     int expected = citadel && dq == 0 ? 2 : citadel ? 3 : 2;
                     var placed = map.Growth.AtSource(centre);
                     Check(placed.Count == expected && placed.All(x => x.Target.Equals(neighbour)),

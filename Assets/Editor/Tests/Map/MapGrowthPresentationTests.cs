@@ -197,6 +197,8 @@ namespace Game.EditorTests
                 BuildingRegistry.Register(source, new BuildingData { Hex = source, IsBase = true, IsStartingCitadel = true });
                 map.Growth.EnsureStarted("citadel-growth", 1);
                 map.Growth.AdvanceRound(3);
+                Assert.That(map.Growth.Decorations, Is.Empty, "a citadel grows every third round");
+                map.Growth.AdvanceRound(4);
                 // A wave adds 1-2 districts of different kinds to one neighbour.
                 var districts = map.Growth.Decorations.ToArray();
                 Assert.That(districts.Length, Is.InRange(1, 2));
