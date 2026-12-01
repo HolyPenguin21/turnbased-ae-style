@@ -17,7 +17,6 @@ using Game.Terrain;
 using Game.UI;
 using Game.Units;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using TMPro;
 
@@ -913,9 +912,6 @@ namespace Game.Turns
 
         private void OnEndTurnClicked()
         {
-            // End Turn is a mouse action only: a keyboard Submit (Enter) on a selected button never ends the turn.
-            var kb = Keyboard.current;
-            if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) return;
             if (!TurnConfirmed || InputBlocked || _attachModeActive || UIFocusUtility.ClosedThisFrame
                 || UIFocusUtility.Blocks(ModalBlock.EndTurn)) return;
             var events = UnityEngine.EventSystems.EventSystem.current;
