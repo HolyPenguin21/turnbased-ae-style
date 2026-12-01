@@ -1,6 +1,5 @@
 #if STEAMWORKS_NET
 using System;
-using System.Globalization;
 using Steamworks;
 using UnityEngine;
 
@@ -23,9 +22,6 @@ namespace Game.Net.Steam
         public string Name => PlatformName;
         public IPlatformIdentity Identity => identity;
         public ILobbyService Lobbies => lobbies;
-
-        // Avatars of Steam peers (null while loading or absent).
-        public SteamPlatformIdentity SteamIdentity => identity;
 
         private bool Ready => identity != null && bootstrap != null && bootstrap.IsInitialized;
 
@@ -67,12 +63,6 @@ namespace Game.Net.Steam
             identity?.Dispose();
             lobbies = null;
             identity = null;
-        }
-
-        public void ShowInviteOverlay(string lobbyId)
-        {
-            if (!Ready || !ulong.TryParse(lobbyId, NumberStyles.None, CultureInfo.InvariantCulture, out ulong id)) return;
-            SteamFriends.ActivateGameOverlayInviteDialog(new CSteamID(id));
         }
     }
 }

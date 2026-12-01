@@ -15,6 +15,7 @@ namespace Game.EditorTests
         {
             public NetPeerId LocalPeer { get; set; }
             public string DisplayName { get; set; }
+            public object TryGetAvatar(NetPeerId peer) => null;
         }
 
         private string directory;

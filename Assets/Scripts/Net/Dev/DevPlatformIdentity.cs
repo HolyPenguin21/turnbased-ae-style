@@ -27,6 +27,9 @@ namespace Game.Net.Dev
         public NetPeerId LocalPeer { get; }
         public string DisplayName { get; }
 
+        // The Dev platform has no avatars.
+        public object TryGetAvatar(NetPeerId peer) => null;
+
         // Set when -mpid is present but not a non-zero ulong (DevNetPlatform.TryInitialize reports it).
         internal string ArgumentError { get; }
 

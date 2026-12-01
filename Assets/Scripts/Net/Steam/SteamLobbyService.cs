@@ -161,6 +161,24 @@ namespace Game.Net.Steam
             else SteamMatchmaking.SetLobbyData(lobby, key, value);
         }
 
+        public void SetVisibility(LobbyVisibility visibility)
+        {
+            if (isOwner) SteamMatchmaking.SetLobbyType(lobby, ToSteam(visibility));
+        }
+
+        public void SetMemberLimit(int maxMembers)
+        {
+            if (isOwner && maxMembers > 0) SteamMatchmaking.SetLobbyMemberLimit(lobby, maxMembers);
+        }
+
+        // The Steam overlay's invite dialog for the lobby this client is in.
+        public bool ShowInviteDialog()
+        {
+            if (!lobby.IsValid()) return false;
+            SteamFriends.ActivateGameOverlayInviteDialog(lobby);
+            return true;
+        }
+
         public string GetData(string key)
         {
             if (!lobby.IsValid() || key == null) return null;

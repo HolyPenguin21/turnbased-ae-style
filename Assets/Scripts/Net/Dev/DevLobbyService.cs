@@ -150,6 +150,20 @@ namespace Game.Net.Dev
             TryWrite();
         }
 
+        // Search shows every Dev lobby; the visibility is only recorded (reserved key) like Create does.
+        public void SetVisibility(LobbyVisibility visibility)
+        {
+            if (!isOwner) return;
+            data[KeyVisibility] = visibility.ToString();
+            TryWrite();
+        }
+
+        // The Dev registry has no member limit of its own: the session refuses a full lobby (HostSession.MaxMembers).
+        public void SetMemberLimit(int maxMembers) { }
+
+        // The Dev platform has no invites.
+        public bool ShowInviteDialog() => false;
+
         public string GetData(string key)
         {
             if (lobbyId == null || key == null) return null;

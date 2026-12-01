@@ -54,6 +54,9 @@ namespace Game.EditorTests
 
             public void Leave() { }
             public void SetData(string key, string value) { }
+            public void SetVisibility(LobbyVisibility visibility) { }
+            public void SetMemberLimit(int maxMembers) { }
+            public bool ShowInviteDialog() => false;
             public string GetData(string key) => null;
             public void Tick() { }
         }
@@ -62,6 +65,7 @@ namespace Game.EditorTests
         {
             public NetPeerId LocalPeer { get; set; }
             public string DisplayName { get; set; }
+            public object TryGetAvatar(NetPeerId peer) => null;
         }
 
         private sealed class FakePlatform : INetPlatform

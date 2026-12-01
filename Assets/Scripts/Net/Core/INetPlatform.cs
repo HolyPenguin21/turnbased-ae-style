@@ -7,6 +7,9 @@ namespace Game.Net
     {
         NetPeerId LocalPeer { get; }
         string DisplayName { get; }
+        // The peer's avatar as the platform's own image object (Steam: UnityEngine.Texture2D); null while loading or
+        // when the platform has none (Dev). The core has no engine types, so the UI casts it.
+        object TryGetAvatar(NetPeerId peer);
     }
 
     public enum LobbyVisibility : byte { Public, FriendsOnly, InviteOnly }
@@ -41,6 +44,11 @@ namespace Game.Net
         void Join(string lobbyId, Action<bool, LobbyInfo, string> done);
         void Leave();
         void SetData(string key, string value);
+        // Owner only, for the lobby this instance created (S08 room settings); otherwise no-op.
+        void SetVisibility(LobbyVisibility visibility);
+        void SetMemberLimit(int maxMembers);
+        // Opens the platform's invite dialog for the current lobby; false when the platform has none (Dev).
+        bool ShowInviteDialog();
         string GetData(string key);
         event Action<string> JoinRequestedExternally;   // Steam invite while the game runs (+connect_lobby at launch: MultiplayerServices.LaunchLobbyId)
         void Tick();
