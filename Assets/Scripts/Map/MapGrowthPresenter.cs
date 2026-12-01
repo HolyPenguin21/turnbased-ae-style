@@ -21,12 +21,11 @@ namespace Game.Map
         // wave fades to nothing at both ends, so they stay on the two artworks.
         private const float CableWaveAmplitude = 0.035f, CableWaveLength = 0.30f, CableSegmentLength = 0.04f;
         // One foundation rule for decorations, citadels and extraction sites: the concrete is
-        // FoundationSpread times as wide as the building's art and centred on its ground point
-        // (the sprite pivot, MapGrowthArtImporter). The prefabs' Foundation transforms follow the
-        // same rule. The sprites are FullRect, so their opaque widths are measured shares of the
-        // canvas: decorations 110 of 128 px, foundations at most 214 of 256 px
-        // (the widest of the three, so neighbours never touch).
-        internal const float FoundationSpread = 1.35f;
+        // MapGrowth.FoundationSpread times as wide as the building's art and centred on its
+        // ground point (the sprite pivot, MapGrowthArtImporter). The prefabs' Foundation
+        // transforms follow the same rule. The sprites are FullRect, so their opaque widths are
+        // measured shares of the canvas: decorations 110 of 128 px, foundations at most 214 of
+        // 256 px (the widest of the three, so the layout's reach is never exceeded).
         private const float DecorationArtShare = 110f / 128f, FoundationShare = 214f / 256f;
 
         private sealed class GrowthVisual
@@ -116,6 +115,11 @@ namespace Game.Map
             DestroyGrowthMesh(visual);
             visual.Sprite.gameObject.SetActive(false);
             UnityObjectLifetime.Destroy(visual.Sprite.gameObject);
+            if (visual.Cable != null)
+            {
+                visual.Cable.gameObject.SetActive(false);
+                UnityObjectLifetime.Destroy(visual.Cable.gameObject);
+            }
             if (growthVisuals.Count == 0)
                 Clear();
         }
@@ -155,12 +159,15 @@ namespace Game.Map
                 return;
 
             // One rule for every kind (owner, 2026-11-30): growth is content of the hex it stands
-            // on and shows whenever that hex is seen, whether or not its source hex is.
+            // on and shows whenever that hex is seen, whether or not its source hex is. The
+            // cable's half on the source hex is content of that hex (owner, 2026-12-01): a seen
+            // site shows its cables leaving toward unseen decorations.
             bool visible = CanShowGrowth(entry.Target);
-            bool sourceVisible = visible && CanShowGrowth(entry.Source);
+            bool sourceVisible = CanShowGrowth(entry.Source);
+            bool cabled = HasCable(entry);
             if (!growthVisuals.TryGetValue(entry, out var visual))
             {
-                if (!visible)
+                if (!visible && !(sourceVisible && cabled))
                     return;
                 visual = CreateGrowthVisual(entry, sprite);
                 growthVisuals.Add(entry, visual);
@@ -169,12 +176,14 @@ namespace Game.Map
                 if (animate)
                     growthAnimations.Add(visual);
             }
-            if (visible == visual.Visible && (!visible || visual.SourceVisible == sourceVisible))
+            if (visible == visual.Visible && sourceVisible == visual.SourceVisible)
                 return;
             visual.Visible = visible;
             visual.SourceVisible = sourceVisible;
             visual.Sprite.gameObject.SetActive(visible);
-            if (!visible)
+            if (visual.Cable != null)
+                visual.Cable.gameObject.SetActive(visible || sourceVisible);
+            if (!visible && !sourceVisible)
             {
                 // Seen again later, it is simply there.
                 growthAnimations.Remove(visual);
@@ -235,12 +244,12 @@ namespace Game.Map
             renderer.sprite = sprite;
             renderer.flipX = entry.MirrorX;
             renderer.sortingOrder = MapSortingOrder.GrowthDecoration;
-            // The footprint is the foundation, the widest part, and stays inside the circle the
-            // layout reserved (MapGrowth.VisualRadius). The pivot is the ground point, so it
+            // At most the art width the layout planned for (MapGrowth.ArtWidth), so the building
+            // and its foundation stay where CanFit put them. The pivot is the ground point, so it
             // stands on the slot itself.
             float share = MapGrowth.IsCitadel(entry.Kind) ? gameConfig.growthCitadelScale : gameConfig.growthExtractionScale;
-            float footprint = MapGrowth.VisualRadius(entry.Kind) * map.OuterRadius * Mathf.Clamp(share, 0.35f, 1f);
-            float scale = footprint / Mathf.Max(0.5f * FoundationSpread * ArtWidth(sprite), 0.0001f);
+            float width = MapGrowth.ArtWidth(entry.Kind) * map.OuterRadius * Mathf.Clamp(share, 0.35f, 1f);
+            float scale = width / Mathf.Max(ArtWidth(sprite), 0.0001f);
             prop.transform.localScale = new Vector3(scale, scale, 1f);
             prop.transform.localPosition = HexGridMath.AxialToWorld(entry.Target.Q, entry.Target.R, map.OuterRadius)
                 + new Vector3(offset.x * map.OuterRadius, 0.005f, offset.z * map.OuterRadius);
@@ -248,13 +257,13 @@ namespace Game.Map
             Sprite foundationSprite = gameConfig.PickGrowthFoundation(observedGrowth.DecorationFoundationKey(entry));
             SpriteRenderer foundation = foundationSprite != null ? CreateFoundation(renderer, foundationSprite) : null;
             var visual = new GrowthVisual { Entry = entry, Sprite = renderer, Foundation = foundation, Tint = gameConfig.growthDecorationTint };
-            // Citadel districts have no cable; without its material a cable is not drawn at all.
-            if (MapGrowth.IsCitadel(entry.Kind) || gameConfig.growthCableMaterial == null)
+            if (!HasCable(entry))
                 return visual;
 
-            // A child of the prop, so it lives and dies with it; its mesh is destroyed explicitly.
-            var wire = new GameObject("Cable");
-            wire.transform.SetParent(prop.transform, false);
+            // Beside the prop, not under it: a seen source shows its half while the decoration's
+            // hex is unseen. Destroyed with the prop; its mesh is destroyed explicitly.
+            var wire = new GameObject($"Growth Cable ({entry.Source} to {entry.Target})");
+            wire.transform.SetParent(growthRoot.transform, false);
             visual.CableMesh = new Mesh { name = "Growth Cable" };
             wire.AddComponent<MeshFilter>().sharedMesh = visual.CableMesh;
             var cable = wire.AddComponent<MeshRenderer>();
@@ -268,6 +277,12 @@ namespace Game.Map
             return visual;
         }
 
+        // Citadel districts have no cable; without its material a cable is not drawn at all.
+        private bool HasCable(MapGrowth.Decoration entry) => !MapGrowth.IsCitadel(entry.Kind) && gameConfig.growthCableMaterial != null;
+
+        // Both hexes seen: decoration -> shared edge -> source. Only the decoration's hex: up to
+        // the edge, inset onto that hex. Only the source's: from the edge, inset onto the source
+        // hex, to the site.
         private void SetGrowthCableRoute(GrowthVisual visual)
         {
             var entry = visual.Entry;
@@ -276,11 +291,12 @@ namespace Game.Map
             Vector3 edge = (source + target) * 0.5f;
             Vector3 up = map.transform.up;
             Vector3 lift = up * 0.004f;
+            // Inset a fogged end enough to keep the cable's full width on the seen hex.
+            visual.Edge = (!visual.SourceVisible ? Vector3.Lerp(edge, target, 0.025f)
+                : !visual.Visible ? Vector3.Lerp(edge, source, 0.025f) : edge) + lift;
             // From the middle of the decoration's artwork; the cable is drawn beneath it.
             Vector3 art = MapObjectVisual.ArtCentre(visual.Sprite);
-            visual.Start = art - Vector3.Project(art - target, up) + lift;
-            // Inset the fogged end enough to keep the cable's full width on the target hex.
-            visual.Edge = (visual.SourceVisible ? edge : Vector3.Lerp(edge, target, 0.025f)) + lift;
+            visual.Start = visual.Visible ? art - Vector3.Project(art - target, up) + lift : visual.Edge;
             visual.End = visual.Edge;
             if (visual.SourceVisible)
             {
@@ -310,7 +326,10 @@ namespace Game.Map
 
             Vector3 up = map.transform.up;
             float halfWidth = map.transform.TransformVector(Vector3.right * map.OuterRadius).magnitude * 0.007f;
-            var timing = new Vector3(visual.CableStart, CablePhase(visual.Entry), visual.SourceVisible ? 0f : 1f);
+            // uv1.z: 1 fades the edge end of a cable whose source is unseen, -1 the edge start of
+            // one whose decoration is unseen (Assets/Shaders/GrowthCable.shader).
+            float fogged = !visual.SourceVisible ? 1f : !visual.Visible ? -1f : 0f;
+            var timing = new Vector3(visual.CableStart, CablePhase(visual.Entry), fogged);
             Transform local = visual.Cable.transform;
             float along = 0f;
             for (int i = 0; i < cablePath.Count; i++)
@@ -377,7 +396,7 @@ namespace Game.Map
             if (observedGrowth == null || growthVisuals.Count == 0)
                 return;
             foreach (var entry in observedGrowth.AtSource(hex))
-                if (growthVisuals.TryGetValue(entry, out var visual) && visual.Visible && visual.SourceVisible && visual.Cable != null)
+                if (growthVisuals.TryGetValue(entry, out var visual) && visual.SourceVisible && visual.Cable != null)
                 {
                     SetGrowthCableRoute(visual);
                     BuildGrowthCable(visual);
@@ -419,7 +438,7 @@ namespace Game.Map
             if (visual.CableStart == start)
                 return;
             visual.CableStart = start;
-            if (visual.Visible && visual.Cable != null)
+            if ((visual.Visible || visual.SourceVisible) && visual.Cable != null)
                 BuildGrowthCable(visual);
         }
 
@@ -430,7 +449,7 @@ namespace Game.Map
         {
             var node = new GameObject("Foundation");
             node.transform.SetParent(art.transform, false);
-            float scale = FoundationSpread * ArtWidth(art.sprite) / Mathf.Max(sprite.bounds.size.x * FoundationShare, 0.0001f);
+            float scale = MapGrowth.FoundationSpread * ArtWidth(art.sprite) / Mathf.Max(sprite.bounds.size.x * FoundationShare, 0.0001f);
             node.transform.localScale = new Vector3(scale, scale, 1f);
 
             var renderer = node.AddComponent<SpriteRenderer>();
