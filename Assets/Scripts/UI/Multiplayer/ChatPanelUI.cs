@@ -65,6 +65,7 @@ namespace Game.UI
             service.Received += OnReceived;
             service.VisibleReset += Redraw;
             Redraw();
+            scrollToEnd = true;
         }
 
         public void Unbind()
@@ -77,6 +78,13 @@ namespace Game.UI
             service = null;
             colorIndexOf = null;
             unread = 0;
+            focusedLastFrame = false;
+            scrollToEnd = false;
+            wokeAt = float.NegativeInfinity;
+            Unfocus();
+            if (inputField != null) inputField.SetTextWithoutNotify(string.Empty);
+            if (messagesScroll != null) messagesScroll.StopMovement();
+            if (mode == ChatPanelMode.Overlay) SetAlpha(0f);
             ClearRows();
             CloseMuteMenu();
             UpdateBadge();
@@ -99,6 +107,12 @@ namespace Game.UI
         private void Update()
         {
             if (service == null) { focusedLastFrame = false; return; }
+            if (mode == ChatPanelMode.Docked && inputField != null && !inputField.IsInteractable())
+            {
+                focusedLastFrame = false;
+                CloseMuteMenu();
+                return;
+            }
             Keyboard kb = Keyboard.current;
             bool enter = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
             bool escape = kb != null && kb.escapeKey.wasPressedThisFrame;
@@ -135,7 +149,8 @@ namespace Game.UI
         // (this one may stay selected after its edit ended); the match overlay also waits while any window is open.
         private bool CanOpenInput()
         {
-            if (inputField == null || !inputField.isActiveAndEnabled || !inputField.IsInteractable()) return false;
+            if (UIFocusUtility.ClosedThisFrame || inputField == null || !inputField.isActiveAndEnabled || !inputField.IsInteractable())
+                return false;
             EventSystem events = EventSystem.current;
             bool ownSelected = events != null && events.currentSelectedGameObject == inputField.gameObject;
             if (UIFocusUtility.IsTextFieldFocused() && !ownSelected) return false;
@@ -223,14 +238,14 @@ namespace Game.UI
         private NetPeerId NamePeer(ChatMessage line) =>
             line.Kind == ChatKind.Player && line.Sender.IsValid && line.Sender != service.LocalPeer ? line.Sender : NetPeerId.None;
 
-        // "[hh:mm] <color=#RRGGBB>Name</color>: text"; system lines grey italic. Names and text never carry tags.
+        // The sender link defines the NameButton hit area. System lines are grey and italic.
         private string Format(ChatMessage line)
         {
             if (line.Kind == ChatKind.System) return "<i><color=#" + SystemColor + ">" + Escape(line.Text) + "</color></i>";
             string time = DateTimeOffset.FromUnixTimeMilliseconds(line.TimeUtcMs).ToLocalTime()
                 .ToString("HH:mm", CultureInfo.InvariantCulture);
-            return "[" + time + "] <color=#" + ColorUtility.ToHtmlStringRGB(NameColor(line.Sender)) + ">"
-                + Escape(line.SenderName) + "</color>: " + Escape(line.Text);
+            return "[" + time + "] <link=sender><color=#" + ColorUtility.ToHtmlStringRGB(NameColor(line.Sender)) + ">"
+                + Escape(line.SenderName) + "</color></link>: " + Escape(line.Text);
         }
 
         private Color NameColor(NetPeerId peer)
@@ -243,9 +258,9 @@ namespace Game.UI
 
         private static string Escape(string s) => s == null ? string.Empty : s.Replace('<', '‹');
 
-        private void OpenMuteMenu(NetPeerId peer)
+        internal void OpenMuteMenu(NetPeerId peer)
         {
-            if (muteMenu == null || !peer.IsValid) return;
+            if (service == null || muteMenu == null || !peer.IsValid || peer == service.LocalPeer) return;
             menuPeer = peer;
             bool muted = ChatBridge.IsMuted(peer);
             if (muteButton != null) muteButton.gameObject.SetActive(!muted);

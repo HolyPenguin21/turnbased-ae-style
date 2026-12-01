@@ -82,7 +82,7 @@ namespace Game.UI
 
         private void Update()
         {
-            if (IsShowing && UIFocusUtility.WasEscapePressed(this)) Cancel();
+            if (IsShowing && UIFocusUtility.WasEscapePressedOutsideDropdown(this)) Cancel();
         }
 
         private LobbyVisibility Visibility =>

@@ -23,12 +23,15 @@ namespace Game.UI
         [SerializeField] private TMP_Text pingText;
         [SerializeField] private Button kickButton, removeAiButton, addAiButton, openSlotButton, closeSlotButton;
         [SerializeField] private TMP_Text openSlotText;
+        [SerializeField] private Button chatOptionsButton;
 
         private LobbyRoomController room;
         private GameConfig config;
         private Action<string> report;              // a refused action's reason (the window's status line)
+        private Action<NetPeerId> openChatOptions;
         private LobbySlot slot;
         private PlayerSetupData draft;
+        private ICollection<int> pendingTakenColors;
         private LobbySlotKind boundKind;
         private int boundFaction = -1;
         private string sentDeckKey;                 // own slot: the faction + deck last sent (SetDeck)
@@ -43,6 +46,7 @@ namespace Game.UI
             Listen(addAiButton, () => SendAction(LobbyIntentKind.AddAi));
             Listen(openSlotButton, () => SendAction(LobbyIntentKind.OpenSlot));
             Listen(closeSlotButton, () => SendAction(LobbyIntentKind.CloseSlot));
+            Listen(chatOptionsButton, OnChatOptionsClicked);
             if (playerRow != null) playerRow.DeckChanged += OnDeckChanged;
         }
 
@@ -51,13 +55,16 @@ namespace Game.UI
             if (playerRow != null) playerRow.DeckChanged -= OnDeckChanged;
         }
 
-        public void Init(LobbyRoomController controller, GameConfig gameConfig, Action<string> onRefused)
+        public void Init(LobbyRoomController controller, GameConfig gameConfig, Action<string> onRefused,
+            Action<NetPeerId> onChatOptions)
         {
             room = controller;
             config = gameConfig;
             report = onRefused;
+            openChatOptions = onChatOptions;
             slot = null;
             draft = null;
+            pendingTakenColors = null;
             boundFaction = -1;
             sentDeckKey = null;
         }
@@ -90,10 +97,22 @@ namespace Game.UI
             Show(openSlotButton, host && value.Kind == LobbySlotKind.Closed);
             Show(kickButton, host && value.Kind == LobbySlotKind.Human && !own);
             Show(removeAiButton, hostsAi);
+            Show(chatOptionsButton, openChatOptions != null && value.Kind == LobbySlotKind.Human && !own);
             if (hostStar != null) hostStar.gameObject.SetActive(value.Kind == LobbySlotKind.Human && value.Index == 0);
             if (readyIcon != null) readyIcon.gameObject.SetActive(value.Kind == LobbySlotKind.Human && value.Ready);
             RefreshPeer(value);
             if (taken) BindPlayer(takenByOthers);
+            else pendingTakenColors = null;
+        }
+
+        // TMP keeps the visible list until it closes. Keep the index-to-colour mapping in sync with that list.
+        private void Update()
+        {
+            if (pendingTakenColors != null && playerRow != null && !playerRow.IsColorDropdownExpanded)
+            {
+                playerRow.RefreshAvailableColors(pendingTakenColors);
+                pendingTakenColors = null;
+            }
         }
 
         // Ping and avatar (a Steam avatar may still be loading: asked again on every redraw).
@@ -141,7 +160,12 @@ namespace Game.UI
                 playerRow.ShowDeckLabel(slot.Kind == LobbySlotKind.Ai ? slot.AiDeckName ?? "Random AI deck"
                     : slot.DeckName == null ? "No deck" : slot.DeckValid ? slot.DeckName : slot.DeckName + " (not valid)");
             }
-            playerRow.RefreshAvailableColors(takenByOthers);
+            if (playerRow.IsColorDropdownExpanded) pendingTakenColors = takenByOthers;
+            else
+            {
+                pendingTakenColors = null;
+                playerRow.RefreshAvailableColors(takenByOthers);
+            }
             if (own) SendDeckIfChanged(force: false);
         }
 
@@ -179,6 +203,12 @@ namespace Game.UI
                 bytes = null;   // the host marks the slot without a valid deck
             }
             Send(new LobbyIntent { Kind = LobbyIntentKind.SetDeck, SlotIndex = slot.Index, Payload = bytes });
+        }
+
+        private void OnChatOptionsClicked()
+        {
+            if (slot != null && slot.Kind == LobbySlotKind.Human && !own)
+                openChatOptions?.Invoke(slot.Peer);
         }
 
         private void SendAction(LobbyIntentKind kind)

@@ -10,7 +10,7 @@
 
 ## 1. Главное меню (`Assets/Scenes/MainMenu.unity`)
 - Кнопка `MultiplayerButton` в `mainMenuPanel` (рядом с New Game / Campaign) → OnClick
-  `MainMenuController.OnMultiplayerClicked`.
+  `MainMenuController.OnMultiplayerClicked`. Назначьте кнопку в `MainMenuController.multiplayerButton` для возврата фокуса.
 - `MainMenuController.lobbyBrowser` → объект `LobbyBrowserWindow` (ниже, неактивен по умолчанию).
 
 ### LobbyBrowserWindow (`LobbyBrowserUI`)
@@ -45,7 +45,7 @@ LobbyBrowserWindow (RectTransform, Image-фон, CanvasGroup)   [LobbyBrowserUI]
 LobbyRoomWindow [LobbyRoomUI]
 ├─ Header: LobbyNameText; InviteButton; LeaveButton                  → lobbyNameText, inviteButton, leaveButton
 │   (InviteButton скрыт, если платформа не умеет приглашать — Dev)
-├─ Slots: VerticalLayoutGroup (4 строки создаются из slotRowPrefab)   → slotsContent, slotRowPrefab
+├─ Slots → Viewport → Content (VerticalLayoutGroup, 4 экземпляра)    → slotsContent, slotRowPrefab
 ├─ Settings [LobbySettingsPanelUI]                                    → settingsPanel
 │   MapSizeDropdown, BiomeDropdown, TimerDropdown, VisibilityDropdown, PasswordField, SlotsDropdown
 │   (у не-хоста — interactable = false; поля: mapSizeDropdown, biomeDropdown, timerDropdown,
@@ -57,6 +57,9 @@ LobbyRoomWindow [LobbyRoomUI]
 └─ LeaveConfirm (неактивен): Text "Close the lobby for everyone?"; YesButton; NoButton
                                                                      → leaveConfirm, leaveConfirmYesButton, leaveConfirmNoButton
 ```
+Четыре экземпляра `LobbySlotRow` размещены в Content по порядку слотов. Настройки конкретного слота
+можно переопределить в сцене. `slotRowPrefab` используется, если в другом окне комнаты недостаёт строк.
+
 ### Префаб LobbySlotRow (`LobbySlotRowUI`)
 ```
 LobbySlotRow [LobbySlotRowUI]
@@ -72,6 +75,7 @@ LobbySlotRow [LobbySlotRowUI]
 ├─ AddAiButton (для пустого слота) → addAiButton
 ├─ OpenSlotButton (для закрытого слота, хост) → openSlotButton
 ├─ CloseSlotButton (для пустого слота, хост)  → closeSlotButton
+├─ ChatOptionsButton (для других игроков)    → chatOptionsButton
 └─ OpenSlotText "Open slot"/"Closed" → openSlotText
 ```
 
@@ -85,8 +89,9 @@ ChatPanel [ChatPanelUI, CanvasGroup]
 └─ MuteMenu (неактивен): MuteButton, UnmuteButton                    → muteMenu, muteButton, unmuteButton
 поля: messageRowPrefab (ChatMessageRow), chatFont (Q1), mode (Docked/Overlay), overlayFadeSeconds = 8
 ```
-Префаб `ChatMessageRow` (`ChatMessageRowUI`): `Text (TMP, Rich Text вкл.)` → `text`; `NameButton` (прозрачная кнопка поверх ника) → `nameButton`.
-- В лобби — экземпляр в `LobbyRoomWindow`, mode = Docked.
+Префаб `ChatMessageRow` (`ChatMessageRowUI`): `Text (TMP, Rich Text вкл.)` → `text`; `NameButton` (прозрачная кнопка, область клика совпадает с ником TMP) → `nameButton`.
+- В лобби — экземпляр в `LobbyRoomWindow`, mode = Docked. Меню Mute/Unmute открывается по нику в чате
+  и через Chat options в строке удалённого игрока. Это позволяет снять заглушение, когда сообщения игрока скрыты.
 - В матче (`Assets/Scenes/Game.unity`): экземпляр в HUD-канвасе, левый нижний угол над рукой карт,
   mode = Overlay; объект активен всегда, скрипт сам прячется в офлайн-матче.
 

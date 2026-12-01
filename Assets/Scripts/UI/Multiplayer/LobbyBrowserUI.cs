@@ -79,19 +79,17 @@ namespace Game.UI
         public void Hide()
         {
             if (!IsShowing) return;
-            controller?.Leave();
             Action closed = onClosed;
             gameObject.SetActive(false);   // OnDisable clears the state
             closed?.Invoke();
         }
 
         // A platform invite or a "+connect_lobby" launch: join that lobby by id. A protected lobby asks for the password.
-        public void JoinInvite(string lobbyId)
+        public bool TryJoinInvite(string lobbyId)
         {
-            if (!IsShowing || string.IsNullOrEmpty(lobbyId)) return;
-            if (createDialog != null) createDialog.Hide();
-            if (passwordPrompt != null) passwordPrompt.Hide();
+            if (!IsShowing || busy || !UIFocusUtility.IsTop(this) || string.IsNullOrEmpty(lobbyId)) return false;
             StartJoin(new LobbyInfo { Id = lobbyId }, null, fromPrompt: false, askPasswordOnRefusal: true);
+            return true;
         }
 
         private void Update()
@@ -284,7 +282,8 @@ namespace Game.UI
             Action<LobbyController, CreateLobbyOptions> entered = onRoomEntered;
             LobbyController handed = controller;
             if (entered == null || handed == null) return false;
-            gameObject.SetActive(false);   // OnDisable clears the state; Hide (which leaves) is not called
+            controller = null;   // transferred to the room; OnDisable no longer owns this lobby
+            gameObject.SetActive(false);
             entered(handed, hosted);
             return true;
         }
@@ -307,10 +306,12 @@ namespace Game.UI
             busy = false;
             searching = false;
             searchSerial++;
+            LobbyController leaving = controller;
             controller = null;
             onClosed = null;
             onRoomEntered = null;
             UIFocusUtility.SetModal(this, null);
+            if (MultiplayerServices.IsInitialized) leaving?.Leave();
         }
 
         private void OnDestroy()
