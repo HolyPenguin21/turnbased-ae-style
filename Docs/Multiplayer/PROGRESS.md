@@ -59,6 +59,12 @@
 | Q6 | Событие «Библиотека» исключить из мультиплеера (→ MP-D12) | 2026-11-30 |
 
 ## Журнал (кратко, новые сверху)
+- 2026-12-01 — правка плана S08 до начала шагов (ответы владельца, ROADMAP §4): в границы добавлены `LobbyBrowserUI`,
+  `MainMenuController`, `LobbyController` (общие данные лобби), `NetMessages`, платформа (`ILobbyService.SetVisibility/
+  SetMemberLimit/ShowInviteDialog`, `IPlatformIdentity.TryGetAvatar` + Dev/Steam), `HostSession.MaxMembers/SetPassword`;
+  прощание хоста/клиента — из `LobbyRoomController`; потерянный в комнате освобождает слот; слоты — всегда 4, `MaxSlots` =
+  не-Closed; без своих строк чата «joined»/«was kicked»; `System.Random` в офлайн-настройке; AI онлайн — только авторские
+  колоды. UI_Assembly §2: `leaveConfirm*`, `openSlotButton`, `closeSlotButton`. Подробно — файл S08 перед §4.
 - 2026-12-01 — перепроверка S07 снизу вверх и по горизонтали: `StartHost` владеет транспортом до `HostSession.Start` (при
   ошибке `Listen` транспорт освобождается — раньше утекал), браузер не предлагает вход в своё лобби (`HostedLobbyId`) и не
   открывается во время загрузки сцены, ключ `game` оставлен модулю Steam, комментарий `ContentFingerprint`. Проверено без

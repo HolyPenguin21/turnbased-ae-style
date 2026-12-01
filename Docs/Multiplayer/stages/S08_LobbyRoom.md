@@ -39,6 +39,16 @@
 | `Setup/GameSetupController.cs` | `ResolveRandomFactions` → `PlayerSlotRules.ResolveRandomFaction` |
 | `UI/Rows/PlayerRowUI.cs` | `SetEditable(...)`, `ShowDeckLabel(...)` |
 | `Core/GameSession.cs` | вынести «колода → MatchLoadout» в `BuildLoadout` |
+| `UI/Multiplayer/LobbyBrowserUI.cs` | успех Create/Join → браузер закрывается без `Leave` и отдаёт `LobbyController` комнате (ответ владельца) |
+| `UI/Menus/MainMenuController.cs` | поле `lobbyRoom`; порядок окон браузер → комната → браузер (ответ владельца) |
+| `Multiplayer/LobbyController.cs` | одна функция данных лобби Protocol §4 для `Create` и комнаты (ответ владельца) |
+| `Net/Core/NetMessages.cs` | регистрация `LobbyStateMsg`, `LobbyIntentMsg` |
+| `Net/Core/INetPlatform.cs` | `ILobbyService.SetVisibility/SetMemberLimit/ShowInviteDialog`, `IPlatformIdentity.TryGetAvatar` (ответ владельца) |
+| `Net/Core/Session/HostSession.cs` | `MaxMembers` (get/set), `SetPassword` (ответ владельца) |
+| `Net/Dev/DevLobbyService.cs`, `Net/Dev/DevPlatformIdentity.cs` | реализации новых членов интерфейсов |
+| `Net/Steam/SteamLobbyService.cs`, `Net/Steam/SteamPlatformIdentity.cs`, `Net/Steam/SteamNetPlatform.cs` | то же; `ShowInviteOverlay` → `SteamLobbyService.ShowInviteDialog`, свойство `SteamIdentity` удалить |
+| `Editor/Tests/Core/LobbyControllerTests.cs`, `Editor/Tests/Net/DevLobbyServiceTests.cs` | заглушки платформы получают новые члены интерфейсов (ассерты не меняются) |
+| `Docs/Multiplayer/UI_Assembly.md` §2 | новые поля окна и строки |
 ### Запрещено трогать
 Сцены (окно собирает владелец), правила баланса, `MatchLoadout`.
 
@@ -98,6 +108,34 @@ namespace Game.Multiplayer
 public void SetEditable(bool nickname, bool color, bool faction, bool controller, bool deck, bool remove);
 public void ShowDeckLabel(string deckName);   // режим только чтения: скрыть deckDropdown/editDecksButton, показать имя
 ```
+
+### Уточнения плана (ответы владельца 2026-12-01, до начала шагов)
+- **Границы (дополнены, таблица §2):** без `LobbyBrowserUI`/`MainMenuController` комната не открывается (Back/Hide браузера
+  = `LobbyController.Leave` уничтожал лобби); данные лобби Protocol §4 собирает `LobbyController` — комната использует ту же
+  функцию (без второй копии ключей).
+- **Прощание:** хост при закрытии комнаты — `HostSession.Broadcast(Disconnect{HostLeft})`, затем `LobbyController.Leave`;
+  клиент — `ClientSession.Send(Disconnect{Normal})`, затем `Leave` (хост получает `MemberLeft`, а не `Lost`). Делает
+  `LobbyRoomController`; `MultiplayerServices` не меняется: Loopback, TCP и Steam доставляют кадры, отправленные до `Dispose`.
+- **Ёмкость:** `HostSession.MaxMembers` (get/set, считает хоста); комната держит его = люди + Open-слоты, лишний вход получает
+  `Reject(LobbyFull)` до `Welcome` (без строк чата). Участник, потерявший связь в комнате (до старта матча), сразу освобождает
+  слот: `HostSession.Kick` → строки чата «lost connection» и «left» (вернуться без токена он всё равно не может).
+- **Платформа (расширена):** `ILobbyService.SetVisibility(LobbyVisibility)`, `SetMemberLimit(int)`, `bool ShowInviteDialog()`
+  (Steam — оверлей приглашения в текущее лобби; Dev — `false`, кнопка скрыта); `IPlatformIdentity.TryGetAvatar(NetPeerId)` →
+  `object` (Steam — `Texture2D`, Dev — `null`; UI приводит к `Texture`, нет — аватар скрыт). `SteamNetPlatform.ShowInviteOverlay`
+  переносится в `SteamLobbyService.ShowInviteDialog` (без дубля), `SteamNetPlatform.SteamIdentity` удаляется (аватары — через
+  интерфейс). `HostSession.SetPassword(passwordHash)` — пароль для следующих входов (вошедших не касается).
+- **Настройки комнаты:** хост меняет карту, биом, таймер, видимость, пароль и число слотов (`ChangeSettings`); при Invite only
+  пароль очищается (как в диалоге создания). Сам пароль в `LobbyState` не хранится (только `HasPassword`): локальный интент
+  хоста несёт его в `StringValue`, мост применяет `HostSession.SetPassword` и ключ `pwd`. Ключи `players`, `max`, `map`,
+  `biome`, `timer`, `pwd` обновляются после каждого изменения состояния.
+- **Слоты:** всегда 4 строки (`LobbyRules.SlotCount`); `Settings.MaxSlots` = число не-Closed слотов; `SlotsDropdown` (2–4) и
+  кнопки Open/Close слота меняют одну величину (меньше занятых и меньше 2 — нельзя); лимит лобби платформы —
+  `SetMemberLimit(MaxSlots)`. В строку добавлены `openSlotButton`, `closeSlotButton` (UI_Assembly §2).
+- **Чат:** своих строк «joined»/«was kicked» шаг 4 не пишет — их пишет `ChatService` («joined»; Kick → «left»).
+- **Случайность:** `PlayerSlotRules` берёт `System.Random` (и в офлайн-настройке) — подтверждено.
+- **Тесты:** `GameSetupModel*` в проекте нет — поведение рефактора шага 1 закрепляют `PlayerSlotRulesTests` (+ полный EditMode).
+- **AI-колоды онлайн:** только авторские колоды AI (`SetAiDeck` — имя, `null` = Random); колоды коллекции хоста AI-строке
+  комнаты не предлагаются.
 
 ## 4. Шаги
 1. **Рефактор (отдельный коммит, поведение офлайн то же):** перенести `NamePool`, `DefaultColorIndicesByOrder` и три
