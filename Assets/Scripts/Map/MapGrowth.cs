@@ -19,7 +19,13 @@ namespace Game.Map
         // one neighbour - a new one or one already started that still has room - and adds 1-2
         // districts of kinds it lacks, up to 3 per neighbour (2 where the room allows only two).
         private const int CitadelTargetCount = 4, CitadelTargetLimit = 3, ExtractionTargetLimit = 2;
-        private const int CitadelWaveLimit = CitadelTargetCount * CitadelTargetLimit;
+        // The citadel's own hex grows too, beyond the four neighbours, unless it is mountains,
+        // city ruins or impassable (owner, 2026-12-01): two districts beside the citadel, left
+        // and right, standing on its foundation. Above them is the resource row, below the
+        // armies and the coordinate label. Slot = index here, x/z in outer-radius units.
+        private static readonly (float x, float z)[] OwnHexSlots = { (-0.70f, 0.11f), (0.70f, 0.11f) };
+        private const int OwnHexLimit = 2;
+        private const int CitadelWaveLimit = CitadelTargetCount * CitadelTargetLimit + OwnHexLimit;
         // EdgeMargin keeps decorations a little inside the hex outline (owner, 2026-11-30).
         private const float Apothem = 0.8660254f, Clearance = 0.02f, EdgeMargin = 0.03f;
         // What a decoration draws (MapGrowthPresenter): building art ArtWidth wide, standing on a
@@ -128,10 +134,16 @@ namespace Game.Map
         // The largest art the layout keeps in place, as its opaque width in outer-radius units.
         internal static float ArtWidth(Kind kind) => IsCitadel(kind) ? 0.34f : 0.25f;
         private static int TargetLimit(Kind kind) => IsCitadel(kind) ? CitadelTargetLimit : ExtractionTargetLimit;
+        private static int TargetLimit(Kind kind, HexCoord source, HexCoord target) =>
+            source.Equals(target) ? OwnHexLimit : TargetLimit(kind);
+        // A district in the citadel's own hex: it stands on the citadel's foundation.
+        internal static bool IsOwnHex(Decoration entry) => entry.Source.Equals(entry.Target);
 
         // Slot position relative to the target hex centre, in map x/z units of the outer radius.
         internal static (float x, float z) Offset(HexCoord source, HexCoord target, int slot)
         {
+            if (source.Equals(target))
+                return slot >= 0 && slot < OwnHexSlots.Length ? OwnHexSlots[slot] : (0f, 0f);
             float u = SlotU(slot), v = SlotV(slot);
             // HexGridMath.AxialToWorld at unit radius; neighbouring centres are sqrt(3) apart.
             float dq = source.Q - target.Q, dr = source.R - target.R;
@@ -227,7 +239,9 @@ namespace Game.Map
             var candidates = HexGridMath.Neighbors(hex).Where(target => map.TryGetTerrainAt(target, out var terrain)
                 && IsEligibleTerrain(terrain) && BuildingRegistry.FindAt(target) == null
                 && Occupancy(target) < (building.IsStartingCitadel ? CitadelTargetLimit : ExtractionTargetLimit)).ToArray();
-            if (candidates.Length == 0)
+            bool ownHex = building.IsStartingCitadel && Occupancy(hex) < OwnHexLimit
+                && map.TryGetTerrainAt(hex, out var ownTerrain) && IsEligibleTerrain(ownTerrain);
+            if (candidates.Length == 0 && !ownHex)
                 return false;
 
             var random = new SandstormRandom(SandstormRandom.Mix(seed ^ CoordinateKey(hex))
@@ -239,12 +253,14 @@ namespace Game.Map
             }
             if (building.IsStartingCitadel)
             {
-                // One neighbour per wave: a started one with room or, while fewer than
-                // CitadelTargetCount are started, a new one - chosen at random.
-                var started = source.Decorations.Select(entry => entry.Target).Distinct().ToList();
+                // One hex per wave: a started neighbour with room or, while fewer than
+                // CitadelTargetCount are started, a new one, or the own hex - chosen at random.
+                var started = source.Decorations.Select(entry => entry.Target).Where(target => !target.Equals(hex)).Distinct().ToList();
                 var options = started.Where(target => Occupancy(target) < CitadelTargetLimit).ToList();
                 if (started.Count < CitadelTargetCount)
                     options.AddRange(candidates.Where(target => !started.Contains(target)));
+                if (ownHex)
+                    options.Add(hex);
                 for (int i = options.Count - 1; i > 0; i--)
                 {
                     int j = random.Next(i + 1);
@@ -294,8 +310,23 @@ namespace Game.Map
         private bool PlaceAt(Source source, Kind kind, HexCoord target, ref SandstormRandom random)
         {
             targets.TryGetValue(target, out var occupied);
-            if ((occupied?.Count ?? 0) >= TargetLimit(kind))
+            if ((occupied?.Count ?? 0) >= TargetLimit(kind, source.Building.Hex, target))
                 return false;
+            if (target.Equals(source.Building.Hex))
+            {
+                // Fixed places; only the citadel's own districts can stand on its hex.
+                int first = random.Next(OwnHexSlots.Length);
+                for (int i = 0; i < OwnHexSlots.Length; i++)
+                {
+                    int slot = (first + i) % OwnHexSlots.Length;
+                    if (occupied != null && occupied.Exists(entry => entry.Slot == slot))
+                        continue;
+                    Add(source, new SavedPlacement { Target = target, Kind = kind, Slot = slot,
+                        Variant = random.Next(VariantCount) });
+                    return true;
+                }
+                return false;
+            }
             int start = random.Next(SlotsPerRow);
             int[] layout = (IsCitadel(kind) ? CitadelLayouts : ExtractionLayouts)[DirectionIndex(source.Building.Hex, target) % 3];
             for (int i = 0; i < layout.Length; i++)
@@ -480,21 +511,25 @@ namespace Game.Map
         private bool CanRestore(Source source, SavedPlacement place)
         {
             HexCoord hex = source.Building.Hex;
-            if (place == null || !Enum.IsDefined(typeof(Kind), place.Kind) || IsCitadel(place.Kind) != source.Building.IsStartingCitadel
-                || place.Slot < 0 || place.Slot >= SlotCount || place.Variant < 0 || place.Variant >= VariantCount
-                || HexGridMath.Distance(hex, place.Target) != 1 || BuildingRegistry.FindAt(place.Target) != null
+            if (place == null)
+                return false;
+            bool own = place.Target.Equals(hex);
+            if (!Enum.IsDefined(typeof(Kind), place.Kind) || IsCitadel(place.Kind) != source.Building.IsStartingCitadel
+                || place.Slot < 0 || place.Slot >= (own ? OwnHexSlots.Length : SlotCount) || place.Variant < 0 || place.Variant >= VariantCount
+                || (own ? !source.Building.IsStartingCitadel : HexGridMath.Distance(hex, place.Target) != 1 || BuildingRegistry.FindAt(place.Target) != null)
                 || !map.TryGetTerrainAt(place.Target, out var terrain) || !IsEligibleTerrain(terrain))
                 return false;
             targets.TryGetValue(place.Target, out var occupied);
-            if ((occupied?.Count ?? 0) >= TargetLimit(place.Kind) || !CanFit(place.Kind, hex, place.Target, place.Slot, occupied))
+            if ((occupied?.Count ?? 0) >= TargetLimit(place.Kind, hex, place.Target)
+                || (own ? occupied != null && occupied.Exists(entry => entry.Slot == place.Slot) : !CanFit(place.Kind, hex, place.Target, place.Slot, occupied)))
                 return false;
             if (!IsCitadel(place.Kind))
                 return true;
-            // One district of each kind per neighbour, at most CitadelTargetCount neighbours.
+            // One district of each kind per hex, at most CitadelTargetCount neighbours.
             if (source.Decorations.Exists(entry => entry.Target.Equals(place.Target) && entry.Kind == place.Kind))
                 return false;
-            return source.Decorations.Exists(entry => entry.Target.Equals(place.Target))
-                || source.Decorations.Select(entry => entry.Target).Distinct().Count() < CitadelTargetCount;
+            return own || source.Decorations.Exists(entry => entry.Target.Equals(place.Target))
+                || source.Decorations.Select(entry => entry.Target).Where(target => !target.Equals(hex)).Distinct().Count() < CitadelTargetCount;
         }
     }
 }

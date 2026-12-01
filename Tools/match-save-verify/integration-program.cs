@@ -124,10 +124,11 @@ internal static class IntegrationProgram
             map.Growth.AdvanceRound(9);
             map.Growth.AdvanceRound(9);
             var districts = map.Growth.AtSource(citadelHex);
-            Check(districts.Select(x => x.Target).Distinct().Count() <= 4
+            Check(districts.Where(x => !MapGrowth.IsOwnHex(x)).Select(x => x.Target).Distinct().Count() <= 4
+                && districts.Count(MapGrowth.IsOwnHex) <= 2
                 && districts.GroupBy(x => x.Target).All(g => g.Count() <= 3 && g.Select(x => x.Kind).Distinct().Count() == g.Count()),
-                "a citadel holds at most four neighbours, each with up to 3 districts of different kinds");
-            Check(districts.All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
+                "a citadel holds at most four neighbours with up to 3 districts and 2 in its own hex, of different kinds");
+            Check(districts.Where(x => !MapGrowth.IsOwnHex(x)).All(x => SourceSide(x) >= MapGrowth.Radius(x.Kind) - 0.0001f),
                 "a district must stay on the citadel's side of its hex, short of the centre");
             Check(map.Growth.AtSource(Home).Select(x => x.Kind).Distinct().Count() == 2 && map.Growth.AtSource(Home).Count == 2,
                 "a wave must place each resource once and check shared target occupancy");
@@ -217,9 +218,10 @@ internal static class IntegrationProgram
                 count = all.Count;
             }
             var final = map.Growth.AtSource(centre);
-            Check(final.Select(x => x.Target).Distinct().Count() == 4, "the citadel must end with four neighbours");
+            Check(final.Where(x => !MapGrowth.IsOwnHex(x)).Select(x => x.Target).Distinct().Count() == 4, "the citadel must end with four neighbours");
+            Check(final.Count(MapGrowth.IsOwnHex) == 2, "the citadel's own plain hex must end with two districts");
             Check(final.GroupBy(x => x.Target).All(g => g.Select(x => x.Kind).Distinct().Count() == g.Count()
-                && g.Count() == (g.Key.Q == 0 ? 2 : 3)), "each neighbour must end full: 3, or 2 straight above/below");
+                && g.Count() == (g.Key.Equals(centre) || g.Key.Q == 0 ? 2 : 3)), "each neighbour must end full: 3, or 2 straight above/below and in the own hex");
             Check(grownIn.Values.Any(waves => waves > 1), "a started neighbour must be picked again by a later wave");
         }
         finally
@@ -252,8 +254,10 @@ internal static class IntegrationProgram
                     for (int round = 2; round <= 40; round++) map.Growth.AdvanceRound(round);
                     int expected = citadel && dq == 0 ? 2 : citadel ? 3 : 2;
                     var placed = map.Growth.AtSource(centre);
-                    Check(placed.Count == expected && placed.All(x => x.Target.Equals(neighbour)),
-                        $"{(citadel ? "citadel" : "extraction")} layout toward ({dq},{dr}) holds {placed.Count}, expected {expected}");
+                    // A citadel on plain ground also grows two districts in its own hex.
+                    Check(placed.Count(x => x.Target.Equals(neighbour)) == expected && placed.Count(MapGrowth.IsOwnHex) == (citadel ? 2 : 0)
+                        && placed.All(x => x.Target.Equals(neighbour) || MapGrowth.IsOwnHex(x)),
+                        $"{(citadel ? "citadel" : "extraction")} layout toward ({dq},{dr}) holds {placed.Count}, expected {expected} (+2 own for a citadel)");
                 }
                 finally
                 {
@@ -263,7 +267,7 @@ internal static class IntegrationProgram
             }
         VerifyCitadelWaves();
         checks++;
-        Console.WriteLine("PASS growth layouts: citadel 3 per neighbour (2 above/below), extraction 2, on the source's side; citadel waves");
+        Console.WriteLine("PASS growth layouts: citadel 3 per neighbour (2 above/below) + 2 in its own hex, extraction 2, on the source's side; citadel waves");
     }
 
     private static HexMap Map(GameConfig config,HexMapLayout layout)
