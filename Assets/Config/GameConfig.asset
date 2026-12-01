@@ -336,7 +336,7 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 1cba8a94752579d47a97a3612ea38d78, type: 3}
   - {fileID: 21300000, guid: 05920d707e8ff0c479cb7b076e8c3d04, type: 3}
   - {fileID: 21300000, guid: 0904722e02b06c547bafb6e36e938689, type: 3}
-  growthExtractionScale: 0.63
+  growthExtractionScale: 1
   growthCitadelScale: 1
   growthDecorationTint: {r: 0.97, g: 0.96, b: 0.94, a: 0.9}
   resourceSiteStructurePoints: 6

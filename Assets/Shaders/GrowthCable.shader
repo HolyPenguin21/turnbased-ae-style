@@ -4,7 +4,8 @@
 //   uv0.y  0..1 across the ribbon
 //   uv1.x  _Time.y at which the cable starts to grow (far future = hidden, far past = grown)
 //   uv1.y  pulse phase 0..1 (keeps neighbouring cables out of step)
-//   uv1.z  1 = the source hex is unseen: fade out the last part toward the shared edge
+//   uv1.z  1 = the source hex is unseen: fade out the last part toward the shared edge;
+//          -1 = the decoration's hex is unseen: the ribbon starts at the edge, fade in its first part
 Shader "Rustmarch/GrowthCable"
 {
     Properties
@@ -80,7 +81,8 @@ Shader "Rustmarch/GrowthCable"
 
                 float across = abs(input.uv.y * 2.0 - 1.0);
                 color.a *= 1.0 - smoothstep(1.0 - _EdgeSoftness, 1.0, across);
-                color.a *= lerp(1.0, 1.0 - smoothstep(0.87, 1.0, along), input.timing.z);
+                color.a *= lerp(1.0, 1.0 - smoothstep(0.87, 1.0, along), saturate(input.timing.z));
+                color.a *= lerp(1.0, smoothstep(0.0, 0.13, along), saturate(-input.timing.z));
                 return color;
             }
             ENDHLSL

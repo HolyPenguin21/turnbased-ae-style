@@ -22,6 +22,14 @@ namespace Game.Map
         private const int CitadelWaveLimit = CitadelTargetCount * CitadelTargetLimit;
         // EdgeMargin keeps decorations a little inside the hex outline (owner, 2026-11-30).
         private const float Apothem = 0.8660254f, Clearance = 0.02f, EdgeMargin = 0.03f;
+        // What a decoration draws (MapGrowthPresenter): building art ArtWidth wide, standing on a
+        // concrete foundation FoundationSpread times as wide (owner, 2026-12-01). On the ground it
+        // reaches half the foundation's width sideways and ReachDepth of the art width along the
+        // map's depth: the concrete is about 0.52 of its width deep, the tallest art rises 0.73
+        // of its width above its ground point. That ellipse stays inside the hex edges.
+        // Foundations of neighbours may merge; Radius keeps the buildings themselves apart.
+        internal const float FoundationSpread = 2f;
+        private const float ReachDepth = 0.75f;
         // Slots on the source's side of the target hex, in units of the outer radius: u along
         // the shared edge's normal toward the source, v along that edge. Rows nearest the
         // source come first; a decoration never crosses the target's centre line (u >= radius).
@@ -41,9 +49,9 @@ namespace Game.Map
         // of the source as seen from the target (30/210, 90/270, 150/330 degrees).
         private static readonly int[][] CitadelLayouts =
         {
-            new[] { SlotAt(0.58f, -0.22f), SlotAt(0.58f, 0.26f), SlotAt(0.24f, -0.54f) },
-            new[] { SlotAt(0.52f, -0.38f), SlotAt(0.52f, 0.38f) },
-            new[] { SlotAt(0.58f, 0.22f), SlotAt(0.58f, -0.26f), SlotAt(0.24f, 0.54f) },
+            new[] { SlotAt(0.50f, -0.06f), SlotAt(0.30f, -0.42f), SlotAt(0.22f, 0.24f) },
+            new[] { SlotAt(0.38f, -0.36f), SlotAt(0.38f, 0.36f) },
+            new[] { SlotAt(0.50f, 0.06f), SlotAt(0.30f, 0.42f), SlotAt(0.22f, -0.24f) },
         };
         private static readonly int[][] ExtractionLayouts =
         {
@@ -116,9 +124,9 @@ namespace Game.Map
         private static int Interval(BuildingData building) => building.IsStartingCitadel ? CitadelInterval : ExtractionInterval;
         private static int WaveLimit(BuildingData building) => building.IsStartingCitadel ? CitadelWaveLimit : 2;
         internal static bool IsCitadel(Kind kind) => kind >= Kind.Housing;
-        internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.22f : 0.26f;
-        // The drawn footprint may take half of the clearance: neighbours still keep a gap.
-        internal static float VisualRadius(Kind kind) => Radius(kind) + Clearance * 0.5f;
+        internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.19f : 0.26f;
+        // The largest art the layout keeps in place, as its opaque width in outer-radius units.
+        internal static float ArtWidth(Kind kind) => IsCitadel(kind) ? 0.34f : 0.25f;
         private static int TargetLimit(Kind kind) => IsCitadel(kind) ? CitadelTargetLimit : ExtractionTargetLimit;
 
         // Slot position relative to the target hex centre, in map x/z units of the outer radius.
@@ -326,17 +334,18 @@ namespace Game.Map
         private static bool CanFit(Kind kind, HexCoord source, HexCoord target, int slot, List<Decoration> occupied)
         {
             float radius = Radius(kind);
-            float u = SlotU(slot), v = SlotV(slot);
-            // On the source's side of the centre line and inside all six edges.
-            if (u < radius)
+            // On the source's side of the centre line.
+            if (SlotU(slot) < radius)
                 return false;
+            var point = Offset(source, target, slot);
+            // The drawn reach inside all six edges; their normals point at 30 + 60k degrees.
+            double reachX = 0.5 * FoundationSpread * ArtWidth(kind), reachZ = ReachDepth * ArtWidth(kind);
             for (int i = 0; i < 6; i++)
             {
-                double angle = Math.PI * i / 3;
-                if (u * Math.Cos(angle) + v * Math.Sin(angle) + radius + Clearance + EdgeMargin > Apothem)
+                double angle = Math.PI / 6 + Math.PI * i / 3, nx = Math.Cos(angle), nz = Math.Sin(angle);
+                if (point.x * nx + point.z * nz + Math.Sqrt(reachX * nx * reachX * nx + reachZ * nz * reachZ * nz) + EdgeMargin > Apothem)
                     return false;
             }
-            var point = Offset(source, target, slot);
             // Reserve the map marker, the upper resource row and the lower coordinate label.
             if (Square(point.x) + Square(point.z) < Square(0.13f + radius)
                 || (Math.Abs(point.z) > 0.32f && Math.Abs(point.x) < radius + 0.15f))

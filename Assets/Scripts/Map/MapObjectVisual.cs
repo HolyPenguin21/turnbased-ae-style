@@ -17,7 +17,7 @@ namespace Game.Map
         [SerializeField] private SpriteRenderer factionAccent;
         [SerializeField] private SpriteRenderer[] auxiliaryRenderers;
         // The facility and citadel prefabs also list this in auxiliaryRenderers for fog and
-        // snapshots. Its transform follows MapGrowthPresenter.FoundationSpread.
+        // snapshots. Its transform follows MapGrowth.FoundationSpread.
         [SerializeField] private SpriteRenderer foundation;
         [SerializeField] private bool tintInnerCircle = true;
         // Some layered markers use Object_Image as the neutral/base layer and factionAccent as
