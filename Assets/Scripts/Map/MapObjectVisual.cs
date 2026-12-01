@@ -16,6 +16,8 @@ namespace Game.Map
         // for its cloth and auxiliaryRenderers for neutral, non-faction-tinted layers.
         [SerializeField] private SpriteRenderer factionAccent;
         [SerializeField] private SpriteRenderer[] auxiliaryRenderers;
+        // The facility prefab also lists this in auxiliaryRenderers for fog and snapshots.
+        [SerializeField] private SpriteRenderer foundation;
         [SerializeField] private bool tintInnerCircle = true;
         // Some layered markers use Object_Image as the neutral/base layer and factionAccent as
         // a matching colour layer. If SetIcon replaces that marker with a fundamentally
@@ -78,6 +80,12 @@ namespace Game.Map
                 innerCircle.color = color;
             if (factionAccent != null)
                 factionAccent.color = color;
+        }
+
+        internal void SetFoundation(Sprite sprite)
+        {
+            if (foundation != null)
+                foundation.sprite = sprite;
         }
 
         public void SetIcon(Sprite icon)

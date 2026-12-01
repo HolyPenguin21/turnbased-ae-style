@@ -134,10 +134,11 @@ namespace Game.Core
         public Sprite[] growthHuman, growthEnergy, growthMaterials, growthTech;
         public Sprite[] growthCitadelHousing, growthCitadelWarehouses, growthCitadelWorkshops;
         public Material growthCableMaterial;
-        public Sprite growthContactShadow;
+        public Sprite[] growthFoundations;
         [Range(0.35f, 2f)] public float growthExtractionScale = 0.80f;
         [Range(0.35f, 2f)] public float growthCitadelScale = 1.57f;
         public Color growthDecorationTint = new Color(0.97f, 0.96f, 0.94f, 0.90f);
+
         // A hero-built resource site has no CardDefinition of its own to source stats from
         // (unlike a citadel/card-built Base, which now reads its own card's hitPoints/
         // defenseRating/fate — see CitadelSetupController.SpawnCitadelMarker/
@@ -245,6 +246,20 @@ namespace Game.Core
         [Header("Weather")]
         // Sandstorm map art (see Game.Map.SandstormMapLayer). Empty frames = layer draws nothing.
         public SandstormVisualStyle sandstormVisualStyle = new SandstormVisualStyle();
+
+        internal Sprite PickGrowthFoundation(ulong key)
+        {
+            if (growthFoundations == null || growthFoundations.Length == 0)
+                return null;
+            int start = (int)(key % (ulong)growthFoundations.Length);
+            for (int offset = 0; offset < growthFoundations.Length; offset++)
+            {
+                Sprite sprite = growthFoundations[(start + offset) % growthFoundations.Length];
+                if (sprite != null)
+                    return sprite;
+            }
+            return null;
+        }
 
         StartingDeckCatalog IStartingDeckContent.CollectionDeckCatalog => collectionDeckCatalog;
         ResearchProductionCatalog IProgressionContent.CollectionResearchCatalog => collectionResearchCatalog;
