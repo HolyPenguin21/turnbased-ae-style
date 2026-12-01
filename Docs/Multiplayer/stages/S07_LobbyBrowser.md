@@ -32,7 +32,8 @@
 |---|---|
 | `UI/Menus/MainMenuController.cs` | поле `lobbyBrowser`, `OnMultiplayerClicked`, ранняя Dev-инициализация в `Awake`, вход по приглашению |
 | `Setup/GameSetupController.cs` | `PopulateMapDropdowns` → вызов `MapOptionsDropdowns.Populate(...)` (поведение то же) |
-| `Multiplayer/MultiplayerServices.cs` | `TakeLaunchLobbyId()` — вход по `+connect_lobby` один раз за процесс (шаг 5) |
+| `Multiplayer/MultiplayerServices.cs` | `TakeLaunchLobbyId()` — вход по `+connect_lobby` один раз за процесс (шаг 5); `EndSession()`, `internal Initialize(...)`, приглашения `InviteReceived` (уточнения ниже) |
+| `Saves/MatchSaveAssetManifest.cs` | `MatchSaveAssets.ContentFingerprint` (одна строка, §3) |
 ### Запрещено трогать
 Сцены (кнопку и окно собирает владелец), `GameSetupModel`, кампанию.
 
@@ -75,7 +76,27 @@ namespace Game.UI
 `ContentFingerprint`: манифест уже загружается в `Saves/MatchSaveAssetManifest.cs`, класс `MatchSaveAssets`,
 приватное свойство `Manifest` (`Resources.Load<MatchSaveAssetManifest>(ResourceName)`). Добавить туда же одну строку
 `internal static string ContentFingerprint => Manifest.ContentFingerprint;` и использовать её (путь ресурса не дублировать).
-Файл `Saves/MatchSaveAssetManifest.cs` — в таблицу «Изменить».
+Файл `Saves/MatchSaveAssetManifest.cs` — в таблице «Изменить».
+
+### Уточнения плана (ответы владельца 2026-12-01, до начала шагов)
+- **Закрытие сессии:** `MultiplayerServices.EndSession()` (public) — `ChatBridge.Stop`, закрыть сессию хоста/клиента и её
+  транспорт; платформа остаётся. `Shutdown` вызывает его первым действием. `LobbyController.Leave()` = `EndSession` +
+  `Lobbies.Leave()`; при ошибке `Lobbies.Create`, отказе входа или таймауте — то же, затем `done(false, текст)`.
+- **Тестируемость:** хвост `TryInitialize` (кодек, платформа, `LaunchLobbyId`, подписка на приглашения, скрытый объект)
+  вынесен в `internal static void Initialize(INetPlatform platform, string launchLobbyId, bool tickRunner)`. Игра вызывает
+  его с `tickRunner: true`; тесты — с `false` (в EditMode `DontDestroyOnLoad` недоступен) и тикают `MultiplayerServices.Tick()`.
+  Хост в тестах входа — отдельный `HostSession` на том же `LoopbackNetwork` (сервисы держат одну сессию).
+- **Приглашения во время игры:** `MultiplayerServices` при инициализации подписывается на `Lobbies.JoinRequestedExternally`
+  (отписка в `Shutdown`). В сцене `MainMenu` — `public static event Action<string> InviteReceived` (меню открывает браузер и
+  входит); в любой другой сцене — `CollectionScreensUI.ShowMessage(..., "Finish or leave the current match to join")`,
+  приглашение отбрасывается. `+connect_lobby` — через `TakeLaunchLobbyId()` (шаг 5).
+- **Мелкие уточнения:** (1) в `Create` нет `transport.Listen()` — его вызывает `HostSession.Start` (S05). (2) `LobbyController`
+  получает `public void Tick()` (зовёт `LobbyBrowserUI.Update`): у `ClientSession` нет события отказа (`State = Rejected`), а
+  таймаут 15 с считается по часам контроллера. (3) `ConnectionLost` во время входа (обрыв или 10 с тишины сессии) — тоже
+  `"Host is not responding."`. (4) Чат клиента запускается синхронно в обработчике `ClientSession.Connected` — он вызывается
+  при разборе `Welcome`, раньше кадра `ChatHistory` из того же опроса, поэтому история не теряется. (5) Комментарий о Space
+  в `MainMenuController.Update` устарел после S06 (клавиатура не даёт Submit) — поправить, поведение не менять. (6) Back в
+  браузере = `Leave` (без комнаты S08 созданное лобби иначе осталось бы висеть).
 
 ## 4. Шаги
 1. **`MapOptionsDropdowns.Populate`** — перенести тело `GameSetupController.PopulateMapDropdowns` (enum-значения
