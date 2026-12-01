@@ -12,6 +12,7 @@ namespace Game.Map
     {
         internal enum Kind { Human, Energy, Materials, Tech, Housing, Warehouse, Workshop }
         internal const int VariantCount = 4;
+        private const ulong FoundationSalt = 0xC6BC279692B5CC83UL;
         // Rounds between waves: a citadel every third round (owner, 2026-11-30), a site every second.
         private const int CitadelInterval = 3, ExtractionInterval = 2;
         // A citadel spreads into at most this many neighbours (owner, 2026-11-30). Each wave picks
@@ -362,6 +363,15 @@ namespace Game.Map
         private static ulong CoordinateKey(HexCoord hex) => ((ulong)(uint)hex.Q << 32) | (uint)hex.R;
         internal static int MainArtVariant(string matchId, HexCoord hex) =>
             (int)(SandstormRandom.Mix(Seed(matchId) ^ CoordinateKey(hex)) % 3UL);
+
+        // A separate visual choice derived from placement, so restore and visibility changes
+        // recreate the same foundation without advancing a gameplay RNG or a save-version bump.
+        internal static ulong FacilityFoundationKey(string matchId, HexCoord hex) =>
+            SandstormRandom.Mix(Seed(matchId) ^ CoordinateKey(hex) ^ FoundationSalt);
+
+        internal ulong DecorationFoundationKey(Decoration entry) =>
+            SandstormRandom.Mix(seed ^ CoordinateKey(entry.Source) ^ FoundationSalt
+                ^ SandstormRandom.Mix(CoordinateKey(entry.Target) ^ ((ulong)(uint)entry.Slot << 40)));
 
         // The i-th district kind for a hex: a seed-dependent order of the three kinds.
         private static Kind CitadelKind(ulong seed, HexCoord hex, int wave)

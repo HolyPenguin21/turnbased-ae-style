@@ -8,15 +8,12 @@ using UnityEngine.Rendering;
 
 namespace Game.Map
 {
-    // Draws MapGrowth for the current viewer: decoration sprites, contact shadows and shader
+    // Draws MapGrowth for the current viewer: decoration sprites, foundations and shader
     // cables. It owns every scene object and mesh it creates and never changes the model;
     // HexSelectionController only forwards its lifecycle and visibility events here.
     internal sealed class MapGrowthPresenter
     {
         private const float GrowthFadeSeconds = 0.30f;
-        // The decoration shadow texture is faint on its own; the extraction site's own shadow
-        // is part of MapObject_Facility.prefab.
-        private const float ShadowOpacity = 0.85f;
         // Shader start times (Assets/Shaders/GrowthCable.shader, uv1.x): a cable not yet
         // growing is hidden, a finished or restored one is fully grown.
         private const float CableNotStarted = 1e6f, CableGrown = -1000f;
@@ -27,7 +24,7 @@ namespace Game.Map
         private sealed class GrowthVisual
         {
             internal MapGrowth.Decoration Entry;
-            internal SpriteRenderer Sprite, Shadow;
+            internal SpriteRenderer Sprite, Foundation;
             internal Color Tint;
             internal MeshRenderer Cable;
             internal Mesh CableMesh;
@@ -240,9 +237,9 @@ namespace Game.Map
                 + new Vector3(offset.x * map.OuterRadius, 0.005f, offset.z * map.OuterRadius)
                 - rotation * (new Vector3(renderer.flipX ? -bounds.center.x : bounds.center.x, bounds.center.y, 0f) * scale);
 
-            SpriteRenderer shadow = gameConfig.growthContactShadow != null
-                ? CreateShadow(renderer, gameConfig.growthContactShadow) : null;
-            var visual = new GrowthVisual { Entry = entry, Sprite = renderer, Shadow = shadow, Tint = gameConfig.growthDecorationTint };
+            Sprite foundationSprite = gameConfig.PickGrowthFoundation(observedGrowth.DecorationFoundationKey(entry));
+            SpriteRenderer foundation = foundationSprite != null ? CreateFoundation(renderer, foundationSprite) : null;
+            var visual = new GrowthVisual { Entry = entry, Sprite = renderer, Foundation = foundation, Tint = gameConfig.growthDecorationTint };
             // Citadel districts have no cable; without its material a cable is not drawn at all.
             if (MapGrowth.IsCitadel(entry.Kind) || gameConfig.growthCableMaterial == null)
                 return visual;
@@ -418,20 +415,18 @@ namespace Game.Map
                 BuildGrowthCable(visual);
         }
 
-        // A decoration's soft contact shadow, in the artwork's own units (owner's tuning, 2026-11-30).
-        private static SpriteRenderer CreateShadow(SpriteRenderer art, Sprite shadow)
+        private static SpriteRenderer CreateFoundation(SpriteRenderer art, Sprite sprite)
         {
-            var node = new GameObject("Contact Shadow");
+            var node = new GameObject("Foundation");
             node.transform.SetParent(art.transform, false);
-            node.transform.localPosition = new Vector3(0f, -0.25f, 0f);
-            node.transform.localScale = new Vector3(2f, 2.5f, 1f);
+            Vector3 center = art.sprite.bounds.center;
+            node.transform.localPosition = new Vector3(art.flipX ? -center.x : center.x, center.y - 0.25f, 0f);
+            node.transform.localScale = new Vector3(1.35f, 1.35f, 1f);
 
             var renderer = node.AddComponent<SpriteRenderer>();
-            renderer.sprite = shadow;
+            renderer.sprite = sprite;
             renderer.sortingLayerID = art.sortingLayerID;
-            renderer.sortingOrder = MapSortingOrder.GrowthShadow;
-            renderer.color = new Color(1f, 1f, 1f, ShadowOpacity);
-            renderer.enabled = art.enabled;
+            renderer.sortingOrder = MapSortingOrder.GrowthFoundation;
             return renderer;
         }
 
@@ -441,8 +436,8 @@ namespace Game.Map
             Color color = visual.Tint;
             color.a *= opacity;
             visual.Sprite.color = color;
-            if (visual.Shadow != null)
-                visual.Shadow.color = new Color(1f, 1f, 1f, ShadowOpacity * opacity);
+            if (visual.Foundation != null)
+                visual.Foundation.color = new Color(1f, 1f, 1f, opacity);
         }
     }
 }
