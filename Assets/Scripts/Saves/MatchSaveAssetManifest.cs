@@ -26,6 +26,8 @@ namespace Game.Saves
         private const string ResourceName = "MatchSaveAssetManifest";
         private static MatchSaveAssetManifest Manifest => Resources.Load<MatchSaveAssetManifest>(ResourceName)
             ?? throw new InvalidOperationException("Missing generated match save content manifest. Reimport the project before building.");
+        // Content identity of this build (multiplayer build hash, Protocol.md §2).
+        internal static string ContentFingerprint => Manifest.ContentFingerprint;
         internal static string SpriteKey(Sprite asset)
         {
             if (asset == null) return null;

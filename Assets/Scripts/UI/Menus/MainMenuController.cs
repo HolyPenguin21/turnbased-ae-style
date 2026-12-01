@@ -1,4 +1,5 @@
 using Game.Core;
+using Game.Multiplayer;
 using Game.Saves;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -24,8 +25,11 @@ namespace Game.UI
         [SerializeField] private Button campaignContinueButton, campaignNewButton, campaignOptionsCancelButton;
         [SerializeField] private Button continueCampaignButton;
         [SerializeField] private MatchSaveSlotsUI saveSlots;
+        [SerializeField] private LobbyBrowserUI lobbyBrowser;   // optional: without it the Multiplayer button does nothing
+        private const string InviteBlockedText = "Close the open screen to accept the invite.";
         private void Awake()
         {
+            InitializeMultiplayerAtLaunch();
             Game.Core.GameSession.EndRewardEligibility();
             GameSession.ClearMapConditions();
             // Retain campaign initialization for pending reward acknowledgements, independently
@@ -48,6 +52,52 @@ namespace Game.UI
                 Game.Core.GameSession.SetupError = null;
             }
             else gameObject.AddComponent<CollectionRewardUI>().Resume(gameConfig);
+        }
+        // A Dev instance (-mpdev) must switch to its own profile before anything reads it (the campaign and the
+        // collection below); a Steam invite launch (+connect_lobby) needs the platform to join at Start.
+        private void InitializeMultiplayerAtLaunch()
+        {
+            MultiplayerServices.InviteReceived -= OnInviteReceived;
+            MultiplayerServices.InviteReceived += OnInviteReceived;
+            string[] args = System.Environment.GetCommandLineArgs();
+            if (System.Array.IndexOf(args, MultiplayerServices.DevArgument) < 0
+                && System.Array.IndexOf(args, MultiplayerServices.ConnectLobbyArgument) < 0) return;
+            if (!MultiplayerServices.TryInitialize(out string error)) Debug.LogWarning("[MP] " + error);
+        }
+        private void Start()
+        {
+            // Launched through an invite: join once per process, never again on a later return to the menu.
+            if (lobbyBrowser == null) return;
+            string lobbyId = MultiplayerServices.TakeLaunchLobbyId();
+            if (lobbyId != null) OnInviteReceived(lobbyId);
+        }
+        public void OnMultiplayerClicked() => TryOpenLobbyBrowser();
+        private bool TryOpenLobbyBrowser()
+        {
+            if (lobbyBrowser == null || UIFocusUtility.HasOverlay || (mainMenuPanel != null && !mainMenuPanel.activeSelf)) return false;
+            if (!MultiplayerServices.TryInitialize(out string error))
+            { CollectionScreensUI.ShowMessage(transform, error); return false; }
+            if (mainMenuPanel != null) mainMenuPanel.SetActive(false);
+            lobbyBrowser.Show(onClosed: OnLobbyBrowserClosed);
+            return true;
+        }
+        private void OnLobbyBrowserClosed()
+        {
+            if (!isActiveAndEnabled) return;
+            if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
+            settingsButton?.Select();
+        }
+        // A platform invite while the menu is open (or the launch invite): open the browser if needed and join.
+        private void OnInviteReceived(string lobbyId)
+        {
+            if (lobbyBrowser == null) return;
+            if (!lobbyBrowser.IsShowing && !TryOpenLobbyBrowser())
+            {
+                // Not initialized: TryOpenLobbyBrowser has shown the platform error.
+                if (MultiplayerServices.IsInitialized) CollectionScreensUI.ShowMessage(transform, InviteBlockedText);
+                return;
+            }
+            lobbyBrowser.JoinInvite(lobbyId);
         }
         public void OnCollectionClicked()
         {
@@ -132,8 +182,8 @@ namespace Game.UI
                 (mainMenuPanel != null && !mainMenuPanel.activeSelf) || UIFocusUtility.IsTextFieldFocused())
                 return;
 
-            // Space is only a fallback when no menu control owns keyboard submission.
-            // Otherwise EventSystem and this shortcut could activate two different actions.
+            // Space starts New Game only while no menu control is selected (the keyboard no longer submits UI
+            // since S06 — UiSubmitKeys — but a gamepad still does), so it never competes with a selected button.
             var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             if (selected != null && selected.activeInHierarchy) return;
 
@@ -230,6 +280,7 @@ namespace Game.UI
         }
         private void OnDestroy()
         {
+            MultiplayerServices.InviteReceived -= OnInviteReceived;
             if (saveSlots != null)
             {
                 saveSlots.Closed -= OnSlotsClosed;
