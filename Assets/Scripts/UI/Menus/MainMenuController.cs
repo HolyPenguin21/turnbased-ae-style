@@ -74,7 +74,8 @@ namespace Game.UI
         public void OnMultiplayerClicked() => TryOpenLobbyBrowser();
         private bool TryOpenLobbyBrowser()
         {
-            if (lobbyBrowser == null || UIFocusUtility.HasOverlay || (mainMenuPanel != null && !mainMenuPanel.activeSelf)) return false;
+            if (lobbyBrowser == null || UIFocusUtility.HasOverlay || SceneLoadCurtain.IsLoading
+                || (mainMenuPanel != null && !mainMenuPanel.activeSelf)) return false;
             if (!MultiplayerServices.TryInitialize(out string error))
             { CollectionScreensUI.ShowMessage(transform, error); return false; }
             if (mainMenuPanel != null) mainMenuPanel.SetActive(false);
