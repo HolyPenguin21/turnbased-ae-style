@@ -11,14 +11,14 @@ using NUnit.Framework;
 
 namespace Game.EditorTests
 {
-    // S07: the lobby browser's logic over a fake platform (Loopback transports, lobbies in memory). The build hash
+    // S07: the lobby browser's logic (the fakes are shared with LobbyRoomControllerTests, S08) over a fake platform (Loopback transports, lobbies in memory). The build hash
     // (Application.version, the content manifest) and the chat mute list (PlayerPrefs) need the engine: Unity only.
     public sealed class LobbyControllerTests
     {
         private const string HostAddress = "host";
 
         // Lobbies shared by the fake platforms of one test, filtered like the Dev and Steam services.
-        private sealed class MemoryLobbies : ILobbyService
+        internal sealed class MemoryLobbies : ILobbyService
         {
             public readonly Dictionary<string, LobbyInfo> Lobbies = new Dictionary<string, LobbyInfo>();
             public string CreateError;
@@ -53,22 +53,25 @@ namespace Game.EditorTests
             }
 
             public void Leave() { }
-            public void SetData(string key, string value) { }
-            public void SetVisibility(LobbyVisibility visibility) { }
-            public void SetMemberLimit(int maxMembers) { }
+            public readonly Dictionary<string, string> Data = new Dictionary<string, string>();
+            public LobbyVisibility? Visibility;
+            public int MemberLimit;
+            public void SetData(string key, string value) => Data[key] = value;
+            public void SetVisibility(LobbyVisibility visibility) => Visibility = visibility;
+            public void SetMemberLimit(int maxMembers) => MemberLimit = maxMembers;
             public bool ShowInviteDialog() => false;
             public string GetData(string key) => null;
             public void Tick() { }
         }
 
-        private sealed class FakeIdentity : IPlatformIdentity
+        internal sealed class FakeIdentity : IPlatformIdentity
         {
             public NetPeerId LocalPeer { get; set; }
             public string DisplayName { get; set; }
             public object TryGetAvatar(NetPeerId peer) => null;
         }
 
-        private sealed class FakePlatform : INetPlatform
+        internal sealed class FakePlatform : INetPlatform
         {
             private readonly LoopbackNetwork network;
             private readonly FakeIdentity identity;

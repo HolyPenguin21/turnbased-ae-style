@@ -60,6 +60,17 @@ namespace Game.EditorTests
             }
         }
 
+        // The host's hook: a deck of another faction than the slot's is not valid there (it cannot be Ready).
+        [Test] public void ForeignFactionIsRefusedByTheLobbyHook()
+        {
+            var draft = new PlayerSetupData { Nickname = "a", IsHuman = true, Faction = Faction.Ashen };
+            Assert.IsTrue(LoadoutTransfer.TryBuild(draft, out byte[] bytes, out _, out string error), error);
+            var hooks = new GameLobbyRuleHooks(config);
+            Assert.IsTrue(hooks.ValidateLoadout(bytes, (int)Faction.Ashen, out string deckName));
+            Assert.That(deckName, Is.Not.Empty);
+            Assert.IsFalse(hooks.ValidateLoadout(bytes, (int)Faction.IronConcord, out _));
+        }
+
         [Test] public void GarbageIsNotADeck()
         {
             Assert.IsFalse(LoadoutTransfer.TryRead(System.Text.Encoding.UTF8.GetBytes("{\"faction\":"), config, out var loadout, out string error));

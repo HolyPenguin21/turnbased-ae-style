@@ -93,7 +93,7 @@ namespace Game.Multiplayer
                 Name = options.Name,
                 Visibility = options.Visibility,
                 MaxMembers = options.MaxSlots,
-                Data = LobbyData(options, hasPassword),
+                Data = LobbyData(options),
             };
             platform.Lobbies.Create(request, (ok, lobbyId, error) =>
             {
@@ -219,20 +219,50 @@ namespace Game.Multiplayer
             pending.Done(false, text);
         }
 
+        // The room's settings as the lobby is created (S08: the room starts from them).
+        public static LobbySettings SettingsOf(CreateLobbyOptions o) => new LobbySettings
+        {
+            Name = o.Name ?? "",
+            MapSize = (int)o.MapSize,
+            Biome = (int)o.Biome,
+            TimerSeconds = o.TurnTimerSeconds,
+            MaxSlots = o.MaxSlots,
+            Visibility = o.Visibility,
+            HasPassword = !string.IsNullOrEmpty(o.Password),
+        };
+
+        // The hosted lobby follows the room (S08): its data keys, member limit and visibility. Host only.
+        public void UpdateLobbyData(LobbyState state)
+        {
+            if (state?.Settings == null || hostedLobbyId == null) return;
+            ILobbyService lobbies = platform.Lobbies;
+            foreach (KeyValuePair<string, string> pair in RoomData(state.Settings, state.Occupied))
+                lobbies.SetData(pair.Key, pair.Value);
+            lobbies.SetMemberLimit(state.Settings.MaxSlots);
+            lobbies.SetVisibility(state.Settings.Visibility);
+        }
+
         // Protocol.md §4; "game" is the Steam module's own key (SteamConfig.GameKey), the Dev registry needs none.
-        private Dictionary<string, string> LobbyData(CreateLobbyOptions o, bool hasPassword) =>
+        private Dictionary<string, string> LobbyData(CreateLobbyOptions o)
+        {
+            Dictionary<string, string> data = RoomData(SettingsOf(o), 1);
+            data["ver"] = NetBuildInfo.Short16;
+            data["name"] = o.Name ?? "";
+            data["host"] = platform.Identity.DisplayName ?? "";
+            data["state"] = "lobby";
+            return data;
+        }
+
+        // The keys the room changes (players = taken seats, humans and AI; max = slots that are not closed).
+        internal static Dictionary<string, string> RoomData(LobbySettings s, int players) =>
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["ver"] = NetBuildInfo.Short16,
-                ["name"] = o.Name ?? "",
-                ["host"] = platform.Identity.DisplayName ?? "",
-                ["players"] = "1",
-                ["max"] = o.MaxSlots.ToString(CultureInfo.InvariantCulture),
-                ["map"] = o.MapSize.ToString(),
-                ["biome"] = o.Biome.ToString(),
-                ["timer"] = o.TurnTimerSeconds.ToString(CultureInfo.InvariantCulture),
-                ["pwd"] = hasPassword ? "1" : "0",
-                ["state"] = "lobby",
+                ["players"] = players.ToString(CultureInfo.InvariantCulture),
+                ["max"] = s.MaxSlots.ToString(CultureInfo.InvariantCulture),
+                ["map"] = ((MapSize)s.MapSize).ToString(),
+                ["biome"] = ((Biome)s.Biome).ToString(),
+                ["timer"] = s.TimerSeconds.ToString(CultureInfo.InvariantCulture),
+                ["pwd"] = s.HasPassword ? "1" : "0",
             };
     }
 
