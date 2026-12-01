@@ -724,19 +724,20 @@ namespace Game.Map
             if (building != null && IsMarkerHit(building.Visual, screenPosition))
             {
                 SelectHex(hex);
+                // A marker click opens the hex-buildings modal only for a Citadel/Base. The
+                // hero-built extraction site shares that modal but is reached through the
+                // hex info panel's Base button, never by clicking its marker.
                 if (turnController != null && turnController.IsAiObserverInspectionMode)
                 {
-                    if (building.IsBase || !building.HasTieredUnlock)
+                    if (building.IsBase)
                         ShowBaseModalReadOnly(building);
                     return true;
                 }
 
                 PlayerSetupData human = turnController != null ? turnController.CurrentPlayer : null;
-                // Citadel/Base and the hero-built extraction Facility share BaseViewerModalUI.
                 // Foreign buildings remain inspectable only through the ordinary hex info,
                 // exactly as before; clicking their visible marker simply selects that hex.
-                if (human != null && building.Owner == human
-                    && (building.IsBase || !building.HasTieredUnlock))
+                if (human != null && building.Owner == human && building.IsBase)
                     ShowBaseModal(building);
                 return true;
             }

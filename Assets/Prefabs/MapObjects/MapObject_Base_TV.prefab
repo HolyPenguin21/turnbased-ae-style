@@ -59,7 +59,7 @@ MonoBehaviour:
   clearFactionAccentOnSetIcon: 0
   layeredIconTrigger: {fileID: 0}
   layeredIconVisual: {fileID: 0}
-  hitRendererOverride: {fileID: 0}
+  hitRendererOverride: {fileID: 3338935187322267615}
   clickRadiusFactor: 0.7
 --- !u!1 &300010
 GameObject:

@@ -33,10 +33,9 @@ namespace Game.Map
             {
                 if (building == null || building.Owner == null || building.Owner == viewer)
                     continue;
-                // This modal represents Citadel/Base and the existing hero-built resource-site
-                // building type. Internal Facilities live inside those buildings and are exposed
-                // through the read-only grid once the host building is opened.
-                if (!building.IsBase && building.HasTieredUnlock)
+                // A marker click opens this modal only for a Citadel/Base. The hero-built
+                // resource site is reached through the hex info panel, not its marker.
+                if (!building.IsBase)
                     continue;
                 // Never turn visual inspection into an intelligence leak. Last-seen building
                 // memory currently stores marker appearance/existence, not a frozen Facility
