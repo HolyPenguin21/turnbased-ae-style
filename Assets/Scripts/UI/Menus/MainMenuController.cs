@@ -25,8 +25,10 @@ namespace Game.UI
         [SerializeField] private Button campaignContinueButton, campaignNewButton, campaignOptionsCancelButton;
         [SerializeField] private Button continueCampaignButton;
         [SerializeField] private MatchSaveSlotsUI saveSlots;
+        [SerializeField] private Button multiplayerButton;
         [SerializeField] private LobbyBrowserUI lobbyBrowser;   // optional: without it the Multiplayer button does nothing
         [SerializeField] private LobbyRoomUI lobbyRoom;         // optional (S08): without it a lobby stays in the browser
+        private System.Action finishLobbyDeckEdit;
         private const string InviteBlockedText = "Close the open screen to accept the invite.";
         private void Awake()
         {
@@ -91,6 +93,12 @@ namespace Game.UI
         private void OnLobbyRoomClosed(string reason)
         {
             if (!isActiveAndEnabled) return;
+            if (finishLobbyDeckEdit != null)
+            {
+                // A remote close can arrive while the collection is the active modal.
+                finishLobbyDeckEdit = () => OnLobbyRoomClosed(reason);
+                return;
+            }
             if (MultiplayerServices.IsInitialized) ShowLobbyBrowser();
             else OnLobbyBrowserClosed();
             if (reason != null) CollectionScreensUI.ShowMessage(transform, reason);
@@ -99,7 +107,7 @@ namespace Game.UI
         {
             if (!isActiveAndEnabled) return;
             if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
-            settingsButton?.Select();
+            (multiplayerButton != null ? multiplayerButton : settingsButton)?.Select();
         }
         // A platform invite while the menu is open (or the launch invite): open the browser if needed and join.
         private void OnInviteReceived(string lobbyId)
@@ -111,7 +119,8 @@ namespace Game.UI
                 if (MultiplayerServices.IsInitialized) CollectionScreensUI.ShowMessage(transform, InviteBlockedText);
                 return;
             }
-            lobbyBrowser.JoinInvite(lobbyId);
+            if (SceneLoadCurtain.IsLoading || !lobbyBrowser.TryJoinInvite(lobbyId))
+                CollectionScreensUI.ShowMessage(transform, InviteBlockedText);
         }
         public void OnCollectionClicked()
         {
@@ -163,7 +172,24 @@ namespace Game.UI
         }
         public void OpenDeckBuilderFromSetup(System.Action onClosed, Game.Players.Faction? faction = null, string deckId = null)
         {
-            if (collectionScreens == null || gameSetupPanel == null || UIFocusUtility.HasOverlay) return;
+            if (collectionScreens == null) return;
+            if (lobbyRoom != null && lobbyRoom.IsShowing)
+            {
+                if (!UIFocusUtility.CanHandleInput(lobbyRoom)) return;
+                finishLobbyDeckEdit = () =>
+                {
+                    if (lobbyRoom.IsShowing) onClosed?.Invoke();
+                };
+                collectionScreens.Show(null, () =>
+                {
+                    var finish = finishLobbyDeckEdit;
+                    finishLobbyDeckEdit = null;
+                    finish?.Invoke();
+                }, faction, deckId);
+                if (!collectionScreens.gameObject.activeSelf) finishLobbyDeckEdit = null;
+                return;
+            }
+            if (gameSetupPanel == null || UIFocusUtility.HasOverlay) return;
             if (!Game.Progression.ProgressionContext.Initialize(gameConfig))
             { CollectionScreensUI.ShowMessage(transform, Game.Progression.ProgressionContext.Error); return; }
             // Hide interaction without disabling the setup model: OnEnable normally resets it.

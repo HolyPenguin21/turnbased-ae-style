@@ -195,6 +195,8 @@ namespace Game.UI
             return Game.Progression.ProgressionContext.Collection.Decks(Data.Faction).FindAll(d => !d.isStarter);
         }
 
+        internal bool IsColorDropdownExpanded => colorDropdown != null && colorDropdown.IsExpanded;
+
         public PlayerSetupData Data { get; private set; }
 
         public void Bind(PlayerSetupData data, Action onChanged, Action<PlayerRowUI> onRemoveRequested)

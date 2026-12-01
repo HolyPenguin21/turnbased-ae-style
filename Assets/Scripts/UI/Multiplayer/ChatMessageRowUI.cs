@@ -8,7 +8,7 @@ namespace Game.UI
 {
     // One chat line of ChatPanelUI's pool (Docs/Multiplayer/UI_Assembly.md §3). NameButton covers the sender's name
     // and opens the mute menu; it is shown only for other players' lines.
-    public sealed class ChatMessageRowUI : MonoBehaviour
+    public sealed class ChatMessageRowUI : MonoBehaviour, ICanvasRaycastFilter
     {
         [SerializeField] private TMP_Text text;
         [SerializeField] private Button nameButton;
@@ -33,6 +33,9 @@ namespace Game.UI
             }
             if (nameButton != null) nameButton.gameObject.SetActive(namePeer.IsValid);
         }
+
+        public bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera) =>
+            namePeer.IsValid && text != null && TMP_TextUtilities.FindIntersectingLink(text, screenPoint, eventCamera) != -1;
 
         private void OnNameClicked()
         {

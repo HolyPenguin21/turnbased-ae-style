@@ -71,13 +71,18 @@ namespace Game.UI
             IsShowing = true;
             gameObject.SetActive(true);
             if (leaveConfirm != null) leaveConfirm.SetActive(false);
-            if (chatPanel != null) chatPanel.Bind(ChatBridge.Service, ColorOf);
             if (inviteButton != null)
                 inviteButton.gameObject.SetActive(MultiplayerServices.Platform?.Name != DevNetPlatform.PlatformName);
             if (startButton != null) startButton.gameObject.SetActive(room.IsHost);
-            if (settingsPanel != null) settingsPanel.gameObject.SetActive(true);
+            SetText(lobbyNameText, "Lobby");
+            if (settingsPanel != null) settingsPanel.gameObject.SetActive(false);
             EnsureRows();
-            foreach (LobbySlotRowUI row in rows) row.Init(room, config, ShowRefusal);
+            Action<NetPeerId> openChatOptions = chatPanel != null ? chatPanel.OpenMuteMenu : null;
+            foreach (LobbySlotRowUI row in rows)
+            {
+                row.gameObject.SetActive(false);
+                row.Init(room, config, ShowRefusal, openChatOptions);
+            }
             UIFocusUtility.SetModal(this, gameObject, ModalBlock.Full, readyButton);
             Redraw();
         }
@@ -89,7 +94,7 @@ namespace Game.UI
             if (!IsShowing) return;   // the room closed during the tick
             if (refusal != null && Time.unscaledTime >= refusalUntil) { refusal = null; dirty = true; }
             if (dirty) Redraw();
-            if (!UIFocusUtility.WasEscapePressed(this)) return;
+            if (!UIFocusUtility.WasEscapePressedOutsideDropdown(this)) return;
             if (leaveConfirm != null && leaveConfirm.activeSelf) CloseConfirm();
             else OnLeaveClicked();
         }
@@ -108,6 +113,7 @@ namespace Game.UI
                 if (startButton != null) startButton.interactable = false;
                 return;
             }
+            if (drawnVersion < 0 && chatPanel != null) chatPanel.Bind(ChatBridge.Service, ColorOf);
             bool full = room.Version != drawnVersion;
             drawnVersion = room.Version;
             SetText(lobbyNameText, state.Settings?.Name ?? "");
@@ -127,6 +133,7 @@ namespace Game.UI
             if (settingsPanel != null && settingsKey != drawnSettings)
             {
                 drawnSettings = settingsKey;
+                settingsPanel.gameObject.SetActive(true);
                 settingsPanel.Show(state.Settings, room.Password, room.IsHost, OnSettingsChanged);
             }
 
@@ -216,8 +223,15 @@ namespace Game.UI
 
         private void EnsureRows()
         {
-            if (slotsContent == null || slotRowPrefab == null) return;
-            while (rows.Count < LobbyRules.SlotCount)
+            if (slotsContent == null || rows.Count == LobbyRules.SlotCount) return;
+            // MainMenu authors the four rows as prefab instances, in seat order.
+            rows.Clear();
+            foreach (Transform child in slotsContent)
+            {
+                if (child.TryGetComponent(out LobbySlotRowUI authoredRow)) rows.Add(authoredRow);
+                if (rows.Count == LobbyRules.SlotCount) return;
+            }
+            while (slotRowPrefab != null && rows.Count < LobbyRules.SlotCount)
             {
                 LobbySlotRowUI row = Instantiate(slotRowPrefab, slotsContent);
                 Game.Audio.SceneUIAudioBinder.BindCreatedRoot(row);
@@ -240,6 +254,7 @@ namespace Game.UI
             {
                 room.Changed -= OnChanged;
                 room.Closed -= OnRoomClosed;
+                if (MultiplayerServices.IsInitialized) room.Leave();
             }
             room = null;
             onClosed = null;

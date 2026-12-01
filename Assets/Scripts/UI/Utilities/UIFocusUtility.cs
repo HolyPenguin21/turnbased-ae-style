@@ -255,6 +255,15 @@ namespace Game.UI
         internal static bool CanHandleInput(MonoBehaviour owner) => IsTop(owner) && !ClosedThisFrame;
         internal static bool WasEscapePressed(MonoBehaviour owner)
             => CanHandleInput(owner) && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+        internal static bool WasEscapePressedOutsideDropdown(MonoBehaviour owner)
+        {
+            if (!WasEscapePressed(owner)) return false;
+            // The EventSystem sends Cancel to the open TMP list. Only the list should close on this key.
+            foreach (var dropdown in owner.GetComponentsInChildren<TMP_Dropdown>())
+                if (dropdown.IsExpanded) return false;
+            return true;
+        }
+
         // Esc for scene-level input (not a window): only while no window owns input and none
         // closed this frame, so one press never closes a window and also cancels scene state.
         internal static bool WasSceneEscapePressed()
