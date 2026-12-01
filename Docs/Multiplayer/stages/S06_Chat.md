@@ -85,6 +85,40 @@ namespace Game.UI
 }
 ```
 
+### Уточнения реализации (S06, 2026-12-01) — дополняют контракт, не меняют его
+- **Сообщения:** `ChatKind`/`ChatChannel` объявлены в `ChatMessages.cs` (как перечисления сессии в `SessionMessages.cs`).
+  `Read` обрезает текст до `NetProtocol.MaxChat`, ник — `ClampNickname`; элементы `ChatHistory` проверяются по
+  минимальному размеру строки на проводе (30 байт). `ChatMessage` ↔ `ChatBroadcast` — внутренние `From`/`ToBroadcast`.
+- **`ChatService` сверх контракта:** `HistoryLimit = 100`, `TooFastText`, `IsHost`, `LocalPeer` (хост — свой peer из
+  слота 0 ростера; клиент — `ClientSession.LocalPeer`), `event Action VisibleReset` (история от хоста или смена канала —
+  перерисовать из `Visible`), `Detach()` (вызывает `ChatBridge.Stop`: подписки сессии не снимаются — обработчики
+  становятся пустыми; события ростера отписываются, `Received`/`VisibleReset` обнуляются).
+- **Хост:** вошедшему/вернувшемуся сначала `ChatHistory`, затем строка «joined»/«reconnected» уходит остальным (`except`
+  = этот peer) и в историю хоста — поэтому у позднего участника `Visible` = история без своей строки входа. Имена
+  кешируются (ушедший уже удалён из ростера к `MemberLeft`); неизвестное имя → `"Player"`. Предупреждение о спаме — только
+  отправителю, в историю не входит. Отправка самого хоста лимитом не режется. `Kick` поднимает `MemberLeft` → строка
+  «<name> left»; S08 при добавлении «<name> was kicked» должен учесть, чтобы не было двух строк.
+- **Заглушение:** `Visible` строится при чтении, поэтому `Mute`/`Unmute` применяются сразу и к уже полученным строкам
+  (снятие заглушения возвращает их). Клиент строки по каналу не фильтрует; `SetChannel` вызывают обе стороны (S08/S11c).
+- **`ChatBridge`:** `Start(NetSession, bool isHost)` заменяет предыдущий чат (старый — `Detach`); часы —
+  `MultiplayerServices.NowMs`; имена хоста — `HostSession.Roster`. `IsMuted`, `SetMuted` (`PlayerPrefs.Save`),
+  `MutedPreference = "mp.chat.muted"`; список заглушённых — один на процесс (кеш PlayerPrefs). `StartHost`/`StartClient`
+  чат не останавливают — S07/S08 вызывают `ChatBridge.Start` после запуска сессии. `ChatBridge.PostSystem(text)` — для системных строк этапов S08+ (их файлы
+  вызывают именно его): только хост; на клиенте и без чата — ничего.
+- **`ChatPanelUI`:** `[DefaultExecutionOrder(-100)]` — Esc из поля поглощается раньше скриптов окон. Enter/Esc
+  обрабатываются, если поле в фокусе в этом **или прошлом** кадре (TMP сам завершает правку на этих клавишах и может
+  сделать это раньше `Update` панели). Фокус — `Select()` + `ActivateInputField()`; Docked после отправки возвращает
+  фокус. Esc при открытом меню заглушения закрывает меню. Overlay: гаснет за 0,5 с после `overlayFadeSeconds`, пока поле
+  в фокусе или открыто меню — не гаснет; погасшая панель не ловит клики (`blocksRaycasts = false`). Непрочитанные —
+  строки других участников, пришедшие в Overlay без фокуса в поле; сбрасываются при фокусе. Системные строки — без времени.
+- **Замечания для сборки (владелец):** `UnreadBadge` лежит внутри `CanvasGroup` панели и гаснет вместе с ней — чтобы
+  бейдж был виден на погасшей панели, ему нужен свой `CanvasGroup` с `Ignore Parent Groups`. Строки заглушённого скрыты,
+  поэтому «Unmute» из чата доступен только до скрытия — снять заглушение удобнее из списка игроков лобби (S08).
+- Тесты сверх §5: `ChatMuteListTests.ParseSkipsGarbage`, `ChatServiceTests.MembershipLinesUseTheLastKnownName`,
+  `…HistoryKeepsTheLast100`, `…ChannelChangeClearsHistory`, `…DetachedServiceIgnoresTheSession`, `…ChatMessagesRoundTrip`
+  (кириллица и эмодзи на проводе). Мутации (снятие лимита, истории, обрезки до 100, исключения вошедшего, очистки канала)
+  ловятся тестами.
+
 ## 4. Шаги
 1. **`ChatTextRules.Sanitize`:**
    ```csharp
@@ -161,8 +195,8 @@ namespace Game.UI
 Сервис чата работает поверх сессии; панель готова к подключению в S08 (лобби) и S11c (матч).
 
 ## 7. Критерии приёмки
-- [ ] Тесты §5 зелёные. - [ ] Нет UI-тестов. - [ ] `ChatService` в `Net/Core` без `UnityEngine`.
-- [ ] `MatchStateInventoryTests` зелёные (запись `ChatBridge`). - [ ] `MultiplayerServices.Shutdown` вызывает `ChatBridge.Stop`.
+- [x] Тесты §5 зелёные. - [x] Нет UI-тестов. - [x] `ChatService` в `Net/Core` без `UnityEngine`.
+- [x] `MatchStateInventoryTests` зелёные (запись `ChatBridge`). - [x] `MultiplayerServices.Shutdown` вызывает `ChatBridge.Stop`.
 
 ## 8. Ручная проверка (владелец, после сборки префаба)
 Два экземпляра Dev: чат в обе стороны; кириллица и эмодзи (после ответа на Q1); mute скрывает сообщения;
@@ -175,4 +209,4 @@ namespace Game.UI
 Личные сообщения; фильтр Steam; чат Steam-лобби; создание UI кодом.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] тесты - [x] PROGRESS.md
