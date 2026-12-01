@@ -10,8 +10,9 @@ using UnityEngine.UI;
 namespace Game.UI
 {
     // Main menu → Multiplayer: the lobby list of this build (friends' lobbies first, then open ones, then by name),
-    // filters, refresh, create, join (with a password prompt) and invites. Back or Esc leaves whatever was created or
-    // joined here (the lobby room is S08) and closes. Rows come from rowPrefab under listContent; layout is the scene's.
+    // filters, refresh, create, join (with a password prompt) and invites. A created or joined lobby is handed to the
+    // lobby room (S08: the browser closes without leaving it); Back or Esc leaves whatever is pending and closes.
+    // Rows come from rowPrefab under listContent; layout is the scene's.
     public sealed class LobbyBrowserUI : MonoBehaviour
     {
         public const string ShowFullPreference = "mp.filter.full";
@@ -31,6 +32,7 @@ namespace Game.UI
         private readonly List<LobbyInfo> lobbies = new List<LobbyInfo>();
         private LobbyController controller;
         private Action onClosed;
+        private Action<LobbyController, CreateLobbyOptions> onRoomEntered;
         private LobbyInfo selected;
         private bool searching, busy;
         private int searchSerial;
@@ -48,12 +50,15 @@ namespace Game.UI
         }
 
         // MultiplayerServices must be initialized (MainMenuController.OnMultiplayerClicked). The first search starts at once.
-        public void Show(Action onClosed)
+        // onRoomEntered gets the lobby once created (with its options) or joined (options null); without it the lobby
+        // stays in the browser until Back.
+        public void Show(Action onClosed, Action<LobbyController, CreateLobbyOptions> onRoomEntered = null)
         {
             if (IsShowing || !MultiplayerServices.IsInitialized) return;
             INetPlatform platform = MultiplayerServices.Platform;
             controller = new LobbyController(platform, MultiplayerServices.NowMs);
             this.onClosed = onClosed;
+            this.onRoomEntered = onRoomEntered;
             selected = null;
             busy = false;
             lobbies.Clear();
@@ -212,7 +217,8 @@ namespace Game.UI
                 if (ok)
                 {
                     if (fromPrompt) passwordPrompt.Hide();
-                    Debug.Log("[MP] Joined lobby " + (lobby.Name ?? lobby.Id));   // the lobby room opens here in S08
+                    Debug.Log("[MP] Joined lobby " + (lobby.Name ?? lobby.Id));
+                    if (EnterRoom(null)) return;
                 }
                 else if (error == LobbyController.WrongPasswordText && fromPrompt)
                 {
@@ -259,7 +265,8 @@ namespace Game.UI
                 if (ok)
                 {
                     createDialog.Hide();
-                    Debug.Log("[MP] Lobby created: " + options.Name);   // the lobby room opens here in S08
+                    Debug.Log("[MP] Lobby created: " + options.Name);
+                    if (EnterRoom(options)) return;
                     Refresh();
                 }
                 else
@@ -269,6 +276,17 @@ namespace Game.UI
                 }
                 Redraw();
             });
+        }
+
+        // The lobby is the room's now: the browser closes without leaving it. false without a room (the lobby stays here).
+        private bool EnterRoom(CreateLobbyOptions hosted)
+        {
+            Action<LobbyController, CreateLobbyOptions> entered = onRoomEntered;
+            LobbyController handed = controller;
+            if (entered == null || handed == null) return false;
+            gameObject.SetActive(false);   // OnDisable clears the state; Hide (which leaves) is not called
+            entered(handed, hosted);
+            return true;
         }
 
         // The dialog was closed: abandon a lobby that may still be in creation.
@@ -291,6 +309,7 @@ namespace Game.UI
             searchSerial++;
             controller = null;
             onClosed = null;
+            onRoomEntered = null;
             UIFocusUtility.SetModal(this, null);
         }
 

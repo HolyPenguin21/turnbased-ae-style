@@ -70,6 +70,8 @@ namespace Game.Multiplayer
         public LobbyState State => state;
         public LobbySlot LocalSlot => state?.SlotOf(LocalPeer);
         public string Password => password;       // host only
+        // Bumped whenever State changes (or a refused action must be redrawn); ping updates leave it alone.
+        public int Version { get; private set; }
 
         public event Action Changed;
         // The room ended without this player choosing to leave (host left, connection lost, kicked); the text says why.
@@ -90,6 +92,7 @@ namespace Game.Multiplayer
             NetPeerId kicked = intent.Kind == LobbyIntentKind.Kick && target != null ? target.Peer : NetPeerId.None;
             if (!LobbyRules.Apply(state, intent, hostPeer, hostPeer, hooks, out error))
             {
+                Version++;
                 Changed?.Invoke();   // the window drops what it showed optimistically
                 return false;
             }
@@ -186,6 +189,7 @@ namespace Game.Multiplayer
             host.Broadcast(LobbyStateMsg.From(state));
             host.MaxMembers = LobbyRules.HumanCapacity(state);
             lobby.UpdateLobbyData(state);
+            Version++;
             Changed?.Invoke();
         }
 
@@ -230,6 +234,7 @@ namespace Game.Multiplayer
         {
             if (detached) return;
             state = msg.State.ToState();
+            Version++;
             Changed?.Invoke();
         }
 

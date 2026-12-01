@@ -26,6 +26,7 @@ namespace Game.UI
         [SerializeField] private Button continueCampaignButton;
         [SerializeField] private MatchSaveSlotsUI saveSlots;
         [SerializeField] private LobbyBrowserUI lobbyBrowser;   // optional: without it the Multiplayer button does nothing
+        [SerializeField] private LobbyRoomUI lobbyRoom;         // optional (S08): without it a lobby stays in the browser
         private const string InviteBlockedText = "Close the open screen to accept the invite.";
         private void Awake()
         {
@@ -79,8 +80,20 @@ namespace Game.UI
             if (!MultiplayerServices.TryInitialize(out string error))
             { CollectionScreensUI.ShowMessage(transform, error); return false; }
             if (mainMenuPanel != null) mainMenuPanel.SetActive(false);
-            lobbyBrowser.Show(onClosed: OnLobbyBrowserClosed);
+            ShowLobbyBrowser();
             return true;
+        }
+        private void ShowLobbyBrowser() =>
+            lobbyBrowser.Show(OnLobbyBrowserClosed, lobbyRoom != null && gameConfig != null ? OnLobbyRoomEntered : null);
+        // Browser → room (the lobby is handed over, not left) → browser again when the room ends.
+        private void OnLobbyRoomEntered(LobbyController lobby, CreateLobbyOptions hosted) =>
+            lobbyRoom.Show(lobby, hosted, gameConfig, OnLobbyRoomClosed);
+        private void OnLobbyRoomClosed(string reason)
+        {
+            if (!isActiveAndEnabled) return;
+            if (MultiplayerServices.IsInitialized) ShowLobbyBrowser();
+            else OnLobbyBrowserClosed();
+            if (reason != null) CollectionScreensUI.ShowMessage(transform, reason);
         }
         private void OnLobbyBrowserClosed()
         {

@@ -15,11 +15,12 @@ namespace Game.UI
     // filled here; layout and skin are the scene's.
     public sealed class LobbyCreateDialogUI : MonoBehaviour
     {
-        private static readonly string[] VisibilityLabels = { "Public", "Friends only", "Invite only" };
-        private static readonly LobbyVisibility[] VisibilityValues =
+        // Shared with the lobby room's settings panel (LobbySettingsPanelUI).
+        internal static readonly string[] VisibilityLabels = { "Public", "Friends only", "Invite only" };
+        internal static readonly LobbyVisibility[] VisibilityValues =
             { LobbyVisibility.Public, LobbyVisibility.FriendsOnly, LobbyVisibility.InviteOnly };
-        private static readonly int[] SlotValues = { 2, 3, 4 };
-        private static readonly int[] TimerSeconds = { 0, 120, 300, 600 };
+        internal static readonly int[] SlotValues = { 2, 3, 4 };
+        internal static readonly int[] TimerSeconds = { 0, 120, 300, 600 };
 
         [SerializeField] private TMP_InputField nameField;
         [SerializeField] private TMP_Dropdown visibilityDropdown;
@@ -142,7 +143,7 @@ namespace Game.UI
         private static int Index(TMP_Dropdown dropdown, int count, int fallback) =>
             dropdown != null ? Mathf.Clamp(dropdown.value, 0, count - 1) : fallback;
 
-        private static List<string> Labels(int[] values)
+        internal static List<string> Labels(int[] values)
         {
             var labels = new List<string>(values.Length);
             foreach (int v in values) labels.Add(v.ToString(System.Globalization.CultureInfo.InvariantCulture));

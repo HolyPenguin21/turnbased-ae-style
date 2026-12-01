@@ -46,6 +46,7 @@ namespace Game.UI
         [SerializeField] private GameObject deckSelectionRoot;
         [SerializeField] private TMP_Dropdown deckDropdown;
         [SerializeField] private Button editDecksButton;
+        [SerializeField] private TMP_Text deckLabel;   // optional: the read-only deck name (ShowDeckLabel); without it the dropdown shows it
 
         // Colour dropdown only ever lists colours not taken by another row, so its option
         // positions don't line up 1:1 with PlayerColorPalette indices — this maps
@@ -55,6 +56,38 @@ namespace Game.UI
 
         private Game.Core.GameConfig deckConfig;
         private bool refreshingDecks;
+        private bool deckEditable = true;
+        private string readOnlyDeck;   // ShowDeckLabel: null = the normal deck choice
+
+        // The deck choice changed (pick in the dropdown, or the deck builder closed). The offline setup reads Data at
+        // start and does not listen; the lobby room sends the new deck (S08).
+        public event Action DeckChanged;
+
+        // Offline an AI row may play one of the player's own collection decks; the online lobby offers authored AI
+        // decks only (S08: the collection is the host's, not a deck the rules can check).
+        public bool OfferCollectionDecksToAi { get; set; } = true;
+
+        // Which controls the player may use (the lobby room: own slot, AI slots for the host, read-only otherwise).
+        public void SetEditable(bool nickname, bool color, bool faction, bool controller, bool deck, bool remove)
+        {
+            if (nicknameField != null) nicknameField.interactable = nickname;
+            if (colorDropdown != null) colorDropdown.interactable = color;
+            if (factionDropdown != null) factionDropdown.interactable = faction;
+            if (controllerDropdown != null) controllerDropdown.interactable = controller;
+            if (removeButton != null) removeButton.gameObject.SetActive(remove);
+            deckEditable = deck;
+            if (deck) readOnlyDeck = null;
+            RefreshDeckOptions();
+        }
+
+        // Read-only deck: the dropdown and the deck builder button give way to the name (another player's deck).
+        public void ShowDeckLabel(string deckName)
+        {
+            deckEditable = false;
+            readOnlyDeck = deckName ?? "";
+            RefreshDeckOptions();
+        }
+
         public void ConfigureDeckSelection(Game.Core.GameConfig config)
         {
             deckConfig = config;
@@ -71,10 +104,12 @@ namespace Game.UI
                     Data.AiDeckName = index > 0 && index <= options.Count ? options[index - 1].deckName : null;
                     int customIndex = index - 1 - options.Count;
                     Data.SelectedDeckId = customIndex >= 0 && customIndex < custom.Count ? custom[customIndex].deckId : null;
+                    DeckChanged?.Invoke();
                     return;
                 }
                 var decks = Game.Progression.ProgressionContext.Collection.Decks(Data.Faction);
                 if (index >= 0 && index < decks.Count) Data.SelectedDeckId = decks[index].deckId;
+                DeckChanged?.Invoke();
             });
             if (editDecksButton != null)
             {
@@ -82,7 +117,8 @@ namespace Game.UI
                 editDecksButton.onClick.AddListener(() =>
                 {
                     var menu = UnityEngine.Object.FindAnyObjectByType<MainMenuController>();
-                    if (menu != null) menu.OpenDeckBuilderFromSetup(RefreshDeckOptions, Data.Faction, Data.SelectedDeckId);
+                    if (menu != null) menu.OpenDeckBuilderFromSetup(() => { RefreshDeckOptions(); DeckChanged?.Invoke(); },
+                        Data.Faction, Data.SelectedDeckId);
                 });
             }
             RefreshDeckOptions();
@@ -98,7 +134,18 @@ namespace Game.UI
             refreshingDecks = true;
             if (deckSelectionRoot != null) deckSelectionRoot.SetActive(true);
             deckDropdown.ClearOptions();
-            if (editDecksButton != null) editDecksButton.gameObject.SetActive(Data.IsHuman);
+            bool label = readOnlyDeck != null && deckLabel != null;
+            deckDropdown.gameObject.SetActive(!label);
+            if (deckLabel != null) { deckLabel.gameObject.SetActive(label); deckLabel.text = readOnlyDeck ?? ""; }
+            if (editDecksButton != null) editDecksButton.gameObject.SetActive(Data.IsHuman && deckEditable);
+            if (readOnlyDeck != null)
+            {
+                deckDropdown.AddOptions(new List<string> { readOnlyDeck });
+                deckDropdown.SetValueWithoutNotify(0);
+                deckDropdown.RefreshShownValue();
+                deckDropdown.interactable = false;
+                refreshingDecks = false; return;
+            }
             if (!Data.IsHuman)
             {
                 var options = AuthoredAiDecks();
@@ -110,7 +157,7 @@ namespace Game.UI
                 deckDropdown.AddOptions(new List<string> { "Random" }
                     .Concat(options.Select(d => d.deckName))
                     .Concat(custom.Select(d => d.name)).ToList());
-                deckDropdown.interactable = options.Count + custom.Count > 0;
+                deckDropdown.interactable = deckEditable && options.Count + custom.Count > 0;
                 deckDropdown.SetValueWithoutNotify(customSelected >= 0 ? 1 + options.Count + customSelected : selected + 1);
                 deckDropdown.RefreshShownValue();
                 refreshingDecks = false; return;
@@ -126,7 +173,7 @@ namespace Game.UI
             deckDropdown.AddOptions(decks.Count == 0 ? new List<string> { "No saved decks - open editor" }
                 : decks.Select(d => DeckLabel(collection, d)).ToList());
             deckDropdown.SetValueWithoutNotify(Mathf.Max(0, decks.FindIndex(d => d.deckId == Data.SelectedDeckId)));
-            deckDropdown.interactable = decks.Count > 0;
+            deckDropdown.interactable = deckEditable && decks.Count > 0;
             refreshingDecks = false;
         }
 
@@ -143,7 +190,7 @@ namespace Game.UI
         // faction; Random faction/deck never resolves to them (AssignAiDecks picks authored decks).
         private List<Game.Progression.SavedDeck> AiCollectionDecks()
         {
-            if (Data.Faction == Faction.Random || !Game.Progression.ProgressionContext.Initialize(deckConfig))
+            if (!OfferCollectionDecksToAi || Data.Faction == Faction.Random || !Game.Progression.ProgressionContext.Initialize(deckConfig))
                 return new List<Game.Progression.SavedDeck>();
             return Game.Progression.ProgressionContext.Collection.Decks(Data.Faction).FindAll(d => !d.isStarter);
         }
