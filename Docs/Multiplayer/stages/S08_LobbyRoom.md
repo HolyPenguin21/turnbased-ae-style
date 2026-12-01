@@ -137,6 +137,47 @@ public void ShowDeckLabel(string deckName);   // режим только чте�
 - **AI-колоды онлайн:** только авторские колоды AI (`SetAiDeck` — имя, `null` = Random); колоды коллекции хоста AI-строке
   комнаты не предлагаются.
 
+### Уточнения реализации (S08, 2026-12-01) — дополняют контракт, не меняют его
+- **`ILobbyRuleHooks` сверх контракта:** `IsSelectableFaction(faction, human)` (человек не может взять Random: колода
+  строится до матча — `SetFaction` на Random отклоняется), `IsSelectableColor`, `HumanFaction()` (первая фракция
+  вошедшего — Iron Concord), `PickAiName(state)` (`PlayerSlotRules.PickNickname`). Реализация — `GameLobbyRuleHooks` в
+  `LobbyRoomController.cs` (internal); `PickColor` — `PlayerSlotRules.PickColorIndex(slotIndex, цвета других занятых)`.
+- **`LobbyRules` сверх контракта:** `SlotCount = 4`, `MinSlots = 2`, `HumanCapacity(state)` (люди + Open — значение
+  `HostSession.MaxMembers`); `LobbyState.Create(settings)`, `SlotAt`, `SlotOf`, `Count`, `Occupied`; `LobbySlot.IsOccupied`.
+  `SetDeck` с колодой, не прошедшей проверку, применяется (`DeckValid = false`, байты не хранятся) — слот не может быть
+  Ready, Start недоступен. `SetFaction` человека сбрасывает колоду (её надо прислать заново), AI — `AiDeckName`.
+  `SetColor` — человек свой слот / хост AI-слот. `CanStart` проверяет «хост — человек» как «слот 0 — Human» (хост
+  садится первым). `ChangeSettings` не меняет имя лобби (пустое имя — прежнее).
+- **Сообщения:** `LobbyIntentKind`/`LobbySlotKind` объявлены в `LobbyModel.cs`; DTO — `From`/`ToState`/`ToIntent`;
+  в `Read` — не больше `SlotCount` слотов по порядку индексов, имя колоды ≤ 64, колода ≤ 64 КБ. `LoadoutBytes` по сети
+  не рассылаются (остаются у хоста); `StringValue` у `ChangeSettings` (пароль) в сообщение не попадает.
+- **`LobbyRoomController` сверх контракта:** `State`, `LocalSlot`, `LocalPeer`, `IsHost`, `IsOpen`, `Password`, `Version`
+  (меняется только при изменении состояния — пинги не пересобирают выпадающие списки), события `Changed`/`Closed(reason)`,
+  `Send(intent, out error)`, `ChangeSettings(settings, password, out error)`, `CanStart`, `RequestStart` (лог
+  «[MP] Start requested»), `PingOf`, `Tick` (отказ клиента — `State = Rejected` — без события), `Leave`. Отклонённый
+  интент клиента — хост отвечает ему `LobbyStateMsg` (окно отбрасывает показанное). Тексты закрытия: «The host closed
+  the lobby.», «Connection to the host was lost.», «You were removed from the lobby.».
+- **`LobbyController`:** `SettingsOf(options)`, `UpdateLobbyData(state)` (ключи + `SetMemberLimit` + `SetVisibility`;
+  только для своего лобби), `RoomData` — общие ключи для `Create` и комнаты.
+- **`PlayerRowUI` сверх контракта:** событие `DeckChanged` (выбор колоды и закрытие редактора колод; офлайн не
+  подписан), `OfferCollectionDecksToAi` (комната — `false`), необязательное поле `deckLabel` (без него имя показывает
+  неактивный список). `SetEditable` хранит право на колоду для `RefreshDeckOptions`.
+- **Окно:** колода своего слота отправляется при первом показе и при смене фракции/колоды/закрытии редактора
+  (`LoadoutTransfer.TryBuild`; ошибка сборки → `SetDeck` без колоды + текст в `statusText` на 4 с). Хост тоже нажимает
+  Ready (CanStart: все люди). Пароль видит только хост (поле показывает текущий); при Invite only поле недоступно.
+  `LobbyCreateDialogUI`: таблицы видимости/слотов/таймера, `Labels` и `Fill` стали internal — панель настроек
+  использует их (без второй копии). Браузер: `Show(onClosed, onRoomEntered)`; без комнаты в сцене — поведение S07.
+- **Тесты сверх §5:** `LobbyRulesTests.SlotsFollowMaxSlotsAndCapacity`, `…KickAndLeaveFreeTheSlot`,
+  `…LobbyMessagesRoundTrip`, `…SessionFollowsCapacityAndPassword`; `LoadoutTransferTests.GarbageIsNotADeck`,
+  `…ForeignFactionIsRefusedByTheLobbyHook` (чужая фракция → `ValidateLoadout == false`); `LobbyRoomControllerTests` (8:
+  рассадка и данные лобби, отказ/применение интента, ёмкость с AI и Closed → `LobbyFull`, Kick и потеря освобождают
+  слот, выход хоста → `HostLeft` без `ConnectionLost`, пароль/видимость/Invite only, вежливый выход клиента → `MemberLeft`,
+  закрытие комнаты клиента по `HostLeft` и Kick). `LoadoutTransferTests` и `LobbyRoomControllerTests` требуют движка
+  (`AssetDatabase`, `NetBuildInfo`, PlayerPrefs) — проходят только в Unity. Заглушки платформы `LobbyControllerTests`
+  стали internal (общие с `LobbyRoomControllerTests`), `MemoryLobbies` запоминает данные/лимит/видимость.
+- **Перепроверка:** устаревший комментарий `AttackTargetRef` (ссылка на удалённый `PickColorIndexForNewPlayer`), строки
+  `DevTesting.md` (сценарий комнаты), примечание в S04 о перенесённых `ShowInviteOverlay`/`SteamIdentity`.
+
 ## 4. Шаги
 1. **Рефактор (отдельный коммит, поведение офлайн то же):** перенести `NamePool`, `DefaultColorIndicesByOrder` и три
    приватных метода `GameSetupModel` в `PlayerSlotRules` (случайность — параметр `System.Random`; `GameSetupModel`
@@ -219,8 +260,8 @@ public void ShowDeckLabel(string deckName);   // режим только чте�
 Комната лобби полностью работает с 2–4 участниками и AI; Start готов к подключению в S09.
 
 ## 7. Критерии приёмки
-- [ ] Рефактор шага 1 — отдельный коммит, офлайн-тесты зелёные. - [ ] Тесты §5 зелёные.
-- [ ] Вся логика изменения лобби — только в `LobbyRules.Apply/Join/Leave`.
+- [x] Рефактор шага 1 — отдельный коммит, офлайн-тесты зелёные. - [x] Тесты §5 зелёные.
+- [x] Вся логика изменения лобби — только в `LobbyRules.Apply/Join/Leave`.
 
 ## 8. Ручная проверка (владелец)
 Три экземпляра Dev: вход/выход, смена фракции/цвета видна всем, Ready снимается при смене настроек, AI-слот,
@@ -233,4 +274,4 @@ Kick, колода чужой фракции не даёт Start, чат в ко
 Второй класс «строка игрока»; правки `MatchLoadout`; изменение баланса колод.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] тесты - [x] PROGRESS.md
