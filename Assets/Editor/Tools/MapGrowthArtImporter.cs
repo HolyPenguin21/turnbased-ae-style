@@ -14,7 +14,7 @@ internal sealed class MapGrowthArtImporter : AssetPostprocessor
     private const string FacilityAlternativePrefix = Folder + "Icon_Facility_";
     // The art is pseudo-isometric: a building stands on an ellipse whose centre lies this share
     // of its opaque width above its lowest opaque row. The pivot goes there, so a decoration's
-    // slot, its foundation and its footprint circle share one point (MapGrowthPresenter). A
+    // slot, its foundation and the reach MapGrowth.CanFit checks share one point. A
     // foundation's pivot is the middle of its concrete.
     private const float GroundDepth = 0.22f;
     private const byte OpaqueAlpha = 40;
