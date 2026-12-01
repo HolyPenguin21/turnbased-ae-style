@@ -254,7 +254,8 @@ namespace Game.Map
             prop.transform.localPosition = HexGridMath.AxialToWorld(entry.Target.Q, entry.Target.R, map.OuterRadius)
                 + new Vector3(offset.x * map.OuterRadius, 0.005f, offset.z * map.OuterRadius);
 
-            Sprite foundationSprite = gameConfig.PickGrowthFoundation(observedGrowth.DecorationFoundationKey(entry));
+            // A district in the citadel's own hex stands on the citadel's foundation.
+            Sprite foundationSprite = MapGrowth.IsOwnHex(entry) ? null : gameConfig.PickGrowthFoundation(observedGrowth.DecorationFoundationKey(entry));
             SpriteRenderer foundation = foundationSprite != null ? CreateFoundation(renderer, foundationSprite) : null;
             var visual = new GrowthVisual { Entry = entry, Sprite = renderer, Foundation = foundation, Tint = gameConfig.growthDecorationTint };
             if (!HasCable(entry))
