@@ -133,8 +133,11 @@ namespace Game.Map
         internal void BindBaseVisual(BuildingData building)
         {
             FactionCardCatalog catalog = cardHandUI?.StartingDeckCatalog?.GetCatalog(building.Owner.Faction);
-            if (catalog?.basePrefab != null)
-                building.Visual = CreateBuildingMarker(building.Hex, building.Owner, catalog.basePrefab, catalog.citadelIcon);
+            if (catalog?.basePrefab == null)
+                return;
+            building.Visual = CreateBuildingMarker(building.Hex, building.Owner, catalog.basePrefab, catalog.citadelIcon);
+            if (gameConfig != null)
+                building.Visual.SetFoundation(gameConfig.PickGrowthFoundation(MapGrowth.SiteFoundationKey(GameSession.MatchId, building.Hex)));
         }
         internal GameConfig ExtractionConfig => gameConfig;
         private void BindExtractionVisual(BuildingData building)

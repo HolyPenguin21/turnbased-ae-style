@@ -507,8 +507,7 @@ namespace Game.Saves
                 ConfigureMarker(b.Visual, map, b.Hex, b.Owner, MapSortingOrder.BuildingCircle, MapSortingOrder.BuildingIcon);
                 MapFlagAnimator.ApplyFaction(b.Visual, b.Owner.Faction);
                 if (buildingIcons.TryGetValue(b, out var icon)) b.Visual.SetIcon(icon);
-                if (!b.IsBase || b.IsStartingCitadel)
-                    b.Visual.SetFoundation(config.PickGrowthFoundation(MapGrowth.SiteFoundationKey(GameSession.MatchId, b.Hex)));
+                b.Visual.SetFoundation(config.PickGrowthFoundation(MapGrowth.SiteFoundationKey(GameSession.MatchId, b.Hex)));
                 if (b.IsStartingCitadel) PlayerRootRegistry.FindFor(b.Owner).SetCitadel(b.Visual);
             }
             foreach (var a in registered)
