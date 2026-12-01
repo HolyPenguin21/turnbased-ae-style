@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Game.Net;
+using Game.Net.Chat;
 using NUnit.Framework;
 
 namespace Game.EditorTests

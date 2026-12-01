@@ -90,7 +90,7 @@ namespace Game.Net
 
     internal static class ChatWire
     {
-        // The length limit of a read line (Messages.md §1); the host's full rules are ChatTextRules.Sanitize.
+        // The length limit of a read line (Messages.md §1); the host's full rules are Game.Net.Chat.ChatTextRules.
         internal static string ClampText(string s) =>
             s == null || s.Length <= NetProtocol.MaxChat ? s : s.Substring(0, NetProtocol.MaxChat);
     }

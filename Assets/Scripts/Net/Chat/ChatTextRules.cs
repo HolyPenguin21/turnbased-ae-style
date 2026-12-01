@@ -1,13 +1,13 @@
 using System.Text;
 
-namespace Game.Net
+namespace Game.Net.Chat
 {
     // What the host accepts as a chat line (Protocol.md §3.8).
-    public static class ChatTextRules
+    internal static class ChatTextRules
     {
         // Trim; drop control characters (line breaks included); '<' → '‹' so TMP never sees a rich-text tag;
         // cut to NetProtocol.MaxChat; nothing left → null.
-        public static string Sanitize(string text)
+        internal static string Sanitize(string text)
         {
             if (text == null) return null;
             var sb = new StringBuilder(text.Length);
