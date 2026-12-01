@@ -80,7 +80,8 @@ namespace Game.Net.Steam
   повторной инициализации; лог `Steam initialized: <ник>` / `Steam not initialized: <ошибка>`. `CreateTransport` без
   инициализации → `InvalidOperationException`. `Shutdown` покидает лобби (пока Steam жив) и снимает колбэки; сам Steam API
   живёт до выхода. Аватары: `SteamNetPlatform.SteamIdentity.TryGetAvatar(peer)`. `ShowInviteOverlay` с неверным id ничего
-  не делает. Ник обрезается `NetProtocol.ClampNickname` (как у Dev).
+  не делает. (S08: аватар — `IPlatformIdentity.TryGetAvatar`, приглашение — `ILobbyService.ShowInviteDialog`;
+  `SteamIdentity` и `ShowInviteOverlay` удалены.) Ник обрезается `NetProtocol.ClampNickname` (как у Dev).
 - **`SteamSocketsTransport`:** id соединений — свой счётчик (неудачный `Connect` тоже получает id). Колбэк статуса общий на
   процесс: транспорт берёт только свои исходящие и входящие на **свой** listen-сокет. `Listen`/`ConnectP2P` — с опцией
   `SendBufferSize = 2 × NetProtocol.MaxBytes` (по умолчанию 512 КБ — пачка кусков снимка была бы отклонена); в плане

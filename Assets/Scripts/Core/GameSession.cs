@@ -46,19 +46,11 @@ namespace Game.Core
             foreach (var player in players)
             {
                 if (!player.IsHuman && string.IsNullOrEmpty(player.SelectedDeckId)) continue;
-                var deck = player.IsHuman && string.IsNullOrEmpty(player.SelectedDeckId) ? collection.DefaultDeck(player.Faction)
-                    : collection.GetDeck(player.SelectedDeckId, player.Faction);
-                if (deck == null) { error = "Select a saved deck for " + player.Nickname + "."; return false; }
+                if (!BuildLoadout(player, out var loadout, out var deck, out error)) return false;
                 // Hotseat: the collection remembers the deck of the first human in setup order,
                 // exactly what a single-player start remembers.
                 if (player.IsHuman && selectedHumanDeck == null) selectedHumanDeck = deck;
-                try { snapshots[player] = new Game.Cards.MatchLoadout(deck, collection.Rules, collection.Owned); }
-                catch (System.Exception ex)
-                {
-                    UnityEngine.Debug.LogWarning(ex);
-                    error = "Could not load the deck of " + player.Nickname + ". Check it in Collection & Decks.";
-                    return false;
-                }
+                snapshots[player] = loadout;
             }
             if (selectedHumanDeck != null && !collection.SelectDeck(selectedHumanDeck, out error)) return false;
             foreach (var player in players)
@@ -74,6 +66,27 @@ namespace Game.Core
             AssignAiDecks(players, content?.CollectionDeckCatalog);
             AssignPlayerIdentities(players);
             CommitNewLaunch(players, players.Exists(p => p.IsHuman));
+            return true;
+        }
+        // The frozen match loadout of one player's collection deck: a human without a chosen deck plays the
+        // faction's default deck. Needs an initialized ProgressionContext (TryPrepareMatch, the lobby room's own deck).
+        internal static bool BuildLoadout(PlayerSetupData p, out Game.Cards.MatchLoadout loadout,
+            out Game.Progression.SavedDeck deck, out string error)
+        {
+            loadout = null; deck = null; error = null;
+            var collection = Game.Progression.ProgressionContext.Collection;
+            if (collection == null)
+            { error = Game.Progression.ProgressionContext.Error ?? "The collection is not loaded."; return false; }
+            deck = p.IsHuman && string.IsNullOrEmpty(p.SelectedDeckId) ? collection.DefaultDeck(p.Faction)
+                : collection.GetDeck(p.SelectedDeckId, p.Faction);
+            if (deck == null) { error = "Select a saved deck for " + p.Nickname + "."; return false; }
+            try { loadout = new Game.Cards.MatchLoadout(deck, collection.Rules, collection.Owned); }
+            catch (System.Exception ex)
+            {
+                UnityEngine.Debug.LogWarning(ex);
+                error = "Could not load the deck of " + p.Nickname + ". Check it in Collection & Decks.";
+                return false;
+            }
             return true;
         }
         // Each AI player plays one random AI deck of its faction; a choice already made (shown on

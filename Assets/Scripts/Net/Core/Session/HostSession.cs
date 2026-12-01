@@ -20,7 +20,6 @@ namespace Game.Net
             new Dictionary<NetConnectionId, PendingConnection>();
         private bool started;
         private string passwordHash;
-        private int maxMembers;
         private string buildHash;
         private string sessionId;
         private long lastPingMs = long.MinValue / 2;   // first tick pings; halved so nowMs - lastPingMs cannot overflow
@@ -34,6 +33,10 @@ namespace Game.Net
 
         public SessionRoster Roster => roster;
 
+        // How many members a new Hello may fill (the host counts); the lobby room keeps it at people + open slots (S08).
+        // Members already in are never removed by lowering it.
+        public int MaxMembers { get; set; }
+
         public event Action<NetPeerId> MemberJoined;
         public event Action<NetPeerId> MemberLost;
         public event Action<NetPeerId, ResumeInfo> MemberReturned;   // branches A/B/C are the bridge's (S18b)
@@ -44,12 +47,15 @@ namespace Game.Net
         {
             if (started) throw new InvalidOperationException("Host session already started");
             this.passwordHash = passwordHash;
-            this.maxMembers = maxMembers;
+            MaxMembers = maxMembers;
             this.buildHash = buildHash;
             sessionId = Guid.NewGuid().ToString("N");
             started = true;
             Transport.Listen();
         }
+
+        // The password for the next Hello (null = none); members already in keep their seats (S08 settings).
+        public void SetPassword(string passwordHash) => this.passwordHash = passwordHash;
 
         public void SendTo(NetPeerId peer, INetMessage m)
         {
@@ -190,7 +196,7 @@ namespace Game.Net
                 // A second seat for the same transport identity would make Find(peer) ambiguous.
                 if (roster.Find(peer) != null)
                     { Refuse(c, RejectReason.TokenPeerMismatch, "Already in the session: reconnect with its token"); return; }
-                if (roster.Count >= maxMembers) { Refuse(c, RejectReason.LobbyFull, "Lobby is full"); return; }
+                if (roster.Count >= MaxMembers) { Refuse(c, RejectReason.LobbyFull, "Lobby is full"); return; }
                 member = new SessionMember
                 {
                     Peer = peer,

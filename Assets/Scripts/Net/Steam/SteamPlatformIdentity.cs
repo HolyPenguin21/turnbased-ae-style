@@ -23,6 +23,8 @@ namespace Game.Net.Steam
 
         // The peer's large Steam avatar, cached per peer. Null while Steam is still downloading it (call again later:
         // the image is cached when AvatarImageLoaded_t arrives) or when the peer has no avatar.
+        object IPlatformIdentity.TryGetAvatar(NetPeerId peer) => TryGetAvatar(peer);
+
         public Texture2D TryGetAvatar(NetPeerId peer)
         {
             if (!peer.IsValid) return null;

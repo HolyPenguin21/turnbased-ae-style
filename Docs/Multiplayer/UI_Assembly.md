@@ -44,6 +44,7 @@ LobbyBrowserWindow (RectTransform, Image-фон, CanvasGroup)   [LobbyBrowserUI]
 ```
 LobbyRoomWindow [LobbyRoomUI]
 ├─ Header: LobbyNameText; InviteButton; LeaveButton                  → lobbyNameText, inviteButton, leaveButton
+│   (InviteButton скрыт, если платформа не умеет приглашать — Dev)
 ├─ Slots: VerticalLayoutGroup (4 строки создаются из slotRowPrefab)   → slotsContent, slotRowPrefab
 ├─ Settings [LobbySettingsPanelUI]                                    → settingsPanel
 │   MapSizeDropdown, BiomeDropdown, TimerDropdown, VisibilityDropdown, PasswordField, SlotsDropdown
@@ -52,7 +53,9 @@ LobbyRoomWindow [LobbyRoomUI]
 ├─ Chat: экземпляр префаба ChatPanel (режим Docked)                   → chatPanel
 ├─ ReadyButton (+ ReadyText)                                          → readyButton, readyText
 ├─ StartButton (только хост)                                          → startButton
-└─ StatusText (почему Start недоступен)                               → statusText
+├─ StatusText (почему Start недоступен)                               → statusText
+└─ LeaveConfirm (неактивен): Text "Close the lobby for everyone?"; YesButton; NoButton
+                                                                     → leaveConfirm, leaveConfirmYesButton, leaveConfirmNoButton
 ```
 ### Префаб LobbySlotRow (`LobbySlotRowUI`)
 ```
@@ -60,12 +63,16 @@ LobbySlotRow [LobbySlotRowUI]
 ├─ Avatar (RawImage)            → avatarImage
 ├─ HostStar (Image)             → hostStar
 ├─ PlayerRow — вложенный СУЩЕСТВУЮЩИЙ префаб строки игрока (PlayerRowUI) → playerRow
+│   (в префаб строки игрока можно добавить TMP DeckLabel → необязательное поле PlayerRowUI.deckLabel: имя чужой
+│    колоды; без него имя показывает неактивный DeckDropdown)
 ├─ ReadyIcon (Image)            → readyIcon
 ├─ PingText (TMP)               → pingText
 ├─ KickButton                   → kickButton
 ├─ RemoveAiButton               → removeAiButton
 ├─ AddAiButton (для пустого слота) → addAiButton
-└─ OpenSlotText "Open slot"     → openSlotText
+├─ OpenSlotButton (для закрытого слота, хост) → openSlotButton
+├─ CloseSlotButton (для пустого слота, хост)  → closeSlotButton
+└─ OpenSlotText "Open slot"/"Closed" → openSlotText
 ```
 
 ## 3. ChatPanel — префаб `Assets/Prefabs/UI/Multiplayer/ChatPanel.prefab` (`ChatPanelUI`)
