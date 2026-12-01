@@ -7,12 +7,14 @@ namespace Game.Map
     // directly above Sandstorm, and FogOfWarStyle.sortingOrder (17).
     public static class MapSortingOrder
     {
-        public const int Map = 0;
+        public const int Map = -1;
+        // The terrain and growth cables both use the transparent queue. Keep the opaque part
+        // of a foundation above the terrain and below the cables regardless of camera position.
+        public const int GrowthFoundation = 0;
         // Must stay below BuildingCircle/ArmyCircle — the event marker is meant to sit visually
         // UNDER whichever army/building marker later shares its hex, per the project owner's own
         // call, not compete with them.
         public const int EventIcon = 1;
-        public const int GrowthShadow = 1;
         public const int GrowthCable = 1;
         public const int GrowthDecoration = 2;
         public const int BuildingCircle = 3;

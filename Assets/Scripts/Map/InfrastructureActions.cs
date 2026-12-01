@@ -536,10 +536,18 @@ namespace Game.Map
             if (newSite)
             {
                 try { bindVisual?.Invoke(building); }
-                catch (Exception e) { return InfrastructureBuildOutcome.Fail("Could not display this resource site: " + e.Message); }
+                catch (Exception e)
+                {
+                    DiscardUnregisteredSiteVisual(building);
+                    return InfrastructureBuildOutcome.Fail("Could not display this resource site: " + e.Message);
+                }
             }
             if (!quote.TryDebit(PlayerRootRegistry.FindFor(owner), out _, out _))
+            {
+                if (newSite)
+                    DiscardUnregisteredSiteVisual(building);
                 return InfrastructureBuildOutcome.Fail("The resource facility cost is no longer affordable.");
+            }
             building.FacilitySlots[slot] = facility;
             if (newSite) BuildingRegistry.Register(hex, building);
             ApplyExtractionBuilderConsequences(actor);
@@ -547,6 +555,16 @@ namespace Game.Map
             VisionSystem.NotifyContentChanged(hex);
             if (refreshVisual != null) VisionSystem.PublishAfterMutation(refreshVisual);
             return InfrastructureBuildOutcome.Success(building, slot, quote.Ap);
+        }
+
+        private static void DiscardUnregisteredSiteVisual(BuildingData building)
+        {
+            if (building.Visual == null)
+                return;
+            var marker = building.Visual.gameObject;
+            building.Visual = null;
+            marker.SetActive(false);
+            UnityObjectLifetime.Destroy(marker);
         }
 
         public static bool HasOwnHeroArmyAt(HexCoord hex, PlayerSetupData player)

@@ -720,8 +720,6 @@ MonoBehaviour:
     Asset: {fileID: 21300000, guid: 6bc6a060820d6824e92beb0a613cd9b8, type: 3}
   - Key: 6bd5b9bbfcda4bde9bc8235d13135229:21300000
     Asset: {fileID: 21300000, guid: 6bd5b9bbfcda4bde9bc8235d13135229, type: 3}
-  - Key: 6c12a00cac2a55ff938e6c9c0ecec281:21300000
-    Asset: {fileID: 21300000, guid: 6c12a00cac2a55ff938e6c9c0ecec281, type: 3}
   - Key: 6c3eee8aa3cb483458cb1cadc6c2b7d9:21300000
     Asset: {fileID: 21300000, guid: 6c3eee8aa3cb483458cb1cadc6c2b7d9, type: 3}
   - Key: 6c5d5d8174768fe4bb4b64cb1c2405a8:21300000

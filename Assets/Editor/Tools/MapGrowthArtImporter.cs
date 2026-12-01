@@ -8,34 +8,43 @@ internal sealed class MapGrowthArtImporter : AssetPostprocessor
 {
     private const string Folder = "Assets/Textures/Game/General/Icons/";
     private const string Primary = Folder + "Icon_Facility.png";
-    private const string Shadow = Folder + "Icon_Growth_Shadow.png";
+    private const string FoundationPrefix = "Assets/Textures/UI/Icons/Foundation_";
+    private const float FoundationPixelsPerUnit = 200f;
     private const string ConfigPath = "Assets/Config/GameConfig.asset";
     private static readonly (string field, string prefix, int first, int count)[] Sets =
     {
-        ("growthFacilityAlternatives", "Icon_Facility_", 2, 2),
-        ("growthHuman", "Icon_Growth_Human_", 1, 4),
-        ("growthEnergy", "Icon_Growth_Energy_", 1, 4),
-        ("growthMaterials", "Icon_Growth_Materials_", 1, 4),
-        ("growthTech", "Icon_Growth_Tech_", 1, 4),
-        ("growthCitadelHousing", "Icon_Growth_Housing_", 1, 4),
-        ("growthCitadelWarehouses", "Icon_Growth_Warehouse_", 1, 4),
-        ("growthCitadelWorkshops", "Icon_Growth_Workshop_", 1, 4),
+        ("growthFacilityAlternatives", Folder + "Icon_Facility_", 2, 2),
+        ("growthHuman", Folder + "Icon_Growth_Human_", 1, 4),
+        ("growthEnergy", Folder + "Icon_Growth_Energy_", 1, 4),
+        ("growthMaterials", Folder + "Icon_Growth_Materials_", 1, 4),
+        ("growthTech", Folder + "Icon_Growth_Tech_", 1, 4),
+        ("growthCitadelHousing", Folder + "Icon_Growth_Housing_", 1, 4),
+        ("growthCitadelWarehouses", Folder + "Icon_Growth_Warehouse_", 1, 4),
+        ("growthCitadelWorkshops", Folder + "Icon_Growth_Workshop_", 1, 4),
+        ("growthFoundations", FoundationPrefix, 1, 3),
     };
 
-    private static string PathFor(string prefix, int index) => $"{Folder}{prefix}{index:00}.png";
+    private static string PathFor(string prefix, int index) => $"{prefix}{index:00}.png";
 
-    private static bool IsVariant(string path) => path.StartsWith(Folder, StringComparison.Ordinal)
+    private static bool IsVariant(string path) =>
+        (path.StartsWith(Folder, StringComparison.Ordinal) || path.StartsWith(FoundationPrefix, StringComparison.Ordinal))
         && Sets.Any(set => Enumerable.Range(set.first, set.count).Any(i => path == PathFor(set.prefix, i)));
 
     private void OnPreprocessTexture()
     {
-        if (assetPath != Shadow && !IsVariant(assetPath))
+        if (!IsVariant(assetPath))
             return;
-        var texture = (TextureImporter)assetImporter;
-        bool alternateFacility = assetPath.StartsWith(Folder + "Icon_Facility_", StringComparison.Ordinal);
+        float pixelsPerUnit = assetPath.StartsWith(FoundationPrefix, StringComparison.Ordinal)
+            ? FoundationPixelsPerUnit
+            : assetPath.StartsWith(Folder + "Icon_Facility_", StringComparison.Ordinal) ? 100f * 256f / 900f : 100f;
+        ConfigureSprite((TextureImporter)assetImporter, pixelsPerUnit);
+    }
+
+    private static void ConfigureSprite(TextureImporter texture, float pixelsPerUnit)
+    {
         texture.textureType = TextureImporterType.Sprite;
         texture.spriteImportMode = SpriteImportMode.Single;
-        texture.spritePixelsPerUnit = alternateFacility ? 100f * 256f / 900f : 100f;
+        texture.spritePixelsPerUnit = pixelsPerUnit;
         texture.alphaIsTransparency = true;
         texture.mipmapEnabled = false;
         texture.filterMode = FilterMode.Bilinear;
@@ -50,13 +59,27 @@ internal sealed class MapGrowthArtImporter : AssetPostprocessor
         texture.SetTextureSettings(dimensions);
     }
 
-    private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
+    private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom, bool didDomainReload)
     {
-        if (imported.Concat(deleted).Concat(moved).Concat(movedFrom).Any(path => path == Primary || path == Shadow || IsVariant(path)))
+        if (didDomainReload || imported.Concat(deleted).Concat(moved).Concat(movedFrom).Any(path => path == Primary || IsVariant(path)))
         {
             EditorApplication.delayCall -= Bind;
             EditorApplication.delayCall += Bind;
         }
+    }
+
+    private static Sprite LoadVariant(string prefix, int index)
+    {
+        string path = PathFor(prefix, index);
+        // The PNGs may have been imported before the project had the foundation importer.
+        if (prefix == FoundationPrefix && AssetImporter.GetAtPath(path) is TextureImporter texture
+            && (texture.textureType != TextureImporterType.Sprite || texture.spriteImportMode != SpriteImportMode.Single
+                || !Mathf.Approximately(texture.spritePixelsPerUnit, FoundationPixelsPerUnit) || !texture.alphaIsTransparency))
+        {
+            ConfigureSprite(texture, FoundationPixelsPerUnit);
+            texture.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
 
     [MenuItem("Tools/Map/Bind growth sprites")]
@@ -85,11 +108,9 @@ internal sealed class MapGrowthArtImporter : AssetPostprocessor
         if (config == null)
             return;
         var serialized = new SerializedObject(config);
-        serialized.FindProperty("growthContactShadow").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>(Shadow);
         foreach (var set in Sets)
         {
-            var sprites = Enumerable.Range(set.first, set.count)
-                .Select(i => AssetDatabase.LoadAssetAtPath<Sprite>(PathFor(set.prefix, i))).ToArray();
+            var sprites = Enumerable.Range(set.first, set.count).Select(i => LoadVariant(set.prefix, i)).ToArray();
             var property = serialized.FindProperty(set.field);
             if (sprites.All(sprite => sprite == null) && property.arraySize == 0)
                 continue;
