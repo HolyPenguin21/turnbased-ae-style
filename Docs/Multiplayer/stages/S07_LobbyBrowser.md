@@ -105,12 +105,13 @@ namespace Game.UI
   (тот же sha256 hex, что у сейвов). Тест `HashIsStable` требует движка (`Application.version`, манифест из `Resources`).
 - **`LobbyController` сверх контракта:** `Tick()`, `IsJoining`, константы текстов (`HostNotRespondingText`, …,
   `RefusedText` = «The host refused the connection.» для `Kicked`/`Banned`/`TokenPeerMismatch`), `JoinTimeoutMs`,
-  `GameKey`; `internal PasswordHash` (sha256 hex пароля — `Hello.PasswordHash` у клиента и хоста) и `RejectText`.
+  `HostedLobbyId`; `internal PasswordHash` (sha256 hex пароля — `Hello.PasswordHash` у клиента и хоста) и `RejectText`.
   `Search` копирует фильтр и подставляет `BuildHash = NetBuildInfo.Short16`, если он не задан. `Create` и `Join` сначала
   вызывают `Leave()` (прежнее лобби, сессия, ожидающий вход). Исключение при запуске хоста → `"Could not start the lobby: …"`.
   Таймаут 15 с отсчитывается от вызова `Join` (покрывает и вход в лобби платформы). После входа в лобби платформы
   `InGame` проверяется ещё раз по свежим данным. `HostLeft` во время входа — тоже «Host is not responding.». Поздние ответы
-  платформы после `Leave` игнорируются (номер попытки создания, ссылка на ожидающий вход). Данные лобби: §4 Protocol + `game`.
+  платформы после `Leave` игнорируются (номер попытки создания, ссылка на ожидающий вход). Данные лобби — Protocol §4 без
+  `game`: этот ключ ставит сам модуль Steam (`SteamConfig.GameKey`), Dev-реестру он не нужен.
 - **`MultiplayerServices`:** `SteamPlatformName` стал public (подпись платформы в браузере), `InviteOutsideMenuText`;
   приглашение в сцене `MainMenu` без подписчиков — только строка в логе.
 - **`MainMenuController`:** ранняя инициализация — при `-mpdev` **или** `+connect_lobby` (без неё вход по приглашению
@@ -131,6 +132,22 @@ namespace Game.UI
 - **Для S08:** число игроков в данных лобби остаётся 1 (обновление — S08); потеря соединения клиента после входа в S07 не
   обрабатывается; при запуске по приглашению окно наград коллекции (`CollectionRewardUI`), если открыто, блокирует вход
   (сообщение «Close the open screen…»).
+
+### Перепроверка S07 (2026-12-01)
+- **Утечка транспорта:** `MultiplayerServices.StartHost` присваивал `sessionTransport` после `HostSession.Start`; если `Listen`
+  бросал исключение, транспорт (у Dev — TCP с потоком) не освобождался никем. Теперь сервисы владеют транспортом с начала
+  вызова, `EndSession` его освобождает. Тест `LobbyControllerTests.HostStartFailureReleasesTheTransport`.
+- **Своё лобби:** браузер не предлагает вход в лобби, созданное отсюда (`LobbyController.HostedLobbyId`): `Join` сначала
+  вызывает `Leave` и уничтожил бы его.
+- **Загрузка сцены:** браузер не открывается во время `SceneLoadCurtain.IsLoading` (приглашение в этот момент — сообщение).
+- **Дубль ключа `game`:** `LobbyController.GameKey` удалён — ключ принадлежит модулю Steam.
+- **Комментарий** `MatchSaveAssetManifest.ContentFingerprint` («только для сборщика») поправлен: отпечаток входит в хеш сборки.
+- Проверено без изменений: вложенные диалоги внутри браузера остаются активными (`UIFocusUtility.SuspendBranch` гасит только
+  соседние ветки); профиль Dev включается до всех читателей `ProfileStorage.Root` (MainMenu — первая сцена сборки, чтения
+  идут после `InitializeMultiplayerAtLaunch`); перезагрузка домена при входе в Play Mode включена — кэш `NetBuildInfo` не
+  устаревает; чат — только через `ChatBridge` (`Game.Net.Chat` вне моста, UI чата и тестов не используется); старые ответы
+  поиска Steam («Cancelled by a newer search.») отбрасываются по номеру поиска; `Leave`/`EndSession` изнутри `Tick` сессии
+  безопасны; `MatchStateInventory` — новые поля в записи `MultiplayerServices`, событие пропускается сканером.
 
 ## 4. Шаги
 1. **`MapOptionsDropdowns.Populate`** — перенести тело `GameSetupController.PopulateMapDropdowns` (enum-значения
