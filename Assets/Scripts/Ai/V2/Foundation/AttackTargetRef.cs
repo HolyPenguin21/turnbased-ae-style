@@ -22,7 +22,7 @@ namespace Game.Ai.V2
     //  different operation.
     //
     //  Owner identity is PlayerSetupData.ColorIndex, not GetHashCode() and not Nickname: it is an
-    //  int assigned once at setup (GameSetupModel.PickColorIndexForNewPlayer picks an index no
+    //  int assigned once at setup (Setup.PlayerSlotRules.PickColorIndex picks an index no
     //  other player holds, and PlayerColorPalette.NeutralColorIndex is reserved), never mutated
     //  afterwards, and already used as the stable player tag by AiV2Trace. A reference hash is not
     //  stable across sessions and a nickname is not guaranteed unique.

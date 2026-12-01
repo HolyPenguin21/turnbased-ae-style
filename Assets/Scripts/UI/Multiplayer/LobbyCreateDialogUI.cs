@@ -130,7 +130,7 @@ namespace Game.UI
             if (createButton != null) createButton.interactable = !busy;
         }
 
-        private static void Fill(TMP_Dropdown dropdown, IList<string> labels, int value, Action<int> onChanged)
+        internal static void Fill(TMP_Dropdown dropdown, IList<string> labels, int value, Action<int> onChanged)
         {
             if (dropdown == null) return;
             dropdown.ClearOptions();

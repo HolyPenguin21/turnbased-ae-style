@@ -61,22 +61,16 @@ namespace Game.UI
             onChanged(shown.Clone(), next);
         }
 
+        // The creation dialog's filler; a value that is not an option shows the first one.
+        private static void Fill(TMP_Dropdown dropdown, string[] labels, int value, Action<int> changed) =>
+            LobbyCreateDialogUI.Fill(dropdown, labels, Mathf.Clamp(value, 0, labels.Length - 1), changed);
+
         private void Report(Action<LobbySettings> change)
         {
             if (onChanged == null || shown == null) return;
             LobbySettings next = shown.Clone();
             change(next);
             onChanged(next, password);
-        }
-
-        private static void Fill(TMP_Dropdown dropdown, string[] labels, int value, Action<int> changed)
-        {
-            if (dropdown == null) return;
-            dropdown.ClearOptions();
-            dropdown.AddOptions(new System.Collections.Generic.List<string>(labels));
-            dropdown.SetValueWithoutNotify(Mathf.Clamp(value, 0, labels.Length - 1));
-            dropdown.onValueChanged.RemoveAllListeners();
-            dropdown.onValueChanged.AddListener(v => { if (v >= 0 && v < labels.Length) changed(v); });
         }
     }
 }

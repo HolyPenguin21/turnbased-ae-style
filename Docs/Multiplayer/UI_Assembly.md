@@ -63,6 +63,8 @@ LobbySlotRow [LobbySlotRowUI]
 ├─ Avatar (RawImage)            → avatarImage
 ├─ HostStar (Image)             → hostStar
 ├─ PlayerRow — вложенный СУЩЕСТВУЮЩИЙ префаб строки игрока (PlayerRowUI) → playerRow
+│   (в префаб строки игрока можно добавить TMP DeckLabel → необязательное поле PlayerRowUI.deckLabel: имя чужой
+│    колоды; без него имя показывает неактивный DeckDropdown)
 ├─ ReadyIcon (Image)            → readyIcon
 ├─ PingText (TMP)               → pingText
 ├─ KickButton                   → kickButton
