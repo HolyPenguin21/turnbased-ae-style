@@ -17,6 +17,9 @@ namespace Game.Net
             codec.Register(NetMessageType.Pong, Pong.Read);
             codec.Register(NetMessageType.RosterUpdate, RosterUpdate.Read);
             codec.Register(NetMessageType.Kick, Kick.Read);
+            codec.Register(NetMessageType.ChatSend, ChatSend.Read);
+            codec.Register(NetMessageType.ChatBroadcast, ChatBroadcast.Read);
+            codec.Register(NetMessageType.ChatHistory, ChatHistory.Read);
         }
     }
 }

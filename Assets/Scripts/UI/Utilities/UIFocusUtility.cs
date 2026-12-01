@@ -52,6 +52,9 @@ namespace Game.UI
         private static GameObject Selection => EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
 
         internal static bool ClosedThisFrame => closedFrame == Time.frameCount;
+        // Esc already used this frame (a text field gave up focus): WasEscapePressed and WasSceneEscapePressed
+        // report false for the rest of the frame, as after a window closed.
+        internal static void ConsumeEscapeThisFrame() => closedFrame = Time.frameCount;
         internal static bool HasModal { get { Prune(); return Top != null; } }
         public static bool HasOverlay => Blocks(ModalBlock.Overlay);
         public static bool IsGameplayInputBlocked => HasOverlay || ClosedThisFrame;

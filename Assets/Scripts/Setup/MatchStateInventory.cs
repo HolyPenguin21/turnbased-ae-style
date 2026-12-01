@@ -221,6 +221,8 @@ namespace Game.Setup
             new MatchStateEntry("Game.Net.NetPlatformRegistry", MatchStateKind.Wiring),
             // The network platform, codec and current session (S05); set up by the lobby, closed by Shutdown.
             new MatchStateEntry("Game.Multiplayer.MultiplayerServices", MatchStateKind.Wiring),
+            // Chat of the network session (S06); closed by MultiplayerServices.Shutdown. The mute list is a PlayerPrefs cache.
+            new MatchStateEntry("Game.Multiplayer.ChatBridge", MatchStateKind.Wiring),
             // This machine's role in an online match (S05). No Reset: ResetForNewMatch runs on every scene load and
             // the online match must survive a reload for a canon (S10b).
             new MatchStateEntry("Game.Multiplayer.NetMatchContext", MatchStateKind.Wiring,

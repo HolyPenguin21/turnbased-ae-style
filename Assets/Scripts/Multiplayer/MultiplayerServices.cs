@@ -104,9 +104,11 @@ namespace Game.Multiplayer
             client = new ClientSession(transport, codec, buildHash) { Log = LogSession };
         }
 
-        // Closes the session and its transport, leaves the lobby and releases the platform. No-op when not initialized.
+        // Closes the chat, the session and its transport, leaves the lobby and releases the platform.
+        // No-op when not initialized.
         public static void Shutdown()
         {
+            ChatBridge.Stop();
             INetPlatform oldPlatform = platform;
             MultiplayerServicesRunner oldRunner = runner;
             platform = null;
