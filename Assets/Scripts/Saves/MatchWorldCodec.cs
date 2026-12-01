@@ -474,7 +474,7 @@ namespace Game.Saves
             foreach (var b in buildings.Values)
             {
                 var catalog = config.collectionDeckCatalog.GetCatalog(b.Owner.Faction);
-                if (!buildingPrefabs.ContainsKey(b) && (b.IsBase ? (b.IsStartingCitadel ? catalog?.citadelPrefab : catalog?.basePrefab) : config.facilityMarkerPrefab) == null)
+                if (!buildingPrefabs.ContainsKey(b) && (b.IsBase ? (b.IsStartingCitadel ? catalog?.citadelPrefab : config.baseMarkerPrefab) : config.facilityMarkerPrefab) == null)
                     throw Invalid("Missing restored building marker prefab.");
             }
             foreach (var a in registered)
@@ -501,7 +501,7 @@ namespace Game.Saves
             foreach (var b in buildings.Values)
             {
                 var catalog = config.collectionDeckCatalog.GetCatalog(b.Owner.Faction);
-                var prefab = buildingPrefabs.TryGetValue(b, out var savedPrefab) ? savedPrefab : b.IsBase ? (b.IsStartingCitadel ? catalog?.citadelPrefab : catalog?.basePrefab) : config.facilityMarkerPrefab;
+                var prefab = buildingPrefabs.TryGetValue(b, out var savedPrefab) ? savedPrefab : b.IsBase ? (b.IsStartingCitadel ? catalog?.citadelPrefab : config.baseMarkerPrefab) : config.facilityMarkerPrefab;
                 if (prefab == null) throw Invalid("Missing restored building marker prefab.");
                 b.Visual = UnityEngine.Object.Instantiate(prefab); b.Visual.PersistenceSourcePrefab = prefab;
                 ConfigureMarker(b.Visual, map, b.Hex, b.Owner, MapSortingOrder.BuildingCircle, MapSortingOrder.BuildingIcon);

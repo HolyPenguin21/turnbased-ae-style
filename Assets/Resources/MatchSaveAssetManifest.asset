@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b1a2dfb732cc490d8be10be7bb35ce8a, type: 3}
   m_Name: MatchSaveAssetManifest
   m_EditorClassIdentifier: 
-  ContentFingerprint: 0f1bc8bb198f6ec5f29ca39bcb026725224ebe1bba0ff041d61ea1422a297c15
+  ContentFingerprint: a50921b6d017623a7bb65763860d163ec450a0918ea343ba045eca82f0acea7d
   Sprites:
   - Key: 0035d98d54df422a88012e7c18be63ab:21300000
     Asset: {fileID: 21300000, guid: 0035d98d54df422a88012e7c18be63ab, type: 3}
@@ -470,8 +470,6 @@ MonoBehaviour:
     Asset: {fileID: 21300000, guid: 426c2efbb82e49a4ca6a7ced0da88131, type: 3}
   - Key: 43069ffb25165c445b16ae947f0fc6a4:21300000
     Asset: {fileID: 21300000, guid: 43069ffb25165c445b16ae947f0fc6a4, type: 3}
-  - Key: 4320914281f271e469bb618c4761d5e1:21300000
-    Asset: {fileID: 21300000, guid: 4320914281f271e469bb618c4761d5e1, type: 3}
   - Key: 432e724ce0dbab6449d1c1eb8ccc9115:21300000
     Asset: {fileID: 21300000, guid: 432e724ce0dbab6449d1c1eb8ccc9115, type: 3}
   - Key: 437b6d78e5d54b548e524634ef384cd9:21300000
@@ -624,8 +622,6 @@ MonoBehaviour:
     Asset: {fileID: 21300000, guid: 5e81c860a2235e64f8701f4b81e9ea7f, type: 3}
   - Key: 5f2f1e1cf491a8f48aeddd0b7f047e20:21300000
     Asset: {fileID: 21300000, guid: 5f2f1e1cf491a8f48aeddd0b7f047e20, type: 3}
-  - Key: 5f369e0acdc34fe1b8cfcd0fea3bcbb0:21300000
-    Asset: {fileID: 21300000, guid: 5f369e0acdc34fe1b8cfcd0fea3bcbb0, type: 3}
   - Key: 5f4d7e6111348284290d73b35f035a66:21300000
     Asset: {fileID: 21300000, guid: 5f4d7e6111348284290d73b35f035a66, type: 3}
   - Key: 5f6f8873f3d78d04cab6314f4a1670ab:21300000
@@ -864,8 +860,6 @@ MonoBehaviour:
     Asset: {fileID: 21300000, guid: 7fce1446d5944a94ca788714d9d4d337, type: 3}
   - Key: 7ff01b63567277e468e93f026e941b72:21300000
     Asset: {fileID: 21300000, guid: 7ff01b63567277e468e93f026e941b72, type: 3}
-  - Key: 7ffe9c2f01494014e9f8f714365596dc:21300000
-    Asset: {fileID: 21300000, guid: 7ffe9c2f01494014e9f8f714365596dc, type: 3}
   - Key: 800be6cd250d524478ab83e06b2a580b:21300000
     Asset: {fileID: 21300000, guid: 800be6cd250d524478ab83e06b2a580b, type: 3}
   - Key: 80f64de2c9bea04469b7a0eb38de442c:21300000
@@ -1134,8 +1128,6 @@ MonoBehaviour:
     Asset: {fileID: 21300000, guid: a527c8467fb54854998ff7583e9d027d, type: 3}
   - Key: a53ea2becbe6ae345ac651c219c55500:21300000
     Asset: {fileID: 21300000, guid: a53ea2becbe6ae345ac651c219c55500, type: 3}
-  - Key: a588959d8477c26429ec9051ec8d5d39:21300000
-    Asset: {fileID: 21300000, guid: a588959d8477c26429ec9051ec8d5d39, type: 3}
   - Key: a58fa4cd8642fd0448fd0b2a800cd98f:21300000
     Asset: {fileID: 21300000, guid: a58fa4cd8642fd0448fd0b2a800cd98f, type: 3}
   - Key: a5ca0c911325d174dab1b024c6c66b75:21300000
@@ -1146,8 +1138,6 @@ MonoBehaviour:
     Asset: {fileID: 21300000, guid: a6500084e9cf14944855b726052229d1, type: 3}
   - Key: a66e8ac9d5e34a0fb6c6ddc7dd16dc9b:21300000
     Asset: {fileID: 21300000, guid: a66e8ac9d5e34a0fb6c6ddc7dd16dc9b, type: 3}
-  - Key: a6981964db57497abba3e6203237b8ba:21300000
-    Asset: {fileID: 21300000, guid: a6981964db57497abba3e6203237b8ba, type: 3}
   - Key: a6c5297f1394fd74a905a3249eddebfd:21300000
     Asset: {fileID: 21300000, guid: a6c5297f1394fd74a905a3249eddebfd, type: 3}
   - Key: a6d55625a03f71c448986e8289ed9927:21300000
@@ -1548,8 +1538,6 @@ MonoBehaviour:
     Asset: {fileID: 21300000, guid: dac7f95350a01114681aa7f61ef04718, type: 3}
   - Key: daf5b83dfc25ba2438b2edb6feefc105:21300000
     Asset: {fileID: 21300000, guid: daf5b83dfc25ba2438b2edb6feefc105, type: 3}
-  - Key: daf65ea81f6748cf96bbba7a6093f479:21300000
-    Asset: {fileID: 21300000, guid: daf65ea81f6748cf96bbba7a6093f479, type: 3}
   - Key: dafde27b6021512aba871343a1318def:21300000
     Asset: {fileID: 21300000, guid: dafde27b6021512aba871343a1318def, type: 3}
   - Key: db09506f895008949a636cec77987fc4:21300000
@@ -1862,8 +1850,6 @@ MonoBehaviour:
     Asset: {fileID: 300002, guid: 70fb29d347bd4bb78d4dfe91a7e4c214, type: 3}
   - Key: 94145d62198a4254392b0bc4953c1006:100002
     Asset: {fileID: 100002, guid: 94145d62198a4254392b0bc4953c1006, type: 3}
-  - Key: a0008f653f8d4aeeba802c9df01347b0:300002
-    Asset: {fileID: 300002, guid: a0008f653f8d4aeeba802c9df01347b0, type: 3}
   - Key: abd75b0383e048149b48e263d22b1c4e:300002
     Asset: {fileID: 300002, guid: abd75b0383e048149b48e263d22b1c4e, type: 3}
   - Key: d8fd48d92fa14fbc88c7e3e18b67c30e:300002

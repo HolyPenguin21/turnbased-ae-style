@@ -122,8 +122,8 @@ namespace Game.EditorTests
             config.collectionDeckCatalog = catalog; config.collectionResearchCatalog = research;
             var marker = Marker("authored marker prefab", Color.white);
             marker.transform.Find("flag").GetComponent<SpriteRenderer>().sprite = changedSprite;
-            faction.armyPrefab = marker; faction.basePrefab = marker; faction.citadelPrefab = marker;
-            config.facilityMarkerPrefab = marker;
+            faction.armyPrefab = marker; faction.citadelPrefab = marker;
+            config.baseMarkerPrefab = marker; config.facilityMarkerPrefab = marker;
             manifest = Resources.Load<MatchSaveAssetManifest>("MatchSaveAssetManifest");
             Assert.That(manifest, Is.Not.Null, "Editor must generate the production content manifest.");
             previousSprites = manifest.Sprites; previousMaterials = manifest.Materials; previousEvents = manifest.EventCatalogs;

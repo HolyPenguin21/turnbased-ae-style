@@ -37,16 +37,12 @@ namespace Game.Cards
         // CitadelSetupController.SpawnCitadelMarker). Left unassigned, the marker just keeps
         // whatever icon its prefab already has baked in.
         [Header("Map Icons")]
-        // Faction-sculpted markers — distinct meshes/art per faction, not just a swapped icon
-        // sprite on a shared shape. The one and only source for each: citadelPrefab for the
-        // auto-placed starting citadel (see CitadelSetupController.SpawnCitadelMarker),
-        // basePrefab for a Base founded later from a played CardType.Base card (see
-        // HexSelectionController.Factory.SpawnBuilding), armyPrefab for a faction's own army
-        // marker (see HexSelectionController.Factory.CreateArmyMarker). GameConfig has no
-        // building- or army-marker prefab of its own any more, so every faction catalog must
-        // assign all three.
+        // The citadel is the only faction-sculpted building: citadelPrefab for the auto-placed
+        // starting citadel (see CitadelSetupController.SpawnCitadelMarker). A Base and a
+        // hero-built resource site look the same for every faction (GameConfig.baseMarkerPrefab,
+        // GameConfig.facilityMarkerPrefab). armyPrefab is a faction's own army marker (see
+        // HexSelectionController.Factory.CreateArmyMarker).
         public MapObjectVisual citadelPrefab;
-        public MapObjectVisual basePrefab;
         public MapObjectVisual armyPrefab;
         // Faction's own air-army look. Read as an art template only — never instantiated
         // itself, see MapObjectVisual.ApplyPrefabAppearance — so a ground army promoted to
@@ -56,8 +52,6 @@ namespace Game.Cards
         // look. A freshly LAUNCHED air army (AviationActions.LaunchAircraft) picks this
         // straight away instead, via HexSelectionController.Factory.CreateArmyMarker.
         public MapObjectVisual airArmyPrefab;
-        public Sprite citadelIcon;
-        public Sprite facilityIcon;
 
         // Keeps every CardDefinition.id in sync with its actual list position, so the inspector
         // always shows the correct index even after cards are added/removed/reordered.

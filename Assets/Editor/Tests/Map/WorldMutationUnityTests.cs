@@ -42,7 +42,7 @@ namespace Game.EditorTests
             var map = scene.AddComponent<HexMap>(); map.SetData(3, 1f, new Dictionary<HexCoord, TerrainTypeEntry> { [hex] = new TerrainTypeEntry() });
             selection = scene.AddComponent<HexSelectionController>(); config = ScriptableObject.CreateInstance<GameConfig>();
             decks = ScriptableObject.CreateInstance<StartingDeckCatalog>(); catalog = ScriptableObject.CreateInstance<FactionCardCatalog>(); catalog.faction = owner.Faction;
-            marker = new GameObject("mutation-test-marker"); marker.SetActive(false); catalog.basePrefab = marker.AddComponent<MapObjectVisual>(); decks.catalogs.Add(catalog);
+            marker = new GameObject("mutation-test-marker"); marker.SetActive(false); config.baseMarkerPrefab = marker.AddComponent<MapObjectVisual>(); decks.catalogs.Add(catalog);
             var handObject = new GameObject("inactive-hand"); handObject.SetActive(false); handObject.transform.SetParent(scene.transform);
             var hand = handObject.AddComponent<CardHandUI>(); Bind(hand, "startingDeckCatalog", decks);
             Bind(selection, "map", map); Bind(selection, "gameConfig", config); Bind(selection, "cardHandUI", hand);
@@ -388,7 +388,7 @@ namespace Game.EditorTests
         {
             var definition = BaseCard(); definition.displayName = "Authored base"; definition.hitPoints = 9;
             definition.defenseRating = 4; definition.fate = 2; definition.airfieldCapacity = 7;
-            catalog.cards.Add(definition); catalog.citadelPrefab = catalog.basePrefab;
+            catalog.cards.Add(definition); catalog.citadelPrefab = config.baseMarkerPrefab;
             var setup = scene.AddComponent<CitadelSetupController>();
             Bind(setup, "map", selection.Map); Bind(setup, "startingDeckCatalog", decks); Bind(setup, "gameConfig", config);
             typeof(CitadelSetupController).GetMethod("SpawnCitadelMarker", BindingFlags.Instance | BindingFlags.NonPublic)

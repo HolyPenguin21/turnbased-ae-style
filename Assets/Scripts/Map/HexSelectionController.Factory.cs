@@ -132,20 +132,18 @@ namespace Game.Map
         // Presentation adapters never own placement, payment, slots or builder consequences.
         internal void BindBaseVisual(BuildingData building)
         {
-            FactionCardCatalog catalog = cardHandUI?.StartingDeckCatalog?.GetCatalog(building.Owner.Faction);
-            if (catalog?.basePrefab == null)
+            if (gameConfig?.baseMarkerPrefab == null)
                 return;
-            building.Visual = CreateBuildingMarker(building.Hex, building.Owner, catalog.basePrefab, catalog.citadelIcon);
-            if (gameConfig != null)
-                building.Visual.SetFoundation(gameConfig.PickGrowthFoundation(MapGrowth.SiteFoundationKey(GameSession.MatchId, building.Hex)));
+            building.Visual = CreateBuildingMarker(building.Hex, building.Owner, gameConfig.baseMarkerPrefab);
+            building.Visual.SetFoundation(gameConfig.PickGrowthFoundation(MapGrowth.SiteFoundationKey(GameSession.MatchId, building.Hex)));
         }
         internal GameConfig ExtractionConfig => gameConfig;
         private void BindExtractionVisual(BuildingData building)
         {
-            FactionCardCatalog catalog = cardHandUI?.StartingDeckCatalog?.GetCatalog(building.Owner.Faction);
             if (gameConfig?.facilityMarkerPrefab == null)
                 return;
-            Sprite icon = catalog?.facilityIcon;
+            // Variant 0 keeps the icon baked onto the prefab.
+            Sprite icon = null;
             int variant = MapGrowth.MainArtVariant(GameSession.MatchId, building.Hex);
             Sprite[] alternatives = gameConfig.growthFacilityAlternatives;
             if (variant > 0 && alternatives != null && variant <= alternatives.Length && alternatives[variant - 1] != null)

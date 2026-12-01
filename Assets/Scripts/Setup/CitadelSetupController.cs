@@ -420,8 +420,6 @@ namespace Game.Setup
             marker.transform.position = map.HexToWorld(hex) + offset;
             marker.SetColor(PlayerColorPalette.Colors[player.ColorIndex]);
             MapFlagAnimator.ApplyFaction(marker, player.Faction);
-            if (catalog != null && catalog.citadelIcon != null)
-                marker.SetIcon(catalog.citadelIcon);
             // The same pick MatchWorldCodec makes on restore.
             if (gameConfig != null)
                 marker.SetFoundation(gameConfig.PickGrowthFoundation(MapGrowth.SiteFoundationKey(GameSession.MatchId, hex)));

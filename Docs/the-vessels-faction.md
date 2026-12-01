@@ -32,7 +32,7 @@ catalog UI and seven animated map flag phases.
 | `Assets/Textures/Units/4_TheVessels/DetailView` | Detail card images (`TV_*_Full.png`) |
 | `Assets/Textures/Game/General/Factions/Logo_TheVessels.png` | Transparent faction emblem |
 | `Assets/Textures/Game/General/Flags/Vessels_Flag_Logo_01–07.png` | Emblem synchronized to the seven cloth animation phases |
-| `Assets/Prefabs/MapObjects/MapObject_Citadel_TV.prefab`, `MapObject_Base_TV.prefab` | Faction map buildings |
+| `Assets/Prefabs/MapObjects/MapObject_Citadel_TV.prefab` | Faction citadel (Bases and resource sites use the shared `MapObject_Base` / `MapObject_Facility`) |
 
 ## Unity review
 

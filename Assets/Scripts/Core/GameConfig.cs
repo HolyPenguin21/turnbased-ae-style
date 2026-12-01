@@ -57,7 +57,7 @@ namespace Game.Core
         // just because fog covers the hex afterward, same "remembered once seen" exception the
         // resource row already gets (see MapEventDisplay, VisionSystem.
         // HasEverSeenByCurrentViewer). Only removed once the event's reward is actually claimed.
-        // Unlike a Base/Citadel/Army marker (FactionCardCatalog.basePrefab/armyPrefab), never
+        // Unlike a Base/Citadel/Army marker (baseMarkerPrefab, FactionCardCatalog.armyPrefab), never
         // goes through HexObjectLayout — always sits at eventIconOffset regardless of what else
         // shares the hex.
         public EventMarkerVisual eventMarkerPrefab;
@@ -122,11 +122,14 @@ namespace Game.Core
         // Instantiated by HexInfoPanelUI for its up-to-4 "build extractor"
         // buttons — same shared-prefab reasoning as armyButtonPrefab above.
         public Component resourceActionButtonPrefab;
+        // The marker for a Base founded from a played CardType.Base card (see
+        // HexSelectionController.Factory.BindBaseVisual) — shared by every faction; only the
+        // starting citadel is faction-sculpted (FactionCardCatalog.citadelPrefab).
+        public MapObjectVisual baseMarkerPrefab;
         // The marker for a hero-built resource site (see HexSelectionController.
-        // TryBuildExtractionFacility) — a distinct prefab from the per-faction Base/Citadel
-        // marker (FactionCardCatalog.basePrefab), not just a different icon swapped in at
-        // runtime, since its icon is baked directly onto its own Object_Image sprite rather
-        // than set via MapObjectVisual.SetIcon.
+        // TryBuildExtractionFacility) — shared by every faction. Its default icon is baked onto
+        // its own Object_Image sprite; only a growth art variant (growthFacilityAlternatives)
+        // replaces it at runtime via MapObjectVisual.SetIcon.
         public MapObjectVisual facilityMarkerPrefab;
 
         [Header("Map Growth Art")]

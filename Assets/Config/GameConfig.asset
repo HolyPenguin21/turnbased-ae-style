@@ -292,6 +292,7 @@ MonoBehaviour:
       tech: 2
     defenseGain: 0
   resourceActionButtonPrefab: {fileID: 1960000000000010006, guid: d9be805d2651fbd9d4f84b4d48ee002c, type: 3}
+  baseMarkerPrefab: {fileID: 300002, guid: 344324a29ce74294c80618317a14651a, type: 3}
   facilityMarkerPrefab: {fileID: 100002, guid: 94145d62198a4254392b0bc4953c1006, type: 3}
   growthFacilityAlternatives:
   - {fileID: 21300000, guid: 051143da1bd65917b8826dbaf1709078, type: 3}
