@@ -278,7 +278,7 @@ namespace Game.UI
         }
 
         private static string PlatformLabel(string name) =>
-            name == DevNetPlatform.PlatformName ? "Dev" : name == "steam" ? "Steam" : name ?? "";
+            name == DevNetPlatform.PlatformName ? "Dev" : name == MultiplayerServices.SteamPlatformName ? "Steam" : name ?? "";
 
         private void OnDisable()
         {

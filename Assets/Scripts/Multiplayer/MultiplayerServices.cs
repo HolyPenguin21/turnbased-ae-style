@@ -20,7 +20,7 @@ namespace Game.Multiplayer
         public const string PlatformPreference = "mp.platform";
         public const string SteamNotRunning = "Steam is not running.";
         public const string InviteOutsideMenuText = "Finish or leave the current match to join";
-        private const string SteamPlatformName = "steam";
+        public const string SteamPlatformName = "steam";
 
         private static INetPlatform platform;
         private static NetMessageCodec codec;

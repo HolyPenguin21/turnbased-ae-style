@@ -19,7 +19,6 @@ namespace Game.UI
         private static readonly LobbyVisibility[] VisibilityValues =
             { LobbyVisibility.Public, LobbyVisibility.FriendsOnly, LobbyVisibility.InviteOnly };
         private static readonly int[] SlotValues = { 2, 3, 4 };
-        private static readonly string[] TimerLabels = { "Off", "2 min", "5 min", "10 min" };
         private static readonly int[] TimerSeconds = { 0, 120, 300, 600 };
 
         [SerializeField] private TMP_InputField nameField;
@@ -58,7 +57,7 @@ namespace Game.UI
             if (passwordField != null) passwordField.text = "";
             Fill(visibilityDropdown, VisibilityLabels, 0, _ => RefreshPassword());
             Fill(slotsDropdown, Labels(SlotValues), SlotValues.Length - 1, null);
-            Fill(timerDropdown, TimerLabels, 0, null);
+            Fill(timerDropdown, Array.ConvertAll(TimerSeconds, LobbyBrowserRowUI.TimerLabel), 0, null);
             MapOptionsDropdowns.Populate(mapSizeDropdown, biomeDropdown, mapSize, biome, s => mapSize = s, b => biome = b);
             if (loadSaveButton != null) loadSaveButton.gameObject.SetActive(false);
             IsShowing = true;

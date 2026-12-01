@@ -28,7 +28,8 @@ LobbyBrowserWindow (RectTransform, Image-фон, CanvasGroup)   [LobbyBrowserUI]
 ### Префаб LobbyBrowserRow (`LobbyBrowserRowUI`, Button для выбора строки)
 `LockIcon (Image)`, `NameText`, `HostText`, `PlayersText`, `MapText`, `TimerText`, `InGameText` (TMP),
 `SelectedHighlight (Image)` → `lockIcon, nameText, hostText, playersText, mapText, timerText, inGameText, selectedHighlight, button`.
-Кнопка «Rejoin» внутри строки (`RejoinButton` → `rejoinButton`, S18b).
+`FriendIcon (Image)` → `friendIcon` (необязательно; значок лобби друга, S07). `InGameText` — серым («In game»), скрыт
+по умолчанию. Кнопка «Rejoin» внутри строки (`RejoinButton` → `rejoinButton`, S18b; необязательно, скрыта до S18b).
 
 ### LobbyCreateDialog (`LobbyCreateDialogUI`)
 `NameField (TMP_InputField)`, `VisibilityDropdown`, `PasswordField (TMP_InputField, Content Type = Password)`,
