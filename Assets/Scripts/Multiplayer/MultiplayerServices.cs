@@ -3,7 +3,9 @@ using System.Globalization;
 using Game.Core;
 using Game.Net;
 using Game.Net.Dev;
+using Game.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Game.Multiplayer
 {
@@ -17,6 +19,7 @@ namespace Game.Multiplayer
         public const string ConnectLobbyArgument = "+connect_lobby";
         public const string PlatformPreference = "mp.platform";
         public const string SteamNotRunning = "Steam is not running.";
+        public const string InviteOutsideMenuText = "Finish or leave the current match to join";
         private const string SteamPlatformName = "steam";
 
         private static INetPlatform platform;
@@ -25,6 +28,8 @@ namespace Game.Multiplayer
         private static ClientSession client;
         private static ITransport sessionTransport;
         private static string launchLobbyId;
+        private static bool launchLobbyTaken;   // once per process: Shutdown does not clear it
+        private static ILobbyService inviteSource;
         private static MultiplayerServicesRunner runner;
 
         public static bool IsInitialized => platform != null;
@@ -33,8 +38,13 @@ namespace Game.Multiplayer
         public static HostSession Host => host;          // null on a client
         public static ClientSession Client => client;    // null on the host
         // The lobby Steam asked this process to join at launch ("+connect_lobby <id>"); null when absent.
-        // Invites that arrive while the game runs come from ILobbyService.JoinRequestedExternally instead.
+        // Invites that arrive while the game runs are InviteReceived instead. The main menu joins through
+        // TakeLaunchLobbyId, so that coming back from a match does not join the same lobby again.
         public static string LaunchLobbyId => launchLobbyId;
+
+        // A platform invite accepted while the game runs (ILobbyService.JoinRequestedExternally), raised in the
+        // MainMenu scene only; in any other scene the player is told to leave the match first and the invite is dropped.
+        public static event Action<string> InviteReceived;
 
         // Wall-clock Unix milliseconds: shared by every process on the PC (Dev lobby heartbeats are compared across
         // processes), also the session clock.
@@ -67,17 +77,38 @@ namespace Game.Multiplayer
             if (dev && ArgumentValue(args, DevPlatformIdentity.IdArgument) != null)   // no -mpid: a random id, normal profile
                 UseDevProfile(created.Identity.LocalPeer.Value.ToString(CultureInfo.InvariantCulture));
 
+            Initialize(created, ArgumentValue(args, ConnectLobbyArgument), tickRunner: true);
+            Debug.Log("[MP] Platform " + platform.Name + ": " + platform.Identity?.DisplayName);
+            return true;
+        }
+
+        // The services over an initialized platform. tickRunner: false leaves ticking to the caller (EditMode tests,
+        // where the hidden DontDestroyOnLoad object cannot be created; they call Tick themselves).
+        internal static void Initialize(INetPlatform initialized, string launchLobby, bool tickRunner)
+        {
+            if (initialized == null) throw new ArgumentNullException(nameof(initialized));
+            if (IsInitialized) throw new InvalidOperationException("MultiplayerServices is already initialized.");
             var newCodec = new NetMessageCodec();
             NetMessages.RegisterAll(newCodec);
             codec = newCodec;
-            platform = created;
-            launchLobbyId = ArgumentValue(args, ConnectLobbyArgument);
+            platform = initialized;
+            launchLobbyId = launchLobby;
+            inviteSource = initialized.Lobbies;
+            if (inviteSource != null) inviteSource.JoinRequestedExternally += OnJoinRequested;
+            if (!tickRunner) return;
 
             var go = new GameObject("MultiplayerServices") { hideFlags = HideFlags.HideInHierarchy };
             UnityEngine.Object.DontDestroyOnLoad(go);
             runner = go.AddComponent<MultiplayerServicesRunner>();
-            Debug.Log("[MP] Platform " + platform.Name + ": " + platform.Identity?.DisplayName);
-            return true;
+        }
+
+        // The launch invite ("+connect_lobby <id>") once per process; then null, also after Shutdown and a new
+        // TryInitialize (the process arguments stay the same).
+        public static string TakeLaunchLobbyId()
+        {
+            if (launchLobbyTaken || launchLobbyId == null) return null;
+            launchLobbyTaken = true;
+            return launchLobbyId;
         }
 
         // One session at a time: starting a new one closes the previous session's transport.
@@ -104,18 +135,27 @@ namespace Game.Multiplayer
             client = new ClientSession(transport, codec, buildHash) { Log = LogSession };
         }
 
-        // Closes the chat, the session and its transport, leaves the lobby and releases the platform.
+        // Closes the chat and the current host or client session with its transport; the platform (and its lobby)
+        // stays. No-op without a session.
+        public static void EndSession()
+        {
+            try { ChatBridge.Stop(); }
+            finally { CloseSession(); }
+        }
+
+        // Closes the chat, the session and its transport (EndSession), leaves the lobby and releases the platform.
         // No-op when not initialized.
         public static void Shutdown()
         {
-            ChatBridge.Stop();
             INetPlatform oldPlatform = platform;
             MultiplayerServicesRunner oldRunner = runner;
+            if (inviteSource != null) inviteSource.JoinRequestedExternally -= OnJoinRequested;
+            inviteSource = null;
             platform = null;
             codec = null;
             launchLobbyId = null;
             runner = null;
-            try { CloseSession(); }
+            try { EndSession(); }
             finally
             {
                 try { oldPlatform?.Shutdown(); }
@@ -148,6 +188,18 @@ namespace Game.Multiplayer
         }
 
         private static void LogSession(string message) => Debug.Log("[MP] " + message);
+
+        private static void OnJoinRequested(string lobbyId)
+        {
+            if (string.IsNullOrEmpty(lobbyId)) return;
+            if (SceneManager.GetActiveScene().name == Game.Core.SceneNames.MainMenu)
+            {
+                if (InviteReceived != null) InviteReceived(lobbyId);
+                else Debug.Log("[MP] Invite to lobby " + lobbyId + " ignored: no lobby browser in the menu.");
+                return;
+            }
+            CollectionScreensUI.ShowMessage(null, InviteOutsideMenuText);
+        }
 
         private static bool WantsDevPlatform(string[] args) =>
             Array.IndexOf(args, DevArgument) >= 0
