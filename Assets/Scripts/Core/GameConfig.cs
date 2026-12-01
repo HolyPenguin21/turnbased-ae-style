@@ -135,8 +135,10 @@ namespace Game.Core
         public Sprite[] growthCitadelHousing, growthCitadelWarehouses, growthCitadelWorkshops;
         public Material growthCableMaterial;
         public Sprite[] growthFoundations;
-        [Range(0.35f, 2f)] public float growthExtractionScale = 0.80f;
-        [Range(0.35f, 2f)] public float growthCitadelScale = 1.57f;
+        // Share of the circle MapGrowth reserves for one decoration that its drawn footprint (the
+        // foundation) takes. 1 fills it; more would overlap neighbours or the hex edge.
+        [Range(0.35f, 1f)] public float growthExtractionScale = 0.63f;
+        [Range(0.35f, 1f)] public float growthCitadelScale = 1f;
         public Color growthDecorationTint = new Color(0.97f, 0.96f, 0.94f, 0.90f);
 
         // A hero-built resource site has no CardDefinition of its own to source stats from

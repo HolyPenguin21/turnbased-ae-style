@@ -422,6 +422,9 @@ namespace Game.Setup
             MapFlagAnimator.ApplyFaction(marker, player.Faction);
             if (catalog != null && catalog.citadelIcon != null)
                 marker.SetIcon(catalog.citadelIcon);
+            // The same pick MatchWorldCodec makes on restore.
+            if (gameConfig != null)
+                marker.SetFoundation(gameConfig.PickGrowthFoundation(MapGrowth.SiteFoundationKey(GameSession.MatchId, hex)));
             marker.SetSortingOrder(MapSortingOrder.BuildingCircle, MapSortingOrder.BuildingIcon);
             _citadelMarkers[player] = marker;
 

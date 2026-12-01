@@ -117,6 +117,8 @@ namespace Game.Map
         private static int WaveLimit(BuildingData building) => building.IsStartingCitadel ? CitadelWaveLimit : 2;
         internal static bool IsCitadel(Kind kind) => kind >= Kind.Housing;
         internal static float Radius(Kind kind) => IsCitadel(kind) ? 0.22f : 0.26f;
+        // The drawn footprint may take half of the clearance: neighbours still keep a gap.
+        internal static float VisualRadius(Kind kind) => Radius(kind) + Clearance * 0.5f;
         private static int TargetLimit(Kind kind) => IsCitadel(kind) ? CitadelTargetLimit : ExtractionTargetLimit;
 
         // Slot position relative to the target hex centre, in map x/z units of the outer radius.
@@ -366,7 +368,7 @@ namespace Game.Map
 
         // A separate visual choice derived from placement, so restore and visibility changes
         // recreate the same foundation without advancing a gameplay RNG or a save-version bump.
-        internal static ulong FacilityFoundationKey(string matchId, HexCoord hex) =>
+        internal static ulong SiteFoundationKey(string matchId, HexCoord hex) =>
             SandstormRandom.Mix(Seed(matchId) ^ CoordinateKey(hex) ^ FoundationSalt);
 
         internal ulong DecorationFoundationKey(Decoration entry) =>

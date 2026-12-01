@@ -332,9 +332,12 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 19793417d60e55a9b951f561c055ee17, type: 3}
   - {fileID: 21300000, guid: bcd60d5765425579b1bad1a432140420, type: 3}
   growthCableMaterial: {fileID: 2100000, guid: 3d18971a43c74ebaa28b48e12b2b1189, type: 2}
-  growthFoundations: []
-  growthExtractionScale: 0.8
-  growthCitadelScale: 1.57
+  growthFoundations:
+  - {fileID: 21300000, guid: 1cba8a94752579d47a97a3612ea38d78, type: 3}
+  - {fileID: 21300000, guid: 05920d707e8ff0c479cb7b076e8c3d04, type: 3}
+  - {fileID: 21300000, guid: 0904722e02b06c547bafb6e36e938689, type: 3}
+  growthExtractionScale: 0.63
+  growthCitadelScale: 1
   growthDecorationTint: {r: 0.97, g: 0.96, b: 0.94, a: 0.9}
   resourceSiteStructurePoints: 6
   resourceSiteDefense: 2
