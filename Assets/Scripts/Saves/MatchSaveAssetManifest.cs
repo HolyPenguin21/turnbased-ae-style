@@ -10,7 +10,8 @@ namespace Game.Saves
     // References keep the same GUID/local-file identity when assets are renamed or reordered.
     public sealed class MatchSaveAssetManifest : ScriptableObject
     {
-        // Change detection for the builder only; save compatibility is MatchSaveSchema (2026-11-04).
+        // Change detection for the builder, and the content part of the multiplayer build hash (NetBuildInfo);
+        // save compatibility is MatchSaveSchema (2026-11-04).
         public string ContentFingerprint;
         public List<MatchSaveSpriteAsset> Sprites = new List<MatchSaveSpriteAsset>();
         public List<MatchSaveMaterialAsset> Materials = new List<MatchSaveMaterialAsset>();

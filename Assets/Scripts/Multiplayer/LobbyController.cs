@@ -12,7 +12,6 @@ namespace Game.Multiplayer
     public sealed class LobbyController
     {
         public const long JoinTimeoutMs = 15_000;
-        public const string GameKey = "rustmarch";
         public const string HostNotRespondingText = "Host is not responding.";
         public const string WrongPasswordText = "Wrong password";
         public const string LobbyFullText = "Lobby is full";
@@ -41,6 +40,7 @@ namespace Game.Multiplayer
         private readonly Func<long> clockMs;
         private PendingJoin join;
         private int createSerial;
+        private string hostedLobbyId;
 
         public LobbyController(INetPlatform platform, Func<long> clockMs)
         {
@@ -49,6 +49,8 @@ namespace Game.Multiplayer
         }
 
         public bool IsJoining => join != null;
+        // The platform lobby this controller created and still hosts; null otherwise. Joining it would only destroy it.
+        public string HostedLobbyId => hostedLobbyId;
 
         // Only lobbies of this build: a filter without BuildHash gets NetBuildInfo.Short16 (lobby key "ver").
         public void Search(LobbySearchFilter filter, Action<IReadOnlyList<LobbyInfo>, string> done)
@@ -102,6 +104,7 @@ namespace Game.Multiplayer
                     done(false, error ?? "Could not create the lobby.");
                     return;
                 }
+                hostedLobbyId = lobbyId;
                 done(true, null);
             });
         }
@@ -133,6 +136,7 @@ namespace Game.Multiplayer
         public void Leave()
         {
             createSerial++;
+            hostedLobbyId = null;
             PendingJoin pending = join;
             join = null;
             pending?.Unsubscribe();
@@ -215,10 +219,10 @@ namespace Game.Multiplayer
             pending.Done(false, text);
         }
 
+        // Protocol.md §4; "game" is the Steam module's own key (SteamConfig.GameKey), the Dev registry needs none.
         private Dictionary<string, string> LobbyData(CreateLobbyOptions o, bool hasPassword) =>
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["game"] = GameKey,
                 ["ver"] = NetBuildInfo.Short16,
                 ["name"] = o.Name ?? "",
                 ["host"] = platform.Identity.DisplayName ?? "",

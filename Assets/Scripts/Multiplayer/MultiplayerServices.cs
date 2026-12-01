@@ -111,18 +111,19 @@ namespace Game.Multiplayer
             return launchLobbyId;
         }
 
-        // One session at a time: starting a new one closes the previous session's transport.
+        // One session at a time: starting a new one closes the previous session's transport. The transport is owned
+        // from the call on, also when the host fails to start (EndSession then disposes it).
         public static void StartHost(ITransport transport, string passwordHash, int maxMembers, string buildHash)
         {
             RequireInitialized();
             if (transport == null) throw new ArgumentNullException(nameof(transport));
             CloseSession();
+            sessionTransport = transport;
             var session = new HostSession(transport, codec, platform.Identity.LocalPeer, platform.Identity.DisplayName)
             {
                 Log = LogSession,
             };
             session.Start(passwordHash, maxMembers, buildHash);
-            sessionTransport = transport;
             host = session;
         }
 

@@ -132,6 +132,9 @@ namespace Game.UI
         }
 
         private static bool IsOpen(LobbyInfo lobby) => !lobby.InGame && !IsFull(lobby);
+        // Not the lobby hosted from here: joining it would first leave (destroy) it.
+        private bool CanJoin(LobbyInfo lobby) =>
+            lobby != null && IsOpen(lobby) && (controller == null || lobby.Id != controller.HostedLobbyId);
         private static bool IsFull(LobbyInfo lobby) => lobby.Max > 0 && lobby.Players >= lobby.Max;
 
         private void OnFilterChanged(bool _)
@@ -166,7 +169,7 @@ namespace Game.UI
                 emptyText.gameObject.SetActive(lobbies.Count == 0);
                 emptyText.text = searching ? "Searching…" : "No lobbies found";
             }
-            if (joinButton != null) joinButton.interactable = !busy && selected != null && IsOpen(selected);
+            if (joinButton != null) joinButton.interactable = !busy && CanJoin(selected);
             if (createButton != null) createButton.interactable = !busy;
             if (refreshButton != null) refreshButton.interactable = !busy;
         }
@@ -180,7 +183,7 @@ namespace Game.UI
 
         private void JoinSelected()
         {
-            if (!IsShowing || busy || selected == null || !IsOpen(selected)) return;
+            if (!IsShowing || busy || !CanJoin(selected)) return;
             LobbyInfo lobby = selected;
             if (lobby.HasPassword) AskPassword(lobby);
             else StartJoin(lobby, null, fromPrompt: false, askPasswordOnRefusal: false);

@@ -78,12 +78,14 @@ namespace Game.EditorTests
                 identity = new FakeIdentity { LocalPeer = new NetPeerId(peer), DisplayName = name };
             }
 
+            public Func<ITransport> TransportOverride;
+
             public string Name => "fake";
             public IPlatformIdentity Identity => identity;
             public ILobbyService Lobbies { get; }
             public bool TryInitialize(out string error) { error = null; return true; }
-            public ITransport CreateTransport() =>
-                LastTransport = network.Create("p" + identity.LocalPeer.Value + "-" + (++transports), identity.LocalPeer);
+            public ITransport CreateTransport() => TransportOverride != null ? TransportOverride()
+                : LastTransport = network.Create("p" + identity.LocalPeer.Value + "-" + (++transports), identity.LocalPeer);
             public void Tick() { }
             public void Shutdown() { }
         }
@@ -173,8 +175,15 @@ namespace Game.EditorTests
             Assert.That(lobby.TimerSeconds, Is.EqualTo(300));
             Assert.That(lobby.HostAddress, Is.EqualTo(platform.LastTransport.Address));
 
+            Assert.That(controller.HostedLobbyId, Is.EqualTo(lobby.Id), "the browser must not offer to join its own lobby");
+
             controller.Search(new LobbySearchFilter { ShowPassworded = false }, (list, error) => found = list);
             Assert.That(found, Is.Empty, "a passworded lobby is hidden by the filter");
+
+            controller.Leave();
+            Assert.That(controller.HostedLobbyId, Is.Null);
+            Assert.That(MultiplayerServices.Host, Is.Null);
+            Assert.That(ChatBridge.Service, Is.Null);
         }
 
         [Test] public void CreateFailureEndsTheSession()
@@ -189,6 +198,34 @@ namespace Game.EditorTests
             Assert.That(message, Is.EqualTo("No lobby for you"));
             Assert.That(MultiplayerServices.Host, Is.Null);
             Assert.That(ChatBridge.Service, Is.Null);
+        }
+
+        private sealed class FailingListenTransport : ITransport
+        {
+            public bool Disposed;
+            public bool IsListening => false;
+            public void Listen() => throw new InvalidOperationException("port in use");
+            public NetConnectionId Connect(string address) => default;
+            public void Send(NetConnectionId connection, byte[] frame) { }
+            public void Close(NetConnectionId connection, string reason) { }
+            public void Poll(List<TransportEvent> into) { }
+            public void Dispose() => Disposed = true;
+        }
+
+        // A host that cannot listen: the error is reported and the transport the services took is released.
+        [Test] public void HostStartFailureReleasesTheTransport()
+        {
+            LobbyController controller = Controller();
+            var transport = new FailingListenTransport();
+            platform.TransportOverride = () => transport;
+            string message = null;
+            controller.Create(Options(null), (ok, error) => message = ok ? null : error);
+
+            Assert.That(message, Does.StartWith("Could not start the lobby").And.Contain("port in use"));
+            Assert.That(transport.Disposed, Is.True);
+            Assert.That(MultiplayerServices.Host, Is.Null);
+            Assert.That(ChatBridge.Service, Is.Null);
+            Assert.That(lobbies.Lobbies, Is.Empty);
         }
 
         [Test] public void WrongPasswordMessage()
