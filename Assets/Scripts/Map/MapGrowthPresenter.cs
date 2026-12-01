@@ -20,6 +20,14 @@ namespace Game.Map
         // The cable winds: amplitude and wavelength in units of the hex outer radius. The
         // wave fades to nothing at both ends, so they stay on the two artworks.
         private const float CableWaveAmplitude = 0.035f, CableWaveLength = 0.30f, CableSegmentLength = 0.04f;
+        // One foundation rule for decorations, citadels and extraction sites: the concrete is
+        // FoundationSpread times as wide as the building's art and centred on its ground point
+        // (the sprite pivot, MapGrowthArtImporter). The prefabs' Foundation transforms follow the
+        // same rule. The sprites are FullRect, so their opaque widths are measured shares of the
+        // canvas: decorations 110 of 128 px, foundations at most 214 of 256 px
+        // (the widest of the three, so neighbours never touch).
+        internal const float FoundationSpread = 1.35f;
+        private const float DecorationArtShare = 110f / 128f, FoundationShare = 214f / 256f;
 
         private sealed class GrowthVisual
         {
@@ -227,15 +235,15 @@ namespace Game.Map
             renderer.sprite = sprite;
             renderer.flipX = entry.MirrorX;
             renderer.sortingOrder = MapSortingOrder.GrowthDecoration;
-            Bounds bounds = sprite.bounds;
-            float diagonal = new Vector2(bounds.size.x, bounds.size.y).magnitude;
-            float size = MapGrowth.IsCitadel(entry.Kind) ? gameConfig.growthCitadelScale : gameConfig.growthExtractionScale;
-            float scale = 2f * MapGrowth.Radius(entry.Kind) * map.OuterRadius * Mathf.Clamp(size, 0.35f, 2f)
-                / Mathf.Max(diagonal, 0.0001f);
+            // The footprint is the foundation, the widest part, and stays inside the circle the
+            // layout reserved (MapGrowth.VisualRadius). The pivot is the ground point, so it
+            // stands on the slot itself.
+            float share = MapGrowth.IsCitadel(entry.Kind) ? gameConfig.growthCitadelScale : gameConfig.growthExtractionScale;
+            float footprint = MapGrowth.VisualRadius(entry.Kind) * map.OuterRadius * Mathf.Clamp(share, 0.35f, 1f);
+            float scale = footprint / Mathf.Max(0.5f * FoundationSpread * ArtWidth(sprite), 0.0001f);
             prop.transform.localScale = new Vector3(scale, scale, 1f);
             prop.transform.localPosition = HexGridMath.AxialToWorld(entry.Target.Q, entry.Target.R, map.OuterRadius)
-                + new Vector3(offset.x * map.OuterRadius, 0.005f, offset.z * map.OuterRadius)
-                - rotation * (new Vector3(renderer.flipX ? -bounds.center.x : bounds.center.x, bounds.center.y, 0f) * scale);
+                + new Vector3(offset.x * map.OuterRadius, 0.005f, offset.z * map.OuterRadius);
 
             Sprite foundationSprite = gameConfig.PickGrowthFoundation(observedGrowth.DecorationFoundationKey(entry));
             SpriteRenderer foundation = foundationSprite != null ? CreateFoundation(renderer, foundationSprite) : null;
@@ -415,13 +423,15 @@ namespace Game.Map
                 BuildGrowthCable(visual);
         }
 
+        private static float ArtWidth(Sprite sprite) => sprite.bounds.size.x * DecorationArtShare;
+
+        // Pivot on pivot: both mark the ground point, so the concrete sits under the building.
         private static SpriteRenderer CreateFoundation(SpriteRenderer art, Sprite sprite)
         {
             var node = new GameObject("Foundation");
             node.transform.SetParent(art.transform, false);
-            Vector3 center = art.sprite.bounds.center;
-            node.transform.localPosition = new Vector3(art.flipX ? -center.x : center.x, center.y - 0.25f, 0f);
-            node.transform.localScale = new Vector3(1.35f, 1.35f, 1f);
+            float scale = FoundationSpread * ArtWidth(art.sprite) / Mathf.Max(sprite.bounds.size.x * FoundationShare, 0.0001f);
+            node.transform.localScale = new Vector3(scale, scale, 1f);
 
             var renderer = node.AddComponent<SpriteRenderer>();
             renderer.sprite = sprite;
