@@ -32,6 +32,12 @@ namespace Game.Multiplayer
             old?.Detach();
         }
 
+        // A system line from the game's events (S08+). Only the host posts them: on a client, or without a chat, no-op.
+        public static void PostSystem(string text)
+        {
+            if (service != null && service.IsHost) service.PostSystem(text);
+        }
+
         public static bool IsMuted(NetPeerId peer) => Mutes().IsMuted(peer);
 
         // The running chat shares this list, so its Visible changes at once; the caller redraws.
