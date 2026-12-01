@@ -1,5 +1,6 @@
 #if UNITY_INCLUDE_TESTS
 using Game.Net;
+using Game.Net.Chat;
 using NUnit.Framework;
 
 namespace Game.EditorTests

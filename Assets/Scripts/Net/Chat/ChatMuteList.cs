@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace Game.Net
+namespace Game.Net.Chat
 {
     // Peers whose chat lines this machine hides (muting is local to the receiver, Protocol.md §3.8).
     public sealed class ChatMuteList

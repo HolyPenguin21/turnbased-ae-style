@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Game.Multiplayer;
 using Game.Net;
+using Game.Net.Chat;
 using Game.Styles;
 using TMPro;
 using UnityEngine;
@@ -15,7 +16,8 @@ namespace Game.UI
     public enum ChatPanelMode { Docked, Overlay }
 
     // The one chat panel of the lobby (Docked: always shown, input always visible) and the match (Overlay: the last
-    // lines, fading out after overlayFadeSeconds; Enter opens the input). Built by hand from
+    // lines, fading out after overlayFadeSeconds). Enter is the chat's key only (UiSubmitKeys keeps it off UI Submit):
+    // it opens the input, even with a button selected, and sends from it. Built by hand from
     // Docs/Multiplayer/UI_Assembly.md §3; every field is optional. Runs before window scripts so an Esc that leaves
     // the input field is consumed before a window under it reads it.
     [DefaultExecutionOrder(-100)]
@@ -118,8 +120,7 @@ namespace Game.UI
                     UIFocusUtility.ConsumeEscapeThisFrame();
                 }
             }
-            else if (mode == ChatPanelMode.Overlay && enter && inputField != null && !UIFocusUtility.HasModal
-                     && EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null)
+            else if (enter && CanOpenInput())
             {
                 Wake();
                 Focus();
@@ -128,6 +129,17 @@ namespace Game.UI
             focusedLastFrame = InputFocused;
             if (focusedLastFrame && unread > 0) { unread = 0; UpdateBadge(); }
             UpdateFade();
+        }
+
+        // Not under another window (its branch is not interactable then), not while another text field is selected
+        // (this one may stay selected after its edit ended); the match overlay also waits while any window is open.
+        private bool CanOpenInput()
+        {
+            if (inputField == null || !inputField.isActiveAndEnabled || !inputField.IsInteractable()) return false;
+            EventSystem events = EventSystem.current;
+            bool ownSelected = events != null && events.currentSelectedGameObject == inputField.gameObject;
+            if (UIFocusUtility.IsTextFieldFocused() && !ownSelected) return false;
+            return mode == ChatPanelMode.Docked || !UIFocusUtility.HasModal;
         }
 
         private void LateUpdate()

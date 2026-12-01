@@ -1,0 +1,9 @@
+{
+    "name": "Game.Net.Chat",
+    "rootNamespace": "Game.Net.Chat",
+    "references": [
+        "Game.Net.Core"
+    ],
+    "noEngineReferences": true,
+    "autoReferenced": true
+}

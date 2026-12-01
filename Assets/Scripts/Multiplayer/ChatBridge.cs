@@ -1,4 +1,5 @@
 using Game.Net;
+using Game.Net.Chat;
 using UnityEngine;
 
 namespace Game.Multiplayer

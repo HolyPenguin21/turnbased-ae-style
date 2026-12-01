@@ -21,35 +21,37 @@
 ### Создать
 | Файл | Содержимое |
 |---|---|
-| `Assets/Scripts/Net/Core/Chat/ChatMessage.cs`, `ChatTextRules.cs`, `ChatRateLimiter.cs`, `ChatMuteList.cs`, `ChatService.cs` | ядро |
+| `Assets/Scripts/Net/Chat/` — сборка `Game.Net.Chat` (`Game.Net.Chat.asmdef`, без UnityEngine, ссылается на `Game.Net.Core`): `ChatMessage.cs`, `ChatTextRules.cs`, `ChatRateLimiter.cs`, `ChatMuteList.cs`, `ChatService.cs`, `ChatModuleInfo.cs` (`InternalsVisibleTo` тестов) | ядро — отдельный модуль (решение владельца 2026-12-01) |
 | `Assets/Scripts/Net/Core/Messages/ChatMessages.cs` | `ChatSend`, `ChatBroadcast`, `ChatHistory` (+ регистрация в `NetMessages`) |
 | `Assets/Scripts/Multiplayer/ChatBridge.cs` | создание сервиса, mute в PlayerPrefs |
 | `Assets/Scripts/UI/Multiplayer/ChatPanelUI.cs`, `ChatMessageRowUI.cs` | UI |
 | `Assets/Editor/Tests/Net/ChatTextRulesTests.cs`, `ChatRateLimiterTests.cs`, `ChatMuteListTests.cs`, `ChatServiceTests.cs` | тесты |
+| `Assets/Scripts/UI/Utilities/UiSubmitKeys.cs`, `Assets/Editor/Tests/UI/UiSubmitKeysTests.cs` | Enter — только чат: UI Submit без клавиатуры (решение владельца 2026-12-01) |
 ### Изменить
 | Файл | Что |
 |---|---|
 | `Assets/Scripts/UI/Utilities/UIFocusUtility.cs` | добавить `ConsumeEscapeThisFrame()` (см. шаг 7) |
 | `Assets/Scripts/Multiplayer/MultiplayerServices.cs` | `Shutdown()` → `ChatBridge.Stop()` (до закрытия сессии) — шаг 5 |
 | `Assets/Scripts/Setup/MatchStateInventory.cs` | запись `Game.Multiplayer.ChatBridge` → `MatchStateKind.Wiring`, без `Reset` (как `MultiplayerServices`, S05) — шаг 5 |
+| `Assets/Scripts/Turns/GameTurnController.cs` | `OnEndTurnClicked`: убрать проверку Enter (Enter больше не Submit) — решение владельца 2026-12-01 |
 ### Запрещено трогать
 Сцены и префабы (их собирает владелец по UI_Assembly.md), шрифты, `GameMenuFont`.
 
 ## 3. Контракты (C#)
 ```csharp
-namespace Game.Net
+namespace Game.Net.Chat   // сборка Game.Net.Chat; ChatKind/ChatChannel и сообщения — в Game.Net (Core)
 {
-    public sealed class ChatMessage
-    { public long Id; public NetPeerId Sender; public string SenderName; public string Text; public ChatKind Kind; public ChatChannel Channel; public long TimeUtcMs; }
+    public sealed class ChatMessage   // только чтение; создаёт сервис
+    { public long Id { get; } public NetPeerId Sender { get; } public string SenderName { get; } public string Text { get; } public ChatKind Kind { get; } public ChatChannel Channel { get; } public long TimeUtcMs { get; } }
 
-    public static class ChatTextRules
+    internal static class ChatTextRules
     {
         // Trim; удалить char.IsControl (включая \n); экранировать '<' → '‹' (защита от тегов TMP); обрезать до MaxChat; пусто → null.
-        public static string Sanitize(string text);
+        internal static string Sanitize(string text);
     }
 
-    public sealed class ChatRateLimiter
-    { public ChatRateLimiter(int maxMessages = 5, long windowMs = 5000); public bool TryAccept(NetPeerId sender, long nowMs); }
+    internal sealed class ChatRateLimiter
+    { internal ChatRateLimiter(int maxMessages = 5, long windowMs = 5000); internal bool TryAccept(NetPeerId sender, long nowMs); }
 
     public sealed class ChatMuteList
     {
@@ -119,6 +121,29 @@ namespace Game.UI
   (кириллица и эмодзи на проводе). Мутации (снятие лимита, истории, обрезки до 100, исключения вошедшего, очистки канала)
   ловятся тестами.
 
+### Перепроверка S06 (2026-12-01, решения владельца)
+- **Отдельный модуль:** ядро чата — сборка `Game.Net.Chat` (`Assets/Scripts/Net/Chat/`, без UnityEngine, ссылается только на
+  `Game.Net.Core`), пространство имён `Game.Net.Chat`. Публичны `ChatService`, `ChatMessage` (только чтение, конструктор
+  internal), `ChatMuteList`; `ChatTextRules` и `ChatRateLimiter` — internal (тесты — через `InternalsVisibleTo`
+  `Assembly-CSharp-Editor`). Сетевые сообщения и `ChatKind`/`ChatChannel` остаются в `Game.Net.Core` (каталог протокола,
+  `NetMessages.RegisterAll`). Потребители (`ChatBridge`, `ChatPanelUI`, S07/S08/S11c) подключают `using Game.Net.Chat`.
+- **`Visible` — снимок** (новый список при каждом чтении): раньше чтение переписывало общий внутренний список, и чтение из
+  обработчика `Received` во время обхода другого читателя ломало обход. Читать при перерисовке, не каждый кадр.
+- **Enter — только чат, во всей игре:** `UI/Utilities/UiSubmitKeys` при загрузке каждой сцены снимает клавиатуру с
+  действия Submit всех `InputSystemUIInputModule` (переопределением привязок: `*/{Submit}` → `<Gamepad>/{Submit}`,
+  `<Keyboard>/…` → пусто; ассеты действий и сцены не меняются). Enter больше не нажимает выбранную кнопку/переключатель
+  ни в офлайне, ни в хотсите, ни в кампании, ни в лобби; подтверждение с клавиатуры — пробел там, где окно его
+  обрабатывает (`PopupPanelUI`, боевые попапы, `TurnOrderPopupUI`, `EventRewardPopupUI`, настройка матча, главное меню);
+  геймпад — как раньше. Поля ввода TMP по-прежнему завершают правку на Enter (это их собственная обработка, не Submit).
+  Проверка Enter в `GameTurnController.OnEndTurnClicked` удалена — клавиатура больше не даёт Submit.
+- **Панель:** Enter открывает поле в обоих режимах, в том числе при выбранной кнопке; не открывает, если панель под
+  другим окном (ветка не interactable), если выбрано чужое текстовое поле, а в Overlay — пока открыто любое окно. Своё поле,
+  оставшееся выбранным после конца правки, Enter не блокирует.
+- Тест `UiSubmitKeysTests.KeyboardIsRemovedFromSubmit` требует движка (`InputAction` вне Unity не инициализируется) —
+  проходит только в Unity.
+- Project-wide `Assets/Settings/InputSystem_Actions.inputactions` (шаблон Unity, Player/Attack на Enter) кодом не читается
+  — не менялся.
+
 ## 4. Шаги
 1. **`ChatTextRules.Sanitize`:**
    ```csharp
@@ -169,9 +194,9 @@ namespace Game.UI
        if inputField.isFocused:
            if Enter: Send(inputField.text); inputField.text = ""; if mode == Overlay → снять фокус
            if Esc:   снять фокус; UIFocusUtility.ConsumeEscapeThisFrame()
-       else if mode == Overlay && Enter && !UIFocusUtility.HasModal
-               && EventSystem.current.currentSelectedGameObject == null && service != null:
-           inputField.ActivateInputField()
+       else if Enter && поле активно и interactable (не под другим окном) && не выбрано чужое текстовое поле
+               && (mode == Docked || !UIFocusUtility.HasModal) && service != null:
+           inputField.Select(); inputField.ActivateInputField()   // и при выбранной кнопке: Enter — только чат
      ```
    - клик по нику (`NameButton`) → `muteMenu` с Mute/Unmute для этого peer (не для себя).
 7. **`UIFocusUtility.ConsumeEscapeThisFrame()`** — помечает кадр так, чтобы `WasEscapePressed`/`WasSceneEscapePressed`

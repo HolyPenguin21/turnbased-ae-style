@@ -32,7 +32,7 @@
 | MP-D6 | Чужой ход — **живая лента** в своём тумане. |
 | MP-D7 | Лобби: AI-слоты (2–4 игрока), таймер хода (выкл/2/5/10 мин), видимость (публичное/друзья/по приглашению) + пароль, продолжение MP-сохранения. |
 | MP-D8 | Чат: общий канал (лобби и матч), системные сообщения, «заглушить». Без личных сообщений и фильтра Steam. |
-| MP-D9 | Конец хода по Enter убирается (S00): Enter нужен чату. |
+| MP-D9 | Конец хода по Enter убирается (S00): Enter нужен чату. Enter — **только** чат во всей игре: клавиатура снята с UI Submit (`UiSubmitKeys`, S06; подтверждение с клавиатуры — пробел, где окно его обрабатывает). |
 | MP-D10 | Не плодить параллельных реализаций: существующие методы переписываются так, чтобы один путь работал офлайн и онлайн. Рефактор ради мультиплеера разрешён. |
 | MP-D11 | Публичные лобби остаются при модели «доверенные участники»; ограничение указывается в описании игры. |
 | MP-D12 | Событие «Библиотека» (`EventDefinition.grantsRandomCollectionCard`) в онлайне **не размещается** (S09). Офлайн, хотсит, кампания — без изменений. |
@@ -78,9 +78,10 @@
               └─────────────┬────────────┘   └───────┬───────────────────┘
                      ┌──────▼─────────────────────────▼──────┐
                      │ Game.Net.Core (без UnityEngine)        │
-                     │ кадр, сообщения, сессия, чат, лобби,   │
+                     │ кадр, сообщения, сессия, лобби,        │
                      │ интерфейсы платформы, таймер           │
                      └────────────────────────────────────────┘
+  Game.Net.Chat (asmdef, без UnityEngine) → Game.Net.Core: сервис чата (S06)
 ```
 Правила:
 1. `Game.Net.Core` — чистый C#, без типов игры; тестируется без Unity.
@@ -145,7 +146,7 @@
 | `NetSession`, `HostSession`, `ClientSession` (`HostLeft` ≠ `ConnectionLost`), `SessionRoster` | сессия | S02 |
 | `TcpDevTransport` (преамбула peer), `DevLobbyService`, `DevPlatformIdentity`, `DevNetPlatform` | Dev | S03 |
 | `SteamBootstrap`, `SteamPlatformIdentity`, `SteamSocketsTransport`, `SteamLobbyService` (+ лобби друзей), `SteamNetPlatform` | Steam | S04 |
-| `ChatService`, `ChatTextRules`, `ChatRateLimiter`, `ChatMuteList` | чат | S06 |
+| `ChatService`, `ChatMessage`, `ChatMuteList` (публичные), `ChatTextRules`, `ChatRateLimiter` (internal) — сборка `Game.Net.Chat` | чат | S06 |
 | `LobbyState`, `LobbySlot`, `LobbyIntent`, `LobbyRules` | лобби | S08 |
 | `TurnTimerState` | таймер | S18a |
 | `NetConditionsSimulator` | отладка сети | S20 |
@@ -203,7 +204,7 @@
 ### 4.5 Переписываемые существующие методы (главное)
 | Где | Что | Этап |
 |---|---|---|
-| `GameTurnController.Update`, `OnEndTurnClicked` | без Enter; Submit не завершает ход | S00 |
+| `GameTurnController.Update`, `OnEndTurnClicked` | без Enter; Submit не завершает ход (с S06 клавиатура не даёт Submit вовсе) | S00, S06 |
 | `PlayerDecisionRouter.Route`, `EncounterHandoffTarget` | `Remote` без исключений | S05 |
 | `GameSetupModel`, `GameSetupController.ResolveRandomFactions`, `PlayerRowUI` | общие правила, строка игрока для лобби | S08 |
 | `GameSession.TryPrepareMatch`, `CommitNewLaunch`, `MatchMapContentPlanner.PlanEvents`, `CitadelSetupController.BeginPlayerTurn` | онлайн-старт, seed, без Библиотеки | S09 |

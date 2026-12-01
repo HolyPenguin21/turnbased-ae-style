@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Game.Net
+namespace Game.Net.Chat
 {
     // The one chat of a session (lobby and match, Protocol.md §3.8). The host sanitizes, rate-limits, numbers and
     // broadcasts every line and keeps the history of the current channel for those who join or return; a client
@@ -21,7 +21,6 @@ namespace Game.Net
         private readonly ChatRateLimiter limiter = new ChatRateLimiter();
         // Host: the history of the channel; client: what the host sent. Muted senders are filtered out by Visible.
         private readonly List<ChatMessage> lines = new List<ChatMessage>();
-        private readonly List<ChatMessage> visible = new List<ChatMessage>();
         // Last known names: a member who left is no longer in the roster when its "left" line is written.
         private readonly Dictionary<NetPeerId, string> names = new Dictionary<NetPeerId, string>();
         private readonly NetPeerId hostPeer;
@@ -64,15 +63,15 @@ namespace Game.Net
         public NetPeerId LocalPeer => host != null ? hostPeer : client.LocalPeer;
         public ChatChannel Channel { get; private set; }
 
-        // Without muted senders, oldest first, at most HistoryLimit lines.
+        // A snapshot without muted senders, oldest first, at most HistoryLimit lines (read it to redraw, not per frame).
         public IReadOnlyList<ChatMessage> Visible
         {
             get
             {
-                visible.Clear();
+                var visible = new List<ChatMessage>(lines.Count);
                 foreach (ChatMessage line in lines)
                     if (IsShown(line)) visible.Add(line);
-                return visible;
+                return visible.AsReadOnly();
             }
         }
 
@@ -137,16 +136,7 @@ namespace Game.Net
         // Host: number the line, send it to the members (but `except`), keep it in the history and show it here.
         private void Publish(NetPeerId sender, string senderName, string text, ChatKind kind, NetPeerId except)
         {
-            var line = new ChatMessage
-            {
-                Id = ++lastMsgId,
-                Sender = sender,
-                SenderName = senderName,
-                Text = text,
-                Kind = kind,
-                Channel = Channel,
-                TimeUtcMs = clockMs(),
-            };
+            var line = new ChatMessage(++lastMsgId, sender, senderName, text, kind, Channel, clockMs());
             host.Broadcast(line.ToBroadcast(), except);
             Add(line);
         }
