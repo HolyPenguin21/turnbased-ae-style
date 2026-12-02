@@ -12,15 +12,17 @@ namespace Game.Turns
     public partial class GameTurnController
     {
         internal GameConfig SaveConfiguration => gameConfig;
-        public bool CanSaveMatch(out string reason)
+        // phase: Settled for every offline save; AwaitingConfirmation only for an online snapshot (S10a).
+        public bool CanSaveMatch(out string reason, SnapshotPhase phase = SnapshotPhase.Settled)
         {
-            reason=MatchSaveEligibility.UnavailableReason(ReadSaveConditions());return reason==null;
+            reason=MatchSaveEligibility.UnavailableReason(ReadSaveConditions(),phase);return reason==null;
         }
         public MatchSaveConditions ReadSaveConditions() => new MatchSaveConditions
         {
             HasMatch=!string.IsNullOrWhiteSpace(GameSession.MatchId)&&TurnNumber>0,
             HumanTurn=CurrentPlayer!=null&&CurrentPlayer.IsHuman&&!CurrentPlayer.IsEliminated,
             TurnConfirmed=TurnConfirmed&&!_turnConfirmationInProgress&&Phase==StrategicTurnPhase.Ready,
+            AwaitingConfirmation=Phase==StrategicTurnPhase.AwaitingConfirmation&&!TurnConfirmed&&!_turnConfirmationInProgress,
             GameOver=_gameOver,Restoring=MatchRestoreScope.IsRestoring||GameSession.PendingRestore!=null,
             Combat=(battleScreen!=null&&battleScreen.HasUnsettledEncounter)||(battleContactPopup!=null&&battleContactPopup.HasPendingDecision)
                 ||(hexSelectionController!=null&&(hexSelectionController.IsBattleActive||
@@ -34,9 +36,10 @@ namespace Game.Turns
             CardOperation=_attachModeActive||(cardHand!=null&&cardHand.HasPendingCardOperation)||(armyViewerModal!=null&&armyViewerModal.HasPendingCardOperation),
         };
 
-        public GameTurnState CaptureTurnState()
+        // The same GameTurnState in either phase; the phase only selects the eligibility rule.
+        public GameTurnState CaptureTurnState(SnapshotPhase phase = SnapshotPhase.Settled)
         {
-            if (!CanSaveMatch(out string reason)) throw new InvalidOperationException(reason);
+            if (!CanSaveMatch(out string reason, phase)) throw new InvalidOperationException(reason);
             var state = new GameTurnState
             {
                 Round = TurnNumber,

@@ -1,21 +1,27 @@
+using Game.Turns;
+
 namespace Game.Setup
 {
     // A transient projection of owner state. This is a policy, not another match-state store.
     public struct MatchSaveConditions
     {
-        public bool HasMatch, HumanTurn, TurnConfirmed;
+        // AwaitingConfirmation: the current human's turn has started and waits for its confirmation (S10a).
+        public bool HasMatch, HumanTurn, TurnConfirmed, AwaitingConfirmation;
         public bool GameOver, Restoring, Combat, Moving, Production, BlockingDecision, CardOperation;
     }
 
     public static class MatchSaveEligibility
     {
-        public static string UnavailableReason(MatchSaveConditions state)
+        // Settled is every offline save; AwaitingConfirmation only an online snapshot at the start of a turn.
+        public static string UnavailableReason(MatchSaveConditions state, SnapshotPhase phase = SnapshotPhase.Settled)
         {
             if (!state.HasMatch) return "No active match to save.";
             if (state.GameOver) return "The match has finished.";
             if (state.Restoring) return "Wait for the match to finish loading.";
             if (!state.HumanTurn) return "Save is available only on your turn.";
-            if (!state.TurnConfirmed) return "Confirm your turn and wait for its opening actions.";
+            if (phase == SnapshotPhase.Settled && (!state.TurnConfirmed || state.AwaitingConfirmation))
+                return "Confirm your turn and wait for its opening actions.";
+            if (phase == SnapshotPhase.AwaitingConfirmation && !state.AwaitingConfirmation) return "The turn has not reached its start.";
             if (state.Combat) return "Finish the encounter before saving.";
             if (state.Moving) return "Wait for every army to finish moving.";
             if (state.Production) return "Finish the Research / Production challenge.";

@@ -21,11 +21,12 @@ namespace Game.Saves
         private readonly GameConfig config;
         private HexMap restoredMap;
         private bool consumed,worldRestored,knowledgeRestored,presentationRestored;
-        internal MatchFileRestoreSource(MatchSaveData data, GameConfig config)
+        // The snapshot is validated here once, in the caller's mode (GameSession.ValidateRestore does not repeat it).
+        internal MatchFileRestoreSource(MatchSaveData data, GameConfig config, MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             this.data = data;
             this.config = config;
-            graph = MatchSaveCodec.ValidateData(data, config);
+            graph = MatchSaveCodec.ValidateData(data, config, validation);
         }
         public string MatchId => data.matchId;
         public bool RewardsEligible => data.rewardsEligible;

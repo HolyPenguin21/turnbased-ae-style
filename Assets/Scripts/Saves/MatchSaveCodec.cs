@@ -72,14 +72,18 @@ namespace Game.Saves
         internal const string Format = "turnbased-ae-match";
         private static UTF8Encoding Utf8 => new UTF8Encoding(false, true);
 
-        internal static byte[] Capture(GameConfig config, HexMap map, GameTurnController turns, HexSelectionController selection)
+        // Offline saves use the defaults. An online snapshot (S10a) passes its phase, the current player as the saved
+        // perspective (the live viewer is not changed) and the validation mode of its self-check.
+        internal static byte[] Capture(GameConfig config, HexMap map, GameTurnController turns, HexSelectionController selection,
+            SnapshotPhase phase = SnapshotPhase.Settled, PlayerSetupData perspective = null,
+            MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             if (config == null || map == null || turns == null || selection == null) throw new ArgumentException("Missing match capture owners.");
-            if (!turns.CanSaveMatch(out string reason)) throw new InvalidOperationException(reason);
+            if (!turns.CanSaveMatch(out string reason, phase)) throw new InvalidOperationException(reason);
             var world = new MatchWorldCapture(config, GameSession.Players);
             var ai = MatchAiCodec.Capture(p => { world.IncludePlayer(p); return p.PlayerId; }, world.IncludeArmy, world.IncludeUnit, world.IncludeCard);
-            var presentation = MatchPresentationCodec.Capture(selection, config, world.IncludeArmy, world.IncludeUnit, world.IncludeCard, world.IncludePlayer);
-            var turn = turns.CaptureTurnState();
+            var presentation = MatchPresentationCodec.Capture(selection, config, world.IncludeArmy, world.IncludeUnit, world.IncludeCard, world.IncludePlayer, perspective);
+            var turn = turns.CaptureTurnState(phase);
             map.Growth.EnsureStarted(GameSession.MatchId, turn.Round);
             var data = new MatchSaveDataWithGrowth
             {
@@ -99,12 +103,12 @@ namespace Game.Saves
             };
             byte[] bytes = Utf8.GetBytes(MatchSaveJson.Serialize(envelope));
             // Exercise the real serializer and entire decoder before a slot can be replaced.
-            Decode(bytes, config);
-            if (!turns.CanSaveMatch(out reason)) throw new InvalidOperationException(reason);
+            Decode(bytes, config, validation);
+            if (!turns.CanSaveMatch(out reason, phase)) throw new InvalidOperationException(reason);
             return bytes;
         }
 
-        internal static IMatchRestoreSource Decode(byte[] bytes, GameConfig config)
+        internal static IMatchRestoreSource Decode(byte[] bytes, GameConfig config, MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             var envelope = ReadEnvelope(bytes);
             // The checksum proves the payload is exactly what a game build wrote. If it still
@@ -117,7 +121,7 @@ namespace Game.Saves
                     ? MatchSaveJson.Deserialize<MatchSaveDataWithGrowth>(envelope.payload)
                     : MatchSaveJson.Deserialize<MatchSaveData>(envelope.payload);
                 if (data == null || data.matchId != envelope.matchId) throw new ArgumentException("Saved match identity mismatch.");
-                return new MatchFileRestoreSource(data, config);
+                return new MatchFileRestoreSource(data, config, validation);
             }
             catch (Exception ex) when (!(ex is NotSupportedException))
             {
@@ -160,7 +164,9 @@ namespace Game.Saves
             return players != null && players.Count(p => p != null && p.IsHuman) > 1 ? text + " · Hotseat" : text;
         }
 
-        internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig config)
+        // validation: every existing caller is Settled; S11b adds the FinalTurnSubmission rule (one or no living
+        // participant left) to the living-participants check below.
+        internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig config, MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             if (data == null || config == null || !data.settledHumanTurn || string.IsNullOrWhiteSpace(data.matchId)
                 || data.map == null || data.turn == null || data.identity == null || data.world == null || data.ai == null || data.presentation == null
