@@ -251,6 +251,39 @@ namespace Game.EditorTests
         protected static GameTurnState SavedTurn() => new GameTurnState { Round = 7, PlayerOrder = new[] { "ai", "human" }, CurrentPlayerIndex = 1,
             Completed = new[] { new PlayerTurnCount { PlayerId = "ai", CompletedTurns = 7 }, new PlayerTurnCount { PlayerId = "human", CompletedTurns = 6 } },
             GreetingsShown = new[] { "human" }, PendingMessages = Array.Empty<PlayerTurnMessages>() };
+
+        // Online shape after CaptureFile (S10a): this machine's human "host" is the viewer while the remote human
+        // "human" plays the current turn of round 7 (order ai, host, human). Returns the local host.
+        protected PlayerSetupData AddLocalViewerForRemoteTurn()
+        {
+            var host = new PlayerSetupData { PlayerId = "host", Nickname = "Host", IsHuman = true, Faction = Faction.IronConcord, ColorIndex = 2 };
+            host.Hand = new PlayerHandData(new[] { faction.cards[0], faction.cards[0] }, 1, 4);
+            host.Hand.SetCurrentTurn(7);
+            var deck = new SavedDeck { deckId = "host-deck", name = "Host deck", faction = host.Faction,
+                mainCards = new List<DeckCardEntry> { new DeckCardEntry { cardKey = faction.cards[0].authoredKey, count = 1 } } };
+            host.SelectedDeckId = deck.deckId;
+            host.MatchLoadout = new MatchLoadout(deck, collection.Rules, _ => 1);
+            host.BlueprintQuota = new BlueprintQuota(host.MatchLoadout);
+            GameSession.Players.Add(host);
+            var root = PlayerRoot.Create(host, "outgoing host root"); root.transform.SetParent(objects.transform);
+            root.RestoreEconomyState(new PlayerEconomyState { ActionPoints = 2, Human = 1, Energy = 1, Materials = 1, Tech = 1 });
+            PlayerRootRegistry.Register(host, root);
+            outgoingHuman.Control = PlayerControl.RemoteHuman;
+            var turn = SavedTurn(); turn.PlayerOrder = new[] { "ai", "host", "human" }; turn.CurrentPlayerIndex = 2;
+            turn.Completed = turn.Completed.Concat(new[] { new PlayerTurnCount { PlayerId = "host", CompletedTurns = 7 } }).ToArray();
+            turn.GreetingsShown = new[] { "human", "host" };
+            outgoingTurns.ResumeGame(turn);
+            // ResumeGame seats the current human as the viewer; online the viewer is always the local player.
+            VisionSystem.RestoreState(new VisionState { CurrentViewerId = "host", Players = new List<PlayerVisionState> {
+                new PlayerVisionState { PlayerId = "human", Visible = new List<HexCoord> { Home, Bonus },
+                    Visited = new List<HexCoord> { Home }, EverSeen = new List<HexCoord> { Home, Hidden, Bonus } },
+                new PlayerVisionState { PlayerId = "host", Visible = new List<HexCoord> { Bonus }, EverSeen = new List<HexCoord> { Bonus } },
+                new PlayerVisionState { PlayerId = "ai", Visible = new List<HexCoord> { Hidden }, EverSeen = new List<HexCoord> { Hidden } } } },
+                id => GameSession.Players.Single(p => p.PlayerId == id));
+            Assert.That(VisionSystem.CurrentViewer, Is.SameAs(host));
+            Assert.That(outgoingTurns.CurrentPlayer, Is.SameAs(outgoingHuman));
+            return host;
+        }
     }
 }
 #endif

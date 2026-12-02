@@ -24,6 +24,15 @@ namespace Game.Net
             codec.Register(NetMessageType.PlacementTurn, PlacementTurn.Read);
             codec.Register(NetMessageType.PlacementChosen, PlacementChosen.Read);
             codec.Register(NetMessageType.PlacementDone, PlacementDone.Read);
+            codec.Register(NetMessageType.CanonUpdate, CanonUpdate.Read);
+            codec.Register(NetMessageType.LeaseGranted, LeaseGranted.Read);
+            codec.Register(NetMessageType.TurnSubmitted, TurnSubmitted.Read);
+            codec.Register(NetMessageType.TurnRejected, TurnRejected.Read);
+            codec.Register(NetMessageType.LeaseRevoked, LeaseRevoked.Read);
+            codec.Register(NetMessageType.TurnTimer, TurnTimer.Read);
+            codec.Register(NetMessageType.CanonRequest, CanonRequest.Read);
+            codec.Register(NetMessageType.TurnStarted, TurnStarted.Read);
+            codec.Register(NetMessageType.TurnAccepted, TurnAccepted.Read);
             codec.Register(NetMessageType.ChatSend, ChatSend.Read);
             codec.Register(NetMessageType.ChatBroadcast, ChatBroadcast.Read);
             codec.Register(NetMessageType.ChatHistory, ChatHistory.Read);

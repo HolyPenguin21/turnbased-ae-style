@@ -15,13 +15,16 @@ namespace Game.Saves
     {
         internal static MatchPresentationData Capture(HexSelectionController selection, GameConfig config,
             Action<ArmyData> includeArmy, Action<UnitData> includeUnit, Action<CardData> includeCard,
-            Action<PlayerSetupData> includePlayer = null)
+            Action<PlayerSetupData> includePlayer = null, PlayerSetupData perspective = null)
         {
             if (selection == null || config == null) throw new ArgumentNullException("Missing presentation capture owner.");
+            // perspective: the saved CurrentViewerId of an online snapshot, always its current player (S10a). The live
+            // viewer is not changed for it; null keeps the viewer's own perspective (every offline save).
+            var viewerForSave = perspective ?? VisionSystem.CurrentViewer;
             // Historical display armies do not enter the live entity graph. Their old
             // owners still belong to the player graph, including a neutral owner whose last
             // live army/event was removed while this observation remained behind fog.
-            if (VisionSystem.CurrentViewer != null) includePlayer?.Invoke(VisionSystem.CurrentViewer);
+            if (viewerForSave != null) includePlayer?.Invoke(viewerForSave);
             HumanVisualMemory.ForEachRememberedBuilding((viewer, hex) => includePlayer?.Invoke(viewer));
             HumanVisualMemory.ForEachRememberedArmy((viewer, sighting) =>
             {
@@ -35,7 +38,7 @@ namespace Game.Saves
             });
             var result = new MatchPresentationData();
             var vision = VisionSystem.CaptureState();
-            result.CurrentViewerId = vision.CurrentViewerId;
+            result.CurrentViewerId = perspective != null ? perspective.PlayerId : vision.CurrentViewerId;
             foreach (var state in vision.Players)
                 result.Vision.Add(new MatchVisionData { PlayerId = state.PlayerId, Visible = Hexes(state.Visible),
                     Visited = Hexes(state.Visited), EverSeen = Hexes(state.EverSeen) });
