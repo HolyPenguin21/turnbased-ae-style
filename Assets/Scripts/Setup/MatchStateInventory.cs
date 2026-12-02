@@ -227,10 +227,13 @@ namespace Game.Setup
             // the online match must survive a reload for a canon (S10b).
             new MatchStateEntry("Game.Multiplayer.NetMatchContext", MatchStateKind.Wiring,
                 resetNote: "Online session: cleared by NetMatchContext.End from GameSession.ClearMatch when EndsWithSession."),
-            // Online snapshots (S10a): the last applied canon number lives with the network session and must survive a
-            // reload for a canon, so no Reset here.
+            // Online snapshots (S10a, S10b): canon numbers, the last published and applied canon and the apply in progress
+            // live with the network session and must survive a reload for a canon, so no Reset here.
             new MatchStateEntry("Game.Multiplayer.MatchSnapshotService", MatchStateKind.Wiring,
-                resetNote: "Online session: LastAppliedCanonSeq is set after a completed restore and cleared by NetMatchContext.End (S10b)."),
+                resetNote: "Online session state: cleared by NetMatchContext.End (GameSession.ClearMatch when EndsWithSession); survives canon reloads."),
+            // The online match's turn authority (S10b), bound to each new GameTurnController: no Reset for the same reason.
+            new MatchStateEntry("Game.Turns.TurnAuthoritySlot", MatchStateKind.Wiring,
+                resetNote: "Online session state: cleared by NetMatchContext.End (GameSession.ClearMatch when EndsWithSession); survives canon reloads."),
             // The map generation stream (S09): an online launch seeds it before the Game scene, so no Reset here
             // (ResetForNewMatch runs in that scene's Awake, before the map is generated).
             new MatchStateEntry("Game.Terrain.MapGenerationRandomSource", MatchStateKind.Wiring,

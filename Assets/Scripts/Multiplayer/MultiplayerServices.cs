@@ -164,7 +164,8 @@ namespace Game.Multiplayer
             }
         }
 
-        // The hidden component's frame: platform callbacks first, then the session pumps.
+        // The hidden component's frame: platform callbacks first, then the session pumps, then the match's turn
+        // coordinator (the only per-frame entry of the coordinator, S10b).
         internal static void Tick()
         {
             if (platform == null) return;
@@ -172,6 +173,7 @@ namespace Game.Multiplayer
             long now = NowMs();
             host?.Tick(now);
             client?.Tick(now);
+            NetMatchContext.TurnCoordinator?.Tick(now);
         }
 
         private static void CloseSession()

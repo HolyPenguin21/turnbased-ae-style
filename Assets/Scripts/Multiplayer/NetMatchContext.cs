@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using Game.Core;
 using Game.Net;
 using Game.Players;
+using Game.Turns;
 
 namespace Game.Multiplayer
 {
     // This machine's role in the running online match: host or client, which player is local, which network peer
-    // drives each human. Lives with the network session, not with the scene: a reload for a canon (S10b) keeps it,
-    // GameSession.ClearMatch ends it while EndsWithSession is set. Offline it stays empty (IsOnline == false).
+    // drives each human, and the match's turn coordinator. Lives with the network session, not with the scene: a reload
+    // for a canon keeps it, GameSession.ClearMatch ends it while EndsWithSession is set. Offline it stays empty.
     public static class NetMatchContext
     {
         private static readonly Dictionary<string, NetPeerId> peersByPlayer =
@@ -24,6 +25,10 @@ namespace Game.Multiplayer
 
         // False only while a scene reload for a canon must keep the online match (S10b); End resets it to true.
         public static bool EndsWithSession { get; set; } = true;
+
+        // The one turn coordinator of the online match (S10b): OnlineMatchLauncher creates it before the Game scene,
+        // End disposes it. Scene reloads for canons keep it.
+        public static OnlineTurnCoordinator TurnCoordinator { get; set; }
 
         public static NetPeerId PeerOf(PlayerSetupData player) =>
             player?.PlayerId != null && peersByPlayer.TryGetValue(player.PlayerId, out NetPeerId peer) ? peer : NetPeerId.None;
@@ -52,12 +57,20 @@ namespace Game.Multiplayer
 
         public static void End()
         {
-            peersByPlayer.Clear();
-            IsOnline = false;
-            IsHost = false;
-            MatchId = null;
-            LocalPlayerId = null;
-            EndsWithSession = true;
+            OnlineTurnCoordinator coordinator = TurnCoordinator;
+            TurnCoordinator = null;
+            try { coordinator?.Dispose(); }
+            finally
+            {
+                TurnAuthoritySlot.Clear();
+                MatchSnapshotService.ResetSession();
+                peersByPlayer.Clear();
+                IsOnline = false;
+                IsHost = false;
+                MatchId = null;
+                LocalPlayerId = null;
+                EndsWithSession = true;
+            }
         }
 
         private static PlayerSetupData FindPlayer(string playerId)

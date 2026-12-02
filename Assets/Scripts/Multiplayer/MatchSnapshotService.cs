@@ -7,6 +7,8 @@ using Game.Players;
 using Game.Saves;
 using Game.Setup;
 using Game.Turns;
+using Game.UI;
+using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace Game.Multiplayer
@@ -39,18 +41,146 @@ namespace Game.Multiplayer
         };
     }
 
-    // Snapshots of an online match on the existing save code: capture, packing and the checks on receipt (S10a).
-    // Applying a snapshot, canon numbering and publication come with S10b.
+    // Snapshots of an online match on the existing save code: capture, packing and the checks on receipt (S10a);
+    // canon numbering, publication and applying a snapshot by reloading the scene (S10b). Its state lives with the
+    // network session: a reload for a canon keeps it, NetMatchContext.End clears it (ResetSession).
     public static class MatchSnapshotService
     {
         public enum AcceptResult { Accepted, IgnoredDuplicate, Rejected }
 
-        // The last canon this machine applied; 0 = none yet. S10b sets it after a completed restore and clears it
-        // with the session (NetMatchContext.End).
+        private static long lastSeq;          // host: the last reserved canon number
+        private static long pendingSeq;       // the canon being applied; 0 = none
+        private static long lastRejectedSeq;  // the last incoming canon that failed its checks (asked for once)
+
+        // The last canon this machine applied; 0 = none yet. Set after a completed restore (EndApply), cleared with the
+        // session (NetMatchContext.End).
         public static long LastAppliedCanonSeq { get; private set; }
 
+        // Host: the last canon, accepted and restored (what a returning player gets and a save writes). Null on a client.
+        public static MatchSnapshotEnvelope LastPublished { get; private set; }
+
+        // After OnRestoreCompleted of an applied canon; the argument is its number.
+        public static event Action<long> CanonApplied;
+
+        // An apply was started (ApplyByReload) and neither OnRestoreCompleted nor OnRestoreFailed has come yet.
+        public static bool IsApplying => pendingSeq != 0;
+
+        // Host only: the next canon number; LastPublished does not change (a submitted turn becomes the canon only after
+        // its restore, S11a).
+        public static long ReserveCanonSeq()
+        {
+            RequireHost();
+            return ++lastSeq;
+        }
+
+        // Host only: e becomes the canon; e.CanonSeq was reserved and is newer than the current canon.
+        public static void CommitCanon(MatchSnapshotEnvelope e)
+        {
+            RequireHost();
+            if (e == null) throw new ArgumentNullException(nameof(e));
+            if (e.CanonSeq <= 0 || e.CanonSeq > lastSeq || (LastPublished != null && e.CanonSeq <= LastPublished.CanonSeq))
+                throw new InvalidOperationException("Canon " + e.CanonSeq + " was not reserved after the current canon.");
+            LastPublished = e;
+        }
+
+        // A snapshot of the host's own current world (already the canon): reserve and commit at once.
+        public static MatchSnapshotEnvelope PublishCanon(MatchSnapshotEnvelope e)
+        {
+            if (e == null) throw new ArgumentNullException(nameof(e));
+            e.CanonSeq = ReserveCanonSeq();
+            CommitCanon(e);
+            return e;
+        }
+
+        // Applies a snapshot by loading the Game scene again (until S12). The envelope's bytes are decoded anew with the
+        // given validation on every call (a restore source is consumed once). Never throws: a failure after the envelope's
+        // checks (the preparation here, the restore in the scene) reaches the turn authority's OnRestoreFailed.
+        // hostRollback: only RestoreHostCanon passes true.
+        public static void ApplyByReload(MatchSnapshotEnvelope e, bool mayAct,
+            MatchSaveValidation validation = MatchSaveValidation.Settled, bool hostRollback = false)
+        {
+            GameConfig config = SceneConfiguration();
+            AcceptResult result = TryAccept(e, validation, config, out IMatchRestoreSource source, out string error, hostRollback);
+            if (result == AcceptResult.IgnoredDuplicate) return;
+            if (result == AcceptResult.Rejected)
+            {
+                if (hostRollback)
+                {
+                    // The host's own canon passed these checks before: a code error. The host never asks for a canon.
+                    Debug.LogError("[MP] host rollback rejected: " + error);
+                    ReportFailure(new InvalidOperationException(error));
+                    return;
+                }
+                Debug.LogWarning("[MP] Canon " + (e != null ? e.CanonSeq : 0) + " rejected: " + error);
+                // Asked once per canon: the host answers with its last canon, which would fail here again and again.
+                if (e == null || e.CanonSeq != lastRejectedSeq)
+                {
+                    if (e != null) lastRejectedSeq = e.CanonSeq;
+                    MultiplayerServices.Client?.Send(new CanonRequest { LastKnownSeq = LastAppliedCanonSeq });
+                }
+                return;
+            }
+            BeginApply(e.CanonSeq);
+            if (!GameSession.TryPrepareRestore(source, config, out error, e.Phase, mayAct))
+            {
+                ReportFailure(new InvalidOperationException(error));   // the scene is not loaded
+                return;
+            }
+            Debug.Log("[MP] Applying canon " + e.CanonSeq + " by reloading the scene");
+            SceneLoadCurtain.LoadScene(SceneNames.Game, null);
+        }
+
+        // Host only: an explicit return of its own world to its own published canon (a regranted lease, a failed apply of
+        // a submitted turn, a turn timeout S18a, an AI takeover S18b). Skips the duplicate filter: the host may already have
+        // applied this very envelope, and the return must still restore and end in OnRestoreCompleted. LastPublished stays.
+        public static void RestoreHostCanon(MatchSnapshotEnvelope e) =>
+            ApplyByReload(e, mayAct: false, MatchSaveValidation.Settled, hostRollback: true);
+
+        // An apply starts: the scene change must keep the online match (GameSession.ClearMatch does not end it).
+        internal static void BeginApply(long canonSeq)
+        {
+            pendingSeq = canonSeq;
+            NetMatchContext.EndsWithSession = false;
+        }
+
+        // The end of an apply. success: the canon is this machine's last applied one (Max: a host's return to an older
+        // canon never lowers it), the online match ends with the session again, CanonApplied. Failure only clears the
+        // pending number: the match goes on (EndsWithSession stays false until the next completed apply or an abort).
+        internal static void EndApply(bool success)
+        {
+            long seq = pendingSeq;
+            pendingSeq = 0;
+            if (!success || seq == 0) return;
+            LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, seq);
+            NetMatchContext.EndsWithSession = true;
+            CanonApplied?.Invoke(seq);
+        }
+
+        // The online state of the service: only from NetMatchContext.End.
+        internal static void ResetSession()
+        {
+            lastSeq = 0;
+            pendingSeq = 0;
+            lastRejectedSeq = 0;
+            LastPublished = null;
+            LastAppliedCanonSeq = 0;
+        }
+
+        // A failure after the envelope's checks goes to the authority; one that nobody takes over ends the match the way
+        // a failed restore in the scene does.
+        private static void ReportFailure(Exception error)
+        {
+            if (!MatchSceneAssembly.FailReconstructionOrHandOff(error, SceneTurns(), TurnAuthoritySlot.Current))
+                SceneLoadCurtain.LoadScene(SceneNames.MainMenu);
+        }
+
+        private static void RequireHost()
+        {
+            if (!NetMatchContext.IsHost) throw new InvalidOperationException("Only the host numbers canons.");
+        }
+
         // A snapshot of the match in the current scene with the current player's perspective. CanonSeq stays 0: only the
-        // host numbers canons (PublishCanon, S10b). VisionSystem.CurrentViewer is not changed.
+        // host numbers canons (PublishCanon). VisionSystem.CurrentViewer is not changed.
         public static MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId)
         {
             // The scene owners of a slot save (MatchSaveApplication); the configuration is the turn controller's.
@@ -84,7 +214,7 @@ namespace Game.Multiplayer
 
         // The checks of Protocol.md §5 in their order. Accepted: source is the decoded snapshot with the online roles
         // already set (OnlineControlMapper); nothing is applied. hostRollback = true only for the host's explicit return
-        // of its own world to its own canon (S10b RestoreHostCanon): the duplicate filter is skipped, every other check
+        // of its own world to its own canon (RestoreHostCanon): the duplicate filter is skipped, every other check
         // stays. Incoming snapshots always pass false.
         public static AcceptResult TryAccept(MatchSnapshotEnvelope e, MatchSaveValidation validation,
             out IMatchRestoreSource source, out string error, bool hostRollback = false) =>
@@ -112,7 +242,7 @@ namespace Game.Multiplayer
                 return Reject("The snapshot's match or current player differs from its envelope.", out error);
             OnlineControlMapper.Apply(decoded.Players, NetMatchContext.LocalPlayerId);
             source = decoded;
-            return AcceptResult.Accepted;   // LastAppliedCanonSeq moves only after the restore completes (S10b)
+            return AcceptResult.Accepted;   // LastAppliedCanonSeq moves only after the restore completes (EndApply)
         }
 
         private static GameTurnController SceneTurns() => Object.FindAnyObjectByType<GameTurnController>();

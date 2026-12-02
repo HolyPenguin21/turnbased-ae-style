@@ -171,13 +171,13 @@ namespace Game.Setup
                         ScreenWearOverlay.Reveal();
                         Destroy(gameObject);
                     }
-                    else
+                    else if (!_restoreHandedOff)
                         UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
                 }
                 catch (System.Exception ex)
                 {
                     FailMatchRestore(ex);
-                    UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
+                    if (!_restoreHandedOff) UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
                 }
                 yield break;
             }

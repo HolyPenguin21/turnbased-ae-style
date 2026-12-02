@@ -22,6 +22,18 @@ namespace Game.Setup
         }
         internal static void FailReconstruction(Exception exception, Game.Turns.GameTurnController turns)
             => Fail("Could not restore the saved match: ", exception, turns);
+        // true: the online authority took the failure over; the match is not cleared and the scene stays (S10b).
+        internal static bool FailReconstructionOrHandOff(Exception exception, Game.Turns.GameTurnController turns)
+            => FailReconstructionOrHandOff(exception, turns, turns != null ? turns.TurnAuthority : null);
+        // The authority named explicitly: a failure outside the scene (the snapshot service's preparation) has no
+        // controller of the new world to ask.
+        internal static bool FailReconstructionOrHandOff(Exception exception, Game.Turns.GameTurnController turns,
+            Game.Turns.ITurnAuthority authority)
+        {
+            if (authority != null && authority.OnRestoreFailed(exception)) return true;
+            FailReconstruction(exception, turns);
+            return false;
+        }
         // A new launch shares the cleanup but must not report itself as a failed restore.
         internal static void FailLaunch(Exception exception, Game.Turns.GameTurnController turns)
             => Fail("Could not start the match: ", exception, turns);

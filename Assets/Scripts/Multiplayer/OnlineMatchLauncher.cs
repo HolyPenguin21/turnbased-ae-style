@@ -103,6 +103,11 @@ namespace Game.Multiplayer
                 else clients.Add(dto.Peer);
             }
             NetMatchContext.Begin(message.MatchId, localId, peers, isHost);
+            // The match's one turn coordinator, before any scene of the match exists (S10b): it outlives every reload
+            // for a canon; NetMatchContext.End disposes it.
+            var coordinator = new OnlineTurnCoordinator();
+            NetMatchContext.TurnCoordinator = coordinator;
+            Game.Turns.TurnAuthoritySlot.Set(coordinator);
             OnlineControlMapper.Apply(players, localId);
             if (!GameSession.TryPrepareOnlineMatch(players, config, message.MatchId, out error)) return false;
             // After the prepare: a new launch clears every map condition (as CampaignMatchBridge does it).
