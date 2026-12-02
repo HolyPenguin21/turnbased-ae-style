@@ -27,7 +27,7 @@ namespace Game.EditorTests
         [Test] public void SendsLastPublishedWhenBehind()
         {
             var coordinator = new OnlineTurnCoordinator(kit.Host, null);
-            NetMatchContext.TurnCoordinator = coordinator;
+            NetMatchContext.UseTurnCoordinator(coordinator);
             for (int i = 0; i < 6; i++) MatchSnapshotService.ReserveCanonSeq();
             MatchSnapshotEnvelope published = MatchSnapshotService.PublishCanon(OnlineTurnTestKit.Envelope(0));
             Assert.That(published.CanonSeq, Is.EqualTo(7));
@@ -64,6 +64,7 @@ namespace Game.EditorTests
         [Test] public void OnlyTheHostsOwnHumanTurnPublishes()
         {
             var coordinator = new OnlineTurnCoordinator(kit.Host, null);
+            NetMatchContext.UseTurnCoordinator(coordinator);
             var received = new List<long>();
             client.Subscribe<CanonUpdate>((m, from) => received.Add(m.Envelope.CanonSeq));
             coordinator.OnHumanTurnStarting(new PlayerSetupData { PlayerId = "b", Control = PlayerControl.RemoteHuman });

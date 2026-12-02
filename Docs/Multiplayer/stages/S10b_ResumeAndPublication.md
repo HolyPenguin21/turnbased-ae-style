@@ -146,6 +146,16 @@ public static OnlineTurnCoordinator TurnCoordinator { get; set; }   // один 
   дальше. `Abort` клиента сначала шлёт `Disconnect{Normal}` (как отказ запуска S09). Лог привязки — хеши объектов
   (`RuntimeHelpers.GetHashCode`; `GetInstanceID` в Unity 6000.5 устарел).
 - **Отладочный ключ** — константа `MatchRestoreCoordinator.DebugFailNextRestoreKey`.
+- **Перепроверка после этапа (2026-12-02):**
+  - проводка координатора — одна точка `NetMatchContext.UseTurnCoordinator(c)` (ставит `TurnCoordinator` и
+    `TurnAuthoritySlot`, сеттер `TurnCoordinator` закрыт); её зовут лаунчер и тесты;
+  - `CanonRequest` шлёт только `MatchSnapshotService.RequestCanon(client, why)` (отклонённый канон и ошибка
+    восстановления у координатора); ветка отклонённого канона — `MatchSnapshotService.OnRejected`, её же берёт
+    `ApplyInPlace` (S12 шаг 4);
+  - прощания сессии — `MultiplayerServices.SendLeaving(client)` / `BroadcastMatchError(host, text)` и
+    `EndSessionAndLeaveLobby()` (лобби, лаунчер, расстановка, координатор);
+  - `CanonApplied` вызывается по слушателям, ошибка слушателя логируется: восстановление уже завершено и не должно
+    читаться как ошибка восстановления (тест `ClientRestoreFailureTests.ListenerErrorKeepsTheRestore`).
 - **Тест порядка** `RestoreOrderTests.OnRestoreCompletedAfterMarkRunning` — метод `OnRestoreCompletedAfterMarkRunning` в
   `MatchRestoreIntegrationTests` (её нативная фикстура `Capture/PrepareScene` закрыта; копировать запрещено шаблоном).
   Фиктивный авторитет — `Core/OnlineTurnTestKit.cs` (`RecordingTurnAuthority`). EditMode не вызывает `OnEnable/OnDisable`

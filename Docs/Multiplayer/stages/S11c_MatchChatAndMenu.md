@@ -11,7 +11,7 @@
 ## 1. Прочитать перед началом
 | Файл | Что |
 |---|---|
-| `UI/Panels/GameMenuPanelUI.cs` | кнопки Save/Exit, путь выхода |
+| `UI/Panels/GameMenuPanelUI.cs` | кнопки Save/Load/Exit, путь выхода |
 | поиск «hold» в `Turns/GameTurnController.cs` и `UI/Panels/GameMenuPanelUI.cs` | удержание AI при открытом меню (память владельца: observer game menu) |
 | результат S06 (`ChatPanelUI`, `ChatBridge`), S11a (`OnlineTurnCoordinator`, `RegrantLease`), S11b (`TrySendFinished`) | |
 | `UI_Assembly.md` §3–§4 | объект `ChatPanel (match)` |
@@ -20,9 +20,9 @@
 ### Изменить
 | Файл | Что |
 |---|---|
-| `UI/Panels/GameMenuPanelUI.cs` | онлайн-поведение Save/Exit |
+| `UI/Panels/GameMenuPanelUI.cs` | онлайн-поведение Save/Load/Exit |
 | место удержания AI при открытом меню (найти поиском) | онлайн — не удерживать |
-| `Multiplayer/OnlineTurnCoordinator.cs` | подписки `ConnectionLost`/`MemberLost` (временное ожидание) |
+| `Multiplayer/OnlineTurnCoordinator.cs` | подписки `ConnectionLost`/`MemberLost` (временное ожидание), `MatchAborted` у клиента (шаг 3) |
 | `Multiplayer/OnlineMatchLauncher.cs` | после загрузки сцены — `ChatPanelUI.Bind` (канал Match) |
 | `UI/Multiplayer/ChatPanelUI.cs` | `Awake`: в сцене `Game` вне онлайн-матча скрыть себя (шаг 1) |
 ### Запрещено трогать
@@ -42,9 +42,12 @@
    `ChatService.Visible` (не теряется: сервис живёт в `DontDestroyOnLoad`).
 2. **Меню паузы онлайн** (`GameMenuPanelUI`):
    - «Save»: клиент — `interactable = false`, подсказка «Only the host saves an online match»; хост — тоже неактивна до S19.
+   - «Load» (`OpenLoad` → `MatchSaveApplication.Load`): онлайн `interactable = false` у всех, подсказка «Leave the online
+     match to load a save». Иначе офлайн-слот откроется с координатором онлайн-матча (слот `TurnAuthoritySlot` жив, пока
+     `NetMatchContext.End` не вызван): хост публиковал бы «каноны» чужого мира. Правка плана 2026-12-02 (перепроверка S10b).
    - «Exit to menu»: подтверждение «Leave the online match?» (существующий способ подтверждения в меню; если его нет —
      `CollectionScreensUI.ShowMessage` с двумя кнопками нельзя → использовать `PopupPanelUI.ShowHandoff(text, onConfirm)`
-     как модальное подтверждение) → клиент: `Client.Send(Disconnect{Normal})`; хост: `Broadcast(MatchAborted{HostLeft})`;
+     как модальное подтверждение) → клиент: `MultiplayerServices.SendLeaving(client)`; хост: `Broadcast(MatchAborted{HostLeft})`;
      затем `MultiplayerServices.Shutdown()` и обычный выход в меню.
    - Открытое меню **не** держит AI и не ставит матч на паузу для других: в найденном месте удержания добавить условие
      `!Game.Players.LocalSeat.IsOnline`.
@@ -52,6 +55,10 @@
    до получения финального снимка показать «The host left the match» и вернуться в меню. После получения снимка
    оставить финальную карту, закрыть сетевую сессию и сохранить локальный выход через меню. Хост при выходе после
    финала завершает отправку `MatchFinished` по §3.10 протокола.
+   **`MatchAborted` с любой другой причиной у клиента в матче** (`Error`: `Abort` хоста S10b при ошибке восстановления,
+   откат S11a) — показать её `Text` и вернуться в меню, как при `HostLeft` до финального снимка (`EndsWithSession = true`,
+   `GameSession.ClearMatch`, `MultiplayerServices.Shutdown`). Без этого хост закрывает транспорт, клиент получает
+   `ConnectionLost` и висит в «reconnecting…» (п.4). Правка плана 2026-12-02 (перепроверка S10b).
 4. **Временное ожидание при обрыве (до S18b):**
    - клиент `ConnectionLost`: состояние **не** сбрасывать; показать «Connection lost — reconnecting…»; `Reconnect(resume)`
      каждые 5 с с `ResumeInfo { LastAppliedCanonSeq, ActiveLeaseId = myLease?.LeaseId, PendingSubmissionId = pending?.SubmissionId }`.

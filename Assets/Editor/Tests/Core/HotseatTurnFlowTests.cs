@@ -10,6 +10,7 @@ using Game.Turns;
 using Game.UI;
 using NUnit.Framework;
 using UnityEngine;
+using static Game.EditorTests.TurnTestKit;
 
 namespace Game.EditorTests
 {
@@ -41,15 +42,13 @@ namespace Game.EditorTests
             VisionSystem.ShowFinishedMatch = previousReveal;
         }
 
-        private static PlayerSetupData Human(string id) => new PlayerSetupData { PlayerId = id, Nickname = id, IsHuman = true };
         private static PlayerSetupData Ai(string id) => new PlayerSetupData { PlayerId = id, Nickname = id };
 
         private GameTurnController Controller()
         {
-            go = new GameObject("hotseat turn test");
-            // Unconfigured reward UI: the controller does not attach a live profile writer.
-            go.AddComponent<Game.UI.CollectionRewardUI>();
-            return go.AddComponent<GameTurnController>();
+            GameTurnController turns = TurnTestKit.BareController("hotseat turn test");
+            go = turns.gameObject;
+            return turns;
         }
 
         [Test] public void FirstHumanFallingPublishesNothingAndTheOtherHumansWinIsTheReward()

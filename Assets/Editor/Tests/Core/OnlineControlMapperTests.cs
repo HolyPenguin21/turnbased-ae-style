@@ -2,14 +2,13 @@
 using Game.Multiplayer;
 using Game.Players;
 using NUnit.Framework;
+using static Game.EditorTests.TurnTestKit;
 
 namespace Game.EditorTests
 {
     // S05: online roles from the roster — the local player's human is LocalHuman, other humans RemoteHuman.
     public sealed class OnlineControlMapperTests
     {
-        private static PlayerSetupData Human(string id) => new PlayerSetupData { PlayerId = id, Nickname = id, IsHuman = true };
-
         [Test] public void MapsByLocalId()
         {
             var a = Human("a"); var b = Human("b"); var c = Human("c"); var d = new PlayerSetupData { PlayerId = "d" };

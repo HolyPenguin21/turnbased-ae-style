@@ -109,8 +109,8 @@ namespace Game.Multiplayer
    ```text
    result = TryAccept(e, validation, out source, out err, hostRollback)   // вся проверка ДО очистки сцены, с режимом вызывающего
    IgnoredDuplicate → return                                    // при hostRollback не возникает
-   Rejected → как в ApplyByReload (S10b шаг 4): hostRollback → LogError + OnRestoreFailed (не throw); иначе CanonRequest
-              (один раз на номер, уточнение S10b); return
+   Rejected → OnRejected(e, err, hostRollback); return      // общая ветка S10b: hostRollback → LogError + OnRestoreFailed
+              (не throw); иначе RequestCanon один раз на номер
    if (!CanApplyInPlace(out why)) → ApplyByReload(e, mayAct, validation, hostRollback); return
    SceneLoadCurtain: затемнение 0.15 с без картинки (существующий API кривой затемнения; без нового UI)
    try:

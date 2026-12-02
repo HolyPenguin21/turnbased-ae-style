@@ -8,6 +8,7 @@ using Game.Turns;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using static Game.EditorTests.TurnTestKit;
 
 namespace Game.EditorTests
 {
@@ -35,14 +36,12 @@ namespace Game.EditorTests
             GameSession.Players = previousPlayers; LocalSeat.Reset(); VisionSystem.CurrentViewer = null;
         }
 
-        private static PlayerSetupData Human(string id) => new PlayerSetupData { PlayerId = id, Nickname = id, IsHuman = true };
-
         private GameTurnController Controller()
         {
             if (go != null) UnityEngine.Object.DestroyImmediate(go);
-            go = new GameObject("online resume test");
-            go.AddComponent<Game.UI.CollectionRewardUI>();
-            return go.AddComponent<GameTurnController>();
+            GameTurnController turns = TurnTestKit.BareController("online resume test");
+            go = turns.gameObject;
+            return turns;
         }
 
         // Round 2, order b → a; index 0 = b (remote), 1 = a (local).

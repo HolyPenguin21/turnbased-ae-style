@@ -90,8 +90,9 @@ Dev-платформа (`Assets/Scripts/Net/Dev/`, этап S03) заменяе�
   `[MP] coordinator <hash> attached to <controller hash>` (хеш координатора один на матч, хеш контроллера каждый раз новый);
   у хоста — `[MP] Canon <n> published: turn of <ник>`.
 - Отладочная ошибка восстановления (только development-сборка и редактор): `PlayerPrefs` `mp.debug.failNextRestore` = `1` —
-  следующее восстановление один раз бросает исключение и ключ сбрасывается; у клиента в логе `CanonRequest after a failed
-  restore`, следующий канон применяется (S10b §8).
+  следующее восстановление один раз бросает исключение и ключ сбрасывается; у клиента в логе `[MP] CanonRequest (failed
+  restore), last applied <n>`, следующий канон применяется (S10b §8). Отклонённый входящий канон даёт
+  `[MP] CanonRequest (rejected canon), …` (один раз на номер).
 
 ## 7. Если не соединяется
 | Симптом | Причина / что сделать |

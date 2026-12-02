@@ -36,9 +36,7 @@ namespace Game.EditorTests
 
         private static GameTurnController Controller(ITurnAuthority authority)
         {
-            var go = new GameObject("restore failure test");
-            go.AddComponent<Game.UI.CollectionRewardUI>();
-            var turns = go.AddComponent<GameTurnController>();
+            GameTurnController turns = TurnTestKit.BareController("restore failure test");
             turns.TurnAuthority = authority;
             return turns;
         }

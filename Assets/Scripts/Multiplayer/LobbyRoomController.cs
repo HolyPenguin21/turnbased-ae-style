@@ -160,7 +160,7 @@ namespace Game.Multiplayer
         {
             if (detached) return;
             if (host != null) host.Broadcast(new Disconnect { Reason = DisconnectReason.HostLeft, Text = "The host left" });
-            else if (client.State == ClientState.Connected) client.Send(new Disconnect { Reason = DisconnectReason.Normal, Text = "Left" });
+            else MultiplayerServices.SendLeaving(client);
             Detach();
             lobby.Leave();
         }
