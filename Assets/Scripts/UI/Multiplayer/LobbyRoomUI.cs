@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace Game.UI
 {
     // The lobby room window (S08, UI_Assembly §2): four slot rows, the host's settings, the lobby chat (docked), Ready,
-    // Start (host; the launch is S09) and Leave. The logic is LobbyRoomController's; this window redraws from its
+    // Start (host: OnlineMatchLauncher, S09) and Leave. The logic is LobbyRoomController's; this window redraws from its
     // state. Leave: a client leaves at once; the host confirms "Close the lobby for everyone?". When the room ends
     // without the player (host left, connection lost, kicked) onClosed gets the reason; after the player's own
     // Leave it gets null.
@@ -50,7 +50,7 @@ namespace Game.UI
             if (leaveButton != null) leaveButton.onClick.AddListener(OnLeaveClicked);
             if (inviteButton != null) inviteButton.onClick.AddListener(OnInviteClicked);
             if (readyButton != null) readyButton.onClick.AddListener(OnReadyClicked);
-            if (startButton != null) startButton.onClick.AddListener(() => room?.RequestStart());
+            if (startButton != null) startButton.onClick.AddListener(OnStartClicked);
             if (leaveConfirmYesButton != null) leaveConfirmYesButton.onClick.AddListener(LeaveNow);
             if (leaveConfirmNoButton != null) leaveConfirmNoButton.onClick.AddListener(CloseConfirm);
         }
@@ -64,6 +64,7 @@ namespace Game.UI
             room = new LobbyRoomController(lobby, new GameLobbyRuleHooks(gameConfig), hosted);
             room.Changed += OnChanged;
             room.Closed += OnRoomClosed;
+            room.MatchStarting += OnMatchStarting;
             onClosed = closed;
             drawnVersion = -1;
             drawnSettings = null;
@@ -211,6 +212,24 @@ namespace Game.UI
 
         private void OnRoomClosed(string reason) => Close(reason);
 
+        // Host: everyone gets MatchStart and the Game scene loads; a refusal before anything was sent stays in the room.
+        private void OnStartClicked()
+        {
+            if (room == null || !room.IsHost) return;
+            string error = null;
+            if (room.TryStart(lobby => OnlineMatchLauncher.StartAsHost(lobby, config, out error)))
+            {
+                if (error != null) Close(error);   // the host's own start failed after MatchStart: the session is closed
+            }
+            else ShowRefusal(error);
+        }
+
+        // Client: the host started; the Game scene loads (or the reason this machine cannot join is shown).
+        private void OnMatchStarting(MatchStart message)
+        {
+            if (!OnlineMatchLauncher.OnMatchStart(message, config, out string error)) Close(error);
+        }
+
         private void Close(string reason)
         {
             if (!IsShowing) return;
@@ -254,7 +273,8 @@ namespace Game.UI
             {
                 room.Changed -= OnChanged;
                 room.Closed -= OnRoomClosed;
-                if (MultiplayerServices.IsInitialized) room.Leave();
+                room.MatchStarting -= OnMatchStarting;
+                if (MultiplayerServices.IsInitialized) room.Leave();   // nothing once the match took the session
             }
             room = null;
             onClosed = null;

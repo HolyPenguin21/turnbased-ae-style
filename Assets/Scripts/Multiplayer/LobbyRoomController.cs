@@ -14,12 +14,12 @@ namespace Game.Multiplayer
     // broadcasts LobbyStateMsg, keeps the session's capacity (people + open slots) and updates the platform lobby.
     // A client shows the host's state and sends its actions as LobbyIntentMsg. Leaving says goodbye on the session
     // (host: Disconnect(HostLeft) to everyone; client: Disconnect(Normal)) before LobbyController.Leave closes it.
+    // Starting the match (S09) hands the session over to the match: the room goes idle without leaving it.
     public sealed class LobbyRoomController
     {
         public const string HostClosedText = "The host closed the lobby.";
         public const string ConnectionLostText = "Connection to the host was lost.";
         public const string KickedText = "You were removed from the lobby.";
-        public const string StartRequestedLog = "[MP] Start requested";   // the launch itself is S09
 
         private readonly LobbyController lobby;
         private readonly ILobbyRuleHooks hooks;
@@ -58,6 +58,7 @@ namespace Game.Multiplayer
                 client = MultiplayerServices.Client ?? throw new InvalidOperationException("No client session.");
                 client.Subscribe<LobbyStateMsg>(OnState);
                 client.Subscribe<RosterUpdate>(OnRoster);
+                client.Subscribe<MatchStart>(OnMatchStart);
                 client.HostLeft += OnHostLeft;
                 client.ConnectionLost += OnConnectionLost;
             }
@@ -76,6 +77,8 @@ namespace Game.Multiplayer
         public event Action Changed;
         // The room ended without this player choosing to leave (host left, connection lost, kicked); the text says why.
         public event Action<string> Closed;
+        // Client: the host started the match; the room is already idle (the launch is OnlineMatchLauncher.OnMatchStart).
+        public event Action<MatchStart> MatchStarting;
 
         // The local player's action: the host applies it here, a client sends it. false + error when the host refuses.
         public bool Send(LobbyIntent intent, out string error)
@@ -125,11 +128,16 @@ namespace Game.Multiplayer
             return LobbyRules.CanStart(state, out reason);
         }
 
-        // Host's Start: checked here; the launch is S09.
-        public void RequestStart()
+        // Host's Start: launch gets the room's state (with the humans' decks) and says whether the match went ahead;
+        // then the room goes idle without leaving the session (no more kicks of the lost, state broadcasts or lobby
+        // data). A launch that sent nothing leaves the room as it was.
+        public bool TryStart(Func<LobbyState, bool> launch)
         {
-            if (host == null || detached || !CanStart(out _)) return;
-            Debug.Log(StartRequestedLog);
+            if (launch == null) throw new ArgumentNullException(nameof(launch));
+            if (host == null || detached || !CanStart(out _)) return false;
+            if (!launch(state)) return false;
+            Detach();
+            return true;
         }
 
         // Round trip to the host in ms; -1 when unknown (and for the host itself).
@@ -236,6 +244,13 @@ namespace Game.Multiplayer
             state = msg.State.ToState();
             Version++;
             Changed?.Invoke();
+        }
+
+        private void OnMatchStart(MatchStart msg, NetPeerId from)
+        {
+            if (detached) return;
+            Detach();
+            MatchStarting?.Invoke(msg);
         }
 
         private void OnRoster(RosterUpdate msg, NetPeerId from)
