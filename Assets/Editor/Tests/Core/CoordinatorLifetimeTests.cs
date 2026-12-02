@@ -22,9 +22,7 @@ namespace Game.EditorTests
         // EditMode runs no OnEnable/OnDisable for a plain MonoBehaviour: the scene lifecycle is invoked explicitly.
         private static GameTurnController Enabled(string name)
         {
-            var go = new GameObject(name);
-            go.AddComponent<Game.UI.CollectionRewardUI>();
-            var turns = go.AddComponent<GameTurnController>();
+            GameTurnController turns = TurnTestKit.BareController(name);
             typeof(GameTurnController).GetMethod("OnEnable", InstanceMethod).Invoke(turns, null);
             return turns;
         }
@@ -36,8 +34,7 @@ namespace Game.EditorTests
         {
             NetMatchContext.Begin(OnlineTurnTestKit.MatchId, "a", null, isHost: true);
             var coordinator = new OnlineTurnCoordinator(kit.Host, null);
-            NetMatchContext.TurnCoordinator = coordinator;
-            TurnAuthoritySlot.Set(coordinator);
+            NetMatchContext.UseTurnCoordinator(coordinator);
             return coordinator;
         }
 

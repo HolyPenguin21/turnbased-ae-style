@@ -52,9 +52,8 @@ namespace Game.Multiplayer
             host.MaxMembers = host.Roster.Count;   // nobody new joins a running match; a return keeps its token
             MultiplayerServices.Platform?.Lobbies.SetData("state", "ingame");
             if (OnMatchStart(start, config, out error)) return true;
-            host.Broadcast(new MatchAborted { Reason = AbortReason.Error, Text = error });
-            MultiplayerServices.EndSession();
-            MultiplayerServices.Platform?.Lobbies.Leave();
+            MultiplayerServices.BroadcastMatchError(host, error);
+            MultiplayerServices.EndSessionAndLeaveLobby();
             return true;
         }
 
@@ -75,11 +74,8 @@ namespace Game.Multiplayer
             GameSession.ClearMatch();
             if (!isHost)
             {
-                ClientSession client = MultiplayerServices.Client;
-                if (client.State == ClientState.Connected)
-                    client.Send(new Disconnect { Reason = DisconnectReason.Normal, Text = "Left" });
-                MultiplayerServices.EndSession();
-                MultiplayerServices.Platform?.Lobbies.Leave();
+                MultiplayerServices.SendLeaving(MultiplayerServices.Client);
+                MultiplayerServices.EndSessionAndLeaveLobby();
             }
             return false;
         }
@@ -105,9 +101,7 @@ namespace Game.Multiplayer
             NetMatchContext.Begin(message.MatchId, localId, peers, isHost);
             // The match's one turn coordinator, before any scene of the match exists (S10b): it outlives every reload
             // for a canon; NetMatchContext.End disposes it.
-            var coordinator = new OnlineTurnCoordinator();
-            NetMatchContext.TurnCoordinator = coordinator;
-            Game.Turns.TurnAuthoritySlot.Set(coordinator);
+            NetMatchContext.UseTurnCoordinator(new OnlineTurnCoordinator());
             OnlineControlMapper.Apply(players, localId);
             if (!GameSession.TryPrepareOnlineMatch(players, config, message.MatchId, out error)) return false;
             // After the prepare: a new launch clears every map condition (as CampaignMatchBridge does it).

@@ -144,6 +144,24 @@ namespace Game.Multiplayer
             finally { CloseSession(); }
         }
 
+        // This machine leaves the launch or the match but keeps the platform: the session closes, the platform lobby is left.
+        internal static void EndSessionAndLeaveLobby()
+        {
+            EndSession();
+            platform?.Lobbies.Leave();
+        }
+
+        // The goodbyes of a session, one wording for the lobby, the launch, the placement and the turn flow: a client
+        // tells the host it leaves (only while still connected); the host tells everyone the match stopped on an error.
+        internal static void SendLeaving(ClientSession client)
+        {
+            if (client != null && client.State == ClientState.Connected)
+                client.Send(new Disconnect { Reason = DisconnectReason.Normal, Text = "Left" });
+        }
+
+        internal static void BroadcastMatchError(HostSession session, string text) =>
+            session?.Broadcast(new MatchAborted { Reason = AbortReason.Error, Text = text });
+
         // Closes the chat, the session and its transport (EndSession), leaves the lobby and releases the platform.
         // No-op when not initialized.
         public static void Shutdown()

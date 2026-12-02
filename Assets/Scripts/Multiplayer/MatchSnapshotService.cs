@@ -102,24 +102,7 @@ namespace Game.Multiplayer
             GameConfig config = SceneConfiguration();
             AcceptResult result = TryAccept(e, validation, config, out IMatchRestoreSource source, out string error, hostRollback);
             if (result == AcceptResult.IgnoredDuplicate) return;
-            if (result == AcceptResult.Rejected)
-            {
-                if (hostRollback)
-                {
-                    // The host's own canon passed these checks before: a code error. The host never asks for a canon.
-                    Debug.LogError("[MP] host rollback rejected: " + error);
-                    ReportFailure(new InvalidOperationException(error));
-                    return;
-                }
-                Debug.LogWarning("[MP] Canon " + (e != null ? e.CanonSeq : 0) + " rejected: " + error);
-                // Asked once per canon: the host answers with its last canon, which would fail here again and again.
-                if (e == null || e.CanonSeq != lastRejectedSeq)
-                {
-                    if (e != null) lastRejectedSeq = e.CanonSeq;
-                    MultiplayerServices.Client?.Send(new CanonRequest { LastKnownSeq = LastAppliedCanonSeq });
-                }
-                return;
-            }
+            if (result == AcceptResult.Rejected) { OnRejected(e, error, hostRollback); return; }
             BeginApply(e.CanonSeq);
             if (!GameSession.TryPrepareRestore(source, config, out error, e.Phase, mayAct))
             {
@@ -156,6 +139,7 @@ namespace Game.Multiplayer
             LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, seq);
             CanonApplied?.Invoke(seq);
         }
+        }
 
         // The online state of the service: only from NetMatchContext.End.
         internal static void ResetSession()
@@ -165,6 +149,32 @@ namespace Game.Multiplayer
             lastRejectedSeq = 0;
             LastPublished = null;
             LastAppliedCanonSeq = 0;
+        }
+
+        // A client asks the host for its last canon (the host answers only when it has a newer one). The one sender of
+        // CanonRequest: a rejected canon here, a failed restore in the coordinator.
+        internal static void RequestCanon(ClientSession client, string why)
+        {
+            if (client == null) return;
+            Debug.Log("[MP] CanonRequest (" + why + "), last applied " + LastAppliedCanonSeq);
+            client.Send(new CanonRequest { LastKnownSeq = LastAppliedCanonSeq });
+        }
+
+        // An envelope that failed its checks: the handling of every apply (ApplyByReload now, the in-place apply of S12).
+        private static void OnRejected(MatchSnapshotEnvelope e, string error, bool hostRollback)
+        {
+            if (hostRollback)
+            {
+                // The host's own canon passed these checks before: a code error. The host never asks for a canon.
+                Debug.LogError("[MP] host rollback rejected: " + error);
+                ReportFailure(new InvalidOperationException(error));
+                return;
+            }
+            Debug.LogWarning("[MP] Canon " + (e != null ? e.CanonSeq : 0) + " rejected: " + error);
+            // Asked once per canon: the host answers with its last canon, which would fail here again and again.
+            if (e != null && e.CanonSeq == lastRejectedSeq) return;
+            if (e != null) lastRejectedSeq = e.CanonSeq;
+            RequestCanon(MultiplayerServices.Client, "rejected canon");
         }
 
         // A failure after the envelope's checks goes to the authority; one that nobody takes over ends the match the way

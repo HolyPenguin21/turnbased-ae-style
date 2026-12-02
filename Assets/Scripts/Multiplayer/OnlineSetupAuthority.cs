@@ -227,17 +227,14 @@ namespace Game.Multiplayer
         // session and the platform lobby are closed.
         private void Abort(string reason, bool tellOthers)
         {
-            if (host != null && tellOthers && pendingAbort == null)
-                host.Broadcast(new MatchAborted { Reason = AbortReason.Error, Text = reason });
+            if (tellOthers && pendingAbort == null) MultiplayerServices.BroadcastMatchError(host, reason);
             if (setup == null) { pendingAbort = reason; return; }   // this scene is still loading: OnSetupReady ends it
             finished = true;
             Unsubscribe();
-            if (client != null && client.State == ClientState.Connected)
-                client.Send(new Disconnect { Reason = DisconnectReason.Normal, Text = "Left" });
+            MultiplayerServices.SendLeaving(client);
             HidePopup();
             setup.AbortLaunch(reason);
-            MultiplayerServices.EndSession();
-            MultiplayerServices.Platform?.Lobbies.Leave();
+            MultiplayerServices.EndSessionAndLeaveLobby();
         }
 
         private void Unsubscribe()

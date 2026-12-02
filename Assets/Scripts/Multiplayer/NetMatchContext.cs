@@ -26,9 +26,17 @@ namespace Game.Multiplayer
         // False only while a scene reload for a canon must keep the online match (S10b); End resets it to true.
         public static bool EndsWithSession { get; set; } = true;
 
-        // The one turn coordinator of the online match (S10b): OnlineMatchLauncher creates it before the Game scene,
-        // End disposes it. Scene reloads for canons keep it.
-        public static OnlineTurnCoordinator TurnCoordinator { get; set; }
+        // The one turn coordinator of the online match (S10b): OnlineMatchLauncher creates it before the Game scene
+        // (UseTurnCoordinator), End disposes it. Scene reloads for canons keep it.
+        public static OnlineTurnCoordinator TurnCoordinator { get; private set; }
+
+        // The match's coordinator becomes its turn authority too: the one place both are set (End clears both).
+        public static void UseTurnCoordinator(OnlineTurnCoordinator coordinator)
+        {
+            if (coordinator == null) throw new ArgumentNullException(nameof(coordinator));
+            TurnCoordinator = coordinator;
+            TurnAuthoritySlot.Set(coordinator);
+        }
 
         public static NetPeerId PeerOf(PlayerSetupData player) =>
             player?.PlayerId != null && peersByPlayer.TryGetValue(player.PlayerId, out NetPeerId peer) ? peer : NetPeerId.None;

@@ -93,11 +93,7 @@ namespace Game.Multiplayer
             if (host != null) return Abort(HostRestoreFailedText);
             if (++clientFailures >= MaxClientFailures) return Abort(ClientRestoreFailedText);
             if (deferred != null) ApplyDeferred();
-            else
-            {
-                Debug.Log("[MP] CanonRequest after a failed restore (last applied " + MatchSnapshotService.LastAppliedCanonSeq + ")");
-                client.Send(new CanonRequest { LastKnownSeq = MatchSnapshotService.LastAppliedCanonSeq });
-            }
+            else MatchSnapshotService.RequestCanon(client, "failed restore");
             return true;
         }
 
@@ -139,8 +135,8 @@ namespace Game.Multiplayer
         private bool Abort(string text)
         {
             Debug.LogWarning("[MP] Match aborted: " + text);
-            if (host != null) host.Broadcast(new MatchAborted { Reason = AbortReason.Error, Text = text });
-            else if (client.State == ClientState.Connected) client.Send(new Disconnect { Reason = DisconnectReason.Normal, Text = "Left" });
+            MultiplayerServices.BroadcastMatchError(host, text);
+            MultiplayerServices.SendLeaving(client);
             NetMatchContext.EndsWithSession = true;
             MultiplayerServices.Shutdown();
             return false;
