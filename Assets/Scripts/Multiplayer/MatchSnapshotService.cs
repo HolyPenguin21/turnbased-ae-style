@@ -143,16 +143,17 @@ namespace Game.Multiplayer
             NetMatchContext.EndsWithSession = false;
         }
 
-        // The end of an apply. success: the canon is this machine's last applied one (Max: a host's return to an older
-        // canon never lowers it), the online match ends with the session again, CanonApplied. Failure only clears the
-        // pending number: the match goes on (EndsWithSession stays false until the next completed apply or an abort).
+        // The end of an apply: no reload is in flight any more, so the online match ends with the session again (a later
+        // exit through the menu must end it; owner's answer 2026-12-02). success: the canon is this machine's last applied
+        // one (Max: a host's return to an older canon never lowers it) and CanonApplied. Failure leaves LastAppliedCanonSeq:
+        // the match goes on (nothing clears it until the next apply or an exit).
         internal static void EndApply(bool success)
         {
             long seq = pendingSeq;
             pendingSeq = 0;
+            NetMatchContext.EndsWithSession = true;
             if (!success || seq == 0) return;
             LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, seq);
-            NetMatchContext.EndsWithSession = true;
             CanonApplied?.Invoke(seq);
         }
 

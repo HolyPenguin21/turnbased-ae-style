@@ -52,13 +52,16 @@ namespace Game.EditorTests
             kit.Pump();
             Assert.That(requests, Is.EqualTo(new[] { 0L }));
             Assert.That(MatchSnapshotService.IsApplying, Is.False);
-            Assert.That(NetMatchContext.EndsWithSession, Is.False, "the match goes on after a failure that was taken over");
+            Assert.That(NetMatchContext.IsOnline, Is.True, "the match goes on after a failure that was taken over");
+            Assert.That(NetMatchContext.EndsWithSession, Is.True, "no reload in flight: an exit through the menu ends the online match");
             Assert.That(MatchSnapshotService.LastAppliedCanonSeq, Is.Zero);
 
             Assert.That(Fail("second failure"), Is.True);
             kit.Pump();
             Assert.That(requests.Count, Is.EqualTo(2));
 
+            MatchSnapshotService.BeginApply(4);
+            Assert.That(NetMatchContext.EndsWithSession, Is.False, "an apply in flight keeps the match across the reload");
             Assert.That(Fail("third failure"), Is.False, "three failures in a row: the client leaves the match");
             Assert.That(NetMatchContext.EndsWithSession, Is.True);
         }
