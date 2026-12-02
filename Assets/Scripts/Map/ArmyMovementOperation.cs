@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Game.Aviation;
+using Game.Core;
 using Game.HexGrid;
 using Game.Players;
 
@@ -96,6 +97,7 @@ namespace Game.Map
         {
             from = CurrentHex; to = CurrentHex;
             if (Result != null) return false;
+            if (GameSession.FinalResult.HasValue) { Cancel(); return false; }
             if (!NextStep(out HexCoord next, out int cost)) { SettleCore(); return false; }
             using (VisionSystem.BeginMutation())
             {
@@ -145,7 +147,8 @@ namespace Game.Map
                 VisionSystem.PublishAfterMutation(Completed, Result);
             }
         }
-        private bool EligibleForArrival() => army.Members.Count > 0 && ReferenceEquals(owner, army.Owner)
+        private bool EligibleForArrival() => !GameSession.FinalResult.HasValue
+            && army.Members.Count > 0 && ReferenceEquals(owner, army.Owner)
             && (!registered || ArmyRegistry.IsRegistered(army)) && army.Hex.Equals(CurrentHex);
 
         public IEnumerator Run(Func<HexCoord, IEnumerator> animate,
@@ -165,6 +168,7 @@ namespace Game.Map
                     if (!IsBusy) yield break;
                     if (animate != null) yield return animate(to);
                     if (!IsBusy) yield break;
+                    if (GameSession.FinalResult.HasValue) { Cancel(); yield break; }
                     if (!Eligible) { SettleCore(); yield break; }
                     entered?.Invoke(from, to);
                     if (!IsBusy) yield break;
@@ -176,7 +180,7 @@ namespace Game.Map
                         var outcome = reaction; reaction = null;
                         if (!IsBusy) yield break;
                         if (!Eligible) { SettleCore(); yield break; }
-                        if (outcome?.Cancelled == true) { Cancel(); yield break; }
+                        if (outcome?.Cancelled == true || GameSession.FinalResult.HasValue) { Cancel(); yield break; }
                         if (outcome != null && outcome.StopMovement) { SettleCore(); yield break; }
                     }
                     Phase = ArmyMovementPhase.Moving;

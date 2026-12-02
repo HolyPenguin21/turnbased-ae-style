@@ -137,7 +137,8 @@ namespace Game.Ai
     public static class AiTurnController
     {
 
-        public static IEnumerator RunTurn(PlayerSetupData player, AiTurnContext ctx, Action onDone)
+        public static IEnumerator RunTurn(PlayerSetupData player, AiTurnContext ctx, Action onDone,
+            Func<bool> canContinue = null)
         {
             if (player == null || ctx == null)
             {
@@ -180,7 +181,7 @@ namespace Game.Ai
             Game.Combat.WorthIt.EstimateCacheStats battleStats = default;
             var frames = new AiTurnFrameStats(player.Nickname);
             IEnumerator cachedTurn = RunEstimateCachedTimed(Game.Ai.V2.Pipeline.RunTurn(player, root, hand, ctx),
-                stats => battleStats = stats, frames);
+                stats => battleStats = stats, frames, canContinue);
             using ((IDisposable)cachedTurn)
                 while (cachedTurn.MoveNext())
                     yield return cachedTurn.Current;
@@ -192,8 +193,9 @@ namespace Game.Ai
                 AiDebugLog.Write($"[AI][Timing] {player.Nickname}: scopes {frames.Scopes}");
             // Final safety boundary: the turn-scoped simulation cache is already closed, all
             // pipeline cleanup is complete, and only the handoff callback remains.
+            if (canContinue?.Invoke() == false) yield break;
             yield return ctx.WaitAtObserverActionBoundary();
-            onDone?.Invoke();
+            if (canContinue?.Invoke() != false) onDone?.Invoke();
             yield break;
         }
 
@@ -205,7 +207,8 @@ namespace Game.Ai
         // resume to the next yield is exactly one frame of AI work (`frames` records it; waits
         // and engine frames are excluded). Diagnostics only — nothing reads it back.
         internal static IEnumerator RunEstimateCachedTimed(IEnumerator turn,
-            Action<Game.Combat.WorthIt.EstimateCacheStats> completed, AiTurnFrameStats frames)
+            Action<Game.Combat.WorthIt.EstimateCacheStats> completed, AiTurnFrameStats frames,
+            Func<bool> canContinue = null)
         {
             using (Game.Combat.WorthIt.OpenEstimateCacheScope())
             {
@@ -215,7 +218,7 @@ namespace Game.Ai
                 if (frames != null) Game.Core.ScopeTiming.Begin();
                 try
                 {
-                    while (pending.Count > 0)
+                    while (pending.Count > 0 && canContinue?.Invoke() != false)
                     {
                         IEnumerator active = pending.Peek();
                         if (!active.MoveNext())

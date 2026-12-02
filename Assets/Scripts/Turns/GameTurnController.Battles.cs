@@ -18,7 +18,7 @@ namespace Game.Turns
     {
         private IEnumerator ResolveDelayedBattlesThen(Action onDone)
         {
-            while (true)
+            while (!_gameOver)
             {
                 // Once every EXPLICITLY delayed battle has drained, sweep the whole map for
                 // anything still left contested — per the user's own call, "no stealth yet"
@@ -49,7 +49,7 @@ namespace Game.Turns
 
                 yield return RunCommittedBattle(battle);
             }
-            onDone();
+            if (!_gameOver) onDone();
         }
 
         // One committed pairing, from the reveal to the closed battle screen: the round-end drain

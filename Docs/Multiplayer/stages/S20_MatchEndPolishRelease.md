@@ -65,7 +65,9 @@ namespace Game.Multiplayer
 2. **Экран награды у выбывшего** (`CollectionRewardUI`): онлайн `returnToMenu` не завершает матч для других; кнопки «Watch»
    (остаться наблюдателем: туман — свой последний; Q2 по умолчанию) и «Leave» (`MultiplayerServices.Shutdown` → меню).
    У победителя/в конце — как сейчас, затем «Match finished» → меню; хост закрывает лобби.
-3. **Конец матча:** `MatchFinished` → удалить `auto` MP-сейв (S19).
+3. **Конец матча:** после принятия `MatchFinished` удалить `auto` MP-сейв (S19). Показать награду после применения
+   финального снимка (S11b). Подтверждение награды возвращает к осмотру карты. Выход — через меню. Если награда за
+   выбывание получена до общего финала, кнопка продолжения оставляет игрока наблюдателем с собственной перспективой.
 4. **Уведомление «Your turn»** при неактивном окне (`!Application.isFocused`): звук `GameAudioManager` + `WindowAttention.Flash()`
    (`[DllImport("user32.dll")] FlashWindowEx`, окно — `GetActiveWindow`/`FindWindow` по имени продукта).
 5. **Rich presence** (`SteamFriends.SetRichPresence`): `status` = «In lobby (2/4)», «Round 12 — Brynn's turn»; ключ `steam_display`

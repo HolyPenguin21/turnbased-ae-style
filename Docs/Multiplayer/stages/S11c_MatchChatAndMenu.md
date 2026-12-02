@@ -49,12 +49,14 @@
    - Открытое меню **не** держит AI и не ставит матч на паузу для других: в найденном месте удержания добавить условие
      `!Game.Players.LocalSeat.IsOnline`.
 3. **`MatchAborted(HostLeft)` у клиента** → `ClientSession` поднимает `HostLeft` (подписаться в `ClientSession`, S02 шаг 5) →
-   сообщение «The host left the match» → выход в меню.
+   до получения финального снимка показать «The host left the match» и вернуться в меню. После получения снимка
+   оставить финальную карту, закрыть сетевую сессию и сохранить локальный выход через меню. Хост при выходе после
+   финала завершает отправку `MatchFinished` по §3.10 протокола.
 4. **Временное ожидание при обрыве (до S18b):**
    - клиент `ConnectionLost`: состояние **не** сбрасывать; показать «Connection lost — reconnecting…»; `Reconnect(resume)`
      каждые 5 с с `ResumeInfo { LastAppliedCanonSeq, ActiveLeaseId = myLease?.LeaseId, PendingSubmissionId = pending?.SubmissionId }`.
    - хост `MemberLost(peer)`: если это арендатор — `popupPanel.ShowForOther(player, "Connection lost — waiting")`; ждать без таймера.
-   - хост `MemberReturned(peer, resume)`: если матч окончен → только `MatchFinished` (`TrySendFinished`, S11b), дальше ничего;
+   - хост `MemberReturned(peer, resume)`: если матч окончен → `MatchFinished` с финальным снимком (`TrySendFinished`, S11b), дальше ничего;
      если `resume.PendingSubmissionId != null` → ничего не слать (клиент повторит
      `TurnSubmitted`, журнал ответит); если `resume.ActiveLeaseId == активная аренда` → ничего не слать; иначе —
      `CanonUpdate(LastPublished)` и, если он арендатор, новая аренда (как отказ в S11a).
@@ -64,7 +66,7 @@
    ```csharp
    private void OnMemberReturned(NetPeerId peer, ResumeInfo resume)
    {
-       if (TrySendFinished(peer)) return;                                           // матч окончен: только итог (S11b)
+       if (TrySendFinished(peer)) return;                                           // итог с финальным снимком (S11b)
        var player = NetMatchContext.PlayerOf(peer);
        var lease = journal.Active;
        bool isHolder = lease != null && lease.PlayerId == player?.PlayerId;
@@ -99,7 +101,7 @@
 | `ReconnectInterimTests.PendingSubmissionResentAfterReconnect` (Loopback) | клиент сдал ход, обрыв до `TurnAccepted`, `Reconnect` → тот же `TurnSubmitted` повторно; хост принял один раз |
 | `…AliveLeaseNotOverwritten` | обрыв посреди хода (`ActiveLeaseId` совпадает) → хост не шлёт `CanonUpdate`/`LeaseGranted` |
 | `…RestartedGetsCanonAndLease` | `resume` пустой у арендатора → `CanonUpdate` + новая `LeaseGranted` (после `OnRestoreCompleted` отката хоста, S11a `RegrantLease`) |
-| `…ReturnAfterMatchFinished` | матч окончен финальной сдачей; возвращаются (а) не-арендатор с отставшим `LastAppliedCanonSeq`, (б) арендатор с пустым `resume` → каждому только `MatchFinished`; `CanonUpdate` и `LeaseGranted` не отправлены |
+| `…ReturnAfterMatchFinished` | матч окончен финальной сдачей; возвращаются (а) не-арендатор с отставшим `LastAppliedCanonSeq`, (б) арендатор с пустым `resume` → каждому `MatchFinished` с тем же финальным снимком; `CanonUpdate` и `LeaseGranted` не отправлены |
 UI-тестов нет.
 
 ## 6. Ожидаемый результат

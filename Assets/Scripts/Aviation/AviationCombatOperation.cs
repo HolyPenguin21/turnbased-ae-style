@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Game.Cards;
 using Game.Combat;
+using Game.Core;
 using Game.HexGrid;
 using Game.Map;
 using Game.Players;
@@ -124,7 +125,7 @@ namespace Game.Aviation
             }
             if (mover.Members.Exists(member => AntiAirRules.TryGetRadius(member, out _)))
                 foreach (var request in ResolveGroundAaStep(mover, hex)) yield return request;
-            if (outcome == null || !outcome.IsTerminalStep) yield break;
+            if (GameSession.FinalResult.HasValue || outcome == null || !outcome.IsTerminalStep) yield break;
             var result = new AviationCombatResult();
             var policy = mover.PendingAirStrikePolicy ?? AirStrikePolicy.Standard;
             foreach (var request in ResolveAirStrikeAtCurrentHex(mover, hex, policy, result)) yield return request;
@@ -154,7 +155,7 @@ namespace Game.Aviation
         public IEnumerable<Request> ResolveAaReaction(AaReaction reaction)
         {
             ArmyData airArmy = reaction.AirArmy;
-            if (airArmy == null || airArmy.Members.Count == 0
+            if (GameSession.FinalResult.HasValue || airArmy == null || airArmy.Members.Count == 0
                 || !AntiAirState.CanReact(reaction.AaUnit, airArmy.Id)
                 || !StealthSystem.HasAnyTargetableMember(airArmy, reaction.AaOwner)) yield break;
             HexCoord airHex = airArmy.Controller != null ? airArmy.Controller.CurrentHex : airArmy.Hex;
@@ -222,6 +223,7 @@ namespace Game.Aviation
             {
                 foreach (var aircraft in airArmy.Members.ToList())
                 {
+                    if (GameSession.FinalResult.HasValue) break;
                     if (aircraft.HitPointsCurrent <= 0 || !airArmy.Members.Contains(aircraft)
                         || aircraft.HasAirAttackedThisTurn || airArmy.Members.Count == 0) continue;
                     if (ExplosionAttack.TargetLimit(aircraft.Abilities) > 0)

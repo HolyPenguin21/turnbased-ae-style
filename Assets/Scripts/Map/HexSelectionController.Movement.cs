@@ -265,6 +265,8 @@ namespace Game.Map
         // AiTurnController.MoveArmyRoutine's own cross-file call.
         public BattleStartResult TryBeginBattleAt(HexCoord hex, ArmyData mover)
         {
+            if (turnController?.IsMatchFinished == true)
+                return BattleStartResult.NoContact;
             if (!BattleInitiator.CanInitiateContact(mover))
                 return BattleStartResult.MoverCannotFight;
             if (DelayedBattleRegistry.IsHexPending(hex))
@@ -364,6 +366,8 @@ namespace Game.Map
             bool allowUndefendedBuildingTakeover = true,
             bool allowAiEventExplore = true)
         {
+            if (turnController?.IsMatchFinished == true)
+                return MoveOrderResult.CannotMove;
             if (controller == null || controller.IsMoving || controller.Data?.IsMovementBusy == true)
                 return MoveOrderResult.AlreadyMoving;
 

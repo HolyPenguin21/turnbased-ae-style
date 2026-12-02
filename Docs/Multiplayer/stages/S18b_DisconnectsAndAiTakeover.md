@@ -84,7 +84,7 @@ namespace Game.Ai
    начале хода/решения/боя.
 3. **`OnMemberReturned(peer, resume)`** — строго по трём веткам Protocol.md §3.9 (до разбора канон **не** слать):
    ```text
-   0: TrySendFinished(peer) (S11b) → матч окончен: только MatchFinished, ветки не разбираются, MatchResumed не нужен; return
+   0: TrySendFinished(peer) (S11b) → матч окончен: MatchFinished с финальным снимком, ветки не разбираются, MatchResumed не нужен; return
    B: resume.PendingSubmissionId != null → ничего не слать; клиент повторит TurnSubmitted (журнал S11a ответит; Applying — подождёт)
    A: resume.ActiveLeaseId == активная аренда этого игрока → ничего не слать; аренда та же
    C: иначе → CanonUpdate(LastPublished); если игрок — арендатор → новая аренда (как отказ в S11a)
@@ -98,7 +98,7 @@ namespace Game.Ai
 4. **Клиент при `ConnectionLost`** (расширение S11c): «Connection lost — reconnecting…»; `Reconnect(resume)` каждые 5 с до
    `WaitMs + 30 000`; локальное состояние не сбрасывается; можно продолжать свой ход; End Turn в это время → `pending`
    (уйдёт после возврата, ветка B). Срок истёк → «Could not reconnect» с кнопками «Keep trying» / «Leave».
-   `HostLeft` → «The host left the match» → меню; миграцию владельца Steam-лобби игнорировать.
+   `HostLeft` до получения финального пакета → «The host left the match» → меню. Если финальный пакет принят, оставить карту и выход через меню (§3.10 протокола). Миграцию владельца Steam-лобби игнорировать.
 5. **Оверлей** `DisconnectOverlayUI` (UI_Assembly.md §4): у всех «Waiting for <ник> to reconnect (2:59)»; у хоста кнопки
    «Replace with AI», «Wait 3 more minutes», «Save and quit» (`hostOnlyRoot`); кнопки доступны сразу, по истечении срока —
    выделены (смена цвета/анимация существующим способом).
@@ -177,7 +177,7 @@ namespace Game.Ai
 | `…LeaseHolderReplacedAfterRestore` | арендатор заменён во время своего хода → после восстановления `StartCanon` игрок в `GameSession.Players` (новый объект) имеет `Control == Ai`, рука — `AiHandData`, торговля открыта, ход идёт как AI; старый объект игрока не использовался |
 | `…ReplaceAfterRegrant` (фиктивный применитель с фильтром дубликатов S10a и `LastAppliedCanonSeq` S10b) | отказ → `RegrantLease` (хост применил `e2`, `LastApplied == e2.seq`) → хост выбирает «Replace with AI» → откат хоста **выполнен** (`OnRestoreCompleted` вызван), игрок — AI, `PresentAiTurnStart` вызван один раз; `IgnoredDuplicate` не возникал |
 | `…ReplaceDuringApplyingDeferred` | отправка арендатора в `Applying` → «Replace with AI» → откат не начат; после `OnRestoreCompleted` ход принят, игрок конвертирован как не-арендатор (без отката) |
-| `ReconnectBranchTests.ReturnAfterFinishResultOnly` | матч окончен; возврат с любым `resume` → только `MatchFinished`; нет `CanonUpdate`, `LeaseGranted`, `MatchResumed` |
+| `ReconnectBranchTests.ReturnAfterFinishGetsFinalSnapshot` | матч окончен; возврат с любым `resume` → тот же `MatchFinished` с финальным снимком; нет `CanonUpdate`, `LeaseGranted`, `MatchResumed` |
 | `…TradeOpenedOnStartingTurn` | замена на старте хода → `TradeTurnOpen == true`; первый обмен ресурсов AI проходит; движение/ПВО не сброшены повторно |
 | `…SaveAcceptsReplacedPlayer` | после замены снимок → `Decode` (тип руки = AI при `IsHuman == false`) без ошибок |
 

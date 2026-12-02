@@ -148,7 +148,7 @@ namespace Game.UI
                 if (generation == _attackPresentationGeneration)
                 { _isPresentingAttack = false; _explosionAttackRoutine = null; }
             }
-            if (generation != _attackPresentationGeneration) yield break;
+            if (generation != _attackPresentationGeneration || GameSession.FinalResult.HasValue) yield break;
             // Complete() can remove the spent single-use launcher after the last hit.
             PlayDestroyedCardEffects();
             if (!CheckBattleEnd()) EndTurn();

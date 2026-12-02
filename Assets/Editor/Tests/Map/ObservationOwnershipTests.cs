@@ -11,14 +11,21 @@ namespace Game.EditorTests
     public sealed class ObservationOwnershipTests
     {
         private PlayerSetupData viewer, enemy;
+        private bool previousDebugReveal;
         private readonly HexCoord hex = new HexCoord(1, 0);
         [SetUp] public void SetUp()
         {
             ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); VisionSystem.Configure(null); StealthSystem.Clear();
+            previousDebugReveal = VisionSystem.DebugRevealAll;
+            VisionSystem.DebugRevealAll = false;
             viewer = new PlayerSetupData { PlayerId = "v", IsHuman = true };
             enemy = new PlayerSetupData { PlayerId = "e" };
         }
-        [TearDown] public void TearDown() { ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); StealthSystem.Clear(); }
+        [TearDown] public void TearDown()
+        {
+            ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); StealthSystem.Clear();
+            VisionSystem.DebugRevealAll = previousDebugReveal;
+        }
         private ArmyData Army(PlayerSetupData owner, HexCoord at)
         {
             var army = new ArmyData { Owner = owner, Hex = at };
@@ -87,6 +94,35 @@ namespace Game.EditorTests
             var result = (List<ArmyData>)layout.Invoke(null, new object[] { new List<ArmyData> { neutral }, hex });
             Assert.That(result, Is.Empty);
         }
+        [Test]
+        public void FinishedMapShowsFullyHiddenArmiesWithoutChangingPlayerKnowledge()
+        {
+            var hiddenArmy = Army(enemy, hex);
+            hiddenArmy.Members[0].IsHidden = true;
+            VisionSystem.RestoreState(new VisionState { CurrentViewerId = viewer.PlayerId, Players = {
+                new PlayerVisionState { PlayerId = viewer.PlayerId, Visible = { hex } }
+            } }, _ => viewer);
+            var unvisited = new HexCoord(4, 0);
+            var layout = typeof(HexSelectionController).GetMethod("VisibleForLayout",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            var armies = new List<ArmyData> { hiddenArmy };
+
+            Assert.That(layout.Invoke(null, new object[] { armies, hex }), Is.Empty);
+            VisionSystem.ShowFinishedMatch = true;
+
+            Assert.That(layout.Invoke(null, new object[] { armies, hex }), Is.EqualTo(armies));
+            Assert.That(VisionSystem.IsVisibleToCurrentViewer(unvisited), Is.True);
+            Assert.That(VisionSystem.IsVisitedByCurrentViewer(unvisited), Is.True);
+            Assert.That(VisionSystem.HasEverSeenByCurrentViewer(unvisited), Is.True);
+            Assert.That(VisionSystem.IsVisible(viewer, unvisited), Is.False);
+            Assert.That(StealthSystem.IsHiddenFrom(hiddenArmy.Members[0], viewer), Is.True);
+            Assert.That(VisionSystem.CurrentViewer, Is.SameAs(viewer));
+
+            VisionSystem.Clear();
+            VisionSystem.CurrentViewer = viewer;
+            Assert.That(VisionSystem.IsVisibleToCurrentViewer(unvisited), Is.False);
+        }
+
         [Test] public void NeutralHistoryRoundTripPreservesViewerIsolationAndDoesNotAllocateLiveIds()
         {
             var other = new PlayerSetupData { PlayerId = "v2", IsHuman = true };

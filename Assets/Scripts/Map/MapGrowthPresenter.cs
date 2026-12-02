@@ -133,7 +133,7 @@ namespace Game.Map
 
         internal void OnTurnStateChanged()
         {
-            if (!ReferenceEquals(growthViewer, VisionSystem.CurrentViewer) || growthRevealAll != VisionSystem.DebugRevealAll)
+            if (!ReferenceEquals(growthViewer, VisionSystem.CurrentViewer) || growthRevealAll != VisionSystem.RevealAllForPresentation)
                 RefreshVisibility();
         }
 
@@ -144,7 +144,7 @@ namespace Game.Map
             if (!ReferenceEquals(growthViewer, VisionSystem.CurrentViewer))
                 FinishAnimations();
             growthViewer = VisionSystem.CurrentViewer;
-            growthRevealAll = VisionSystem.DebugRevealAll;
+            growthRevealAll = VisionSystem.RevealAllForPresentation;
             foreach (var entry in observedGrowth.Decorations)
                 RefreshGrowthDecoration(entry, animate: false);
         }
