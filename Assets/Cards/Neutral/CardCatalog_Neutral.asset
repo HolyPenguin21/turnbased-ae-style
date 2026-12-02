@@ -2422,7 +2422,7 @@ MonoBehaviour:
       - AA
       statChanges:
       - stat: 0
-        amount: 5
+        amount: 4
         isOverride: 1
       - stat: 3
         amount: 2
@@ -2582,72 +2582,6 @@ MonoBehaviour:
         amount: 1
         isOverride: 0
   - id: 48
-    authoredKey: neutral.equipment.infantry.grenade-launcher
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Grenade Launcher
-    art: {fileID: 21300000, guid: dd7edec085e6c0748879d534d5e959a2, type: 3}
-    detailArt: {fileID: 21300000, guid: 9edc5f0bf53fe324295ac72f42c29ed9, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 1
-      tech: 1
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 03000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - Splash
-      statChanges:
-      - stat: 0
-        amount: 5
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 49
     authoredKey: neutral.equipment.vehicle.assault-conversion-kit
     deckPointCost: 2
     deckCopyLimit: 1
@@ -2701,7 +2635,7 @@ MonoBehaviour:
       - stat: 4
         amount: 2
         isOverride: 0
-  - id: 50
+  - id: 49
     authoredKey: neutral.equipment.bio.flamer
     deckPointCost: 2
     deckCopyLimit: 1
@@ -2767,6 +2701,72 @@ MonoBehaviour:
         isOverride: 1
       - stat: 3
         amount: 1
+        isOverride: 1
+  - id: 50
+    authoredKey: neutral.equipment.vehicle.aa-mount
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: AA Mount
+    art: {fileID: 21300000, guid: 11e702606ce730b4fa767759656cb1eb, type: 3}
+    detailArt: {fileID: 21300000, guid: e7b8a3e3d2af8ad43acdc5505b30194e, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 1
+      tech: 1
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 4
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 0400000005000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - AA
+      statChanges:
+      - stat: 0
+        amount: 5
+        isOverride: 1
+      - stat: 3
+        amount: 2
         isOverride: 1
   - id: 51
     authoredKey: neutral.equipment.armored.artillery-cannon
@@ -2968,255 +2968,6 @@ MonoBehaviour:
         amount: 1
         isOverride: 0
   - id: 54
-    authoredKey: neutral.equipment.mechanical.reactive-armor
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Reactive Armor
-    art: {fileID: 21300000, guid: 8335c56dd784e504c8815731ab581383, type: 3}
-    detailArt: {fileID: 21300000, guid: 56d7550ef8e75544bbedff2675ffe4e3, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 0
-      materials: 2
-      tech: 1
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 01000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities: []
-      addAbilities: []
-      statChanges:
-      - stat: 1
-        amount: 2
-        isOverride: 0
-  - id: 55
-    authoredKey: neutral.equipment.armored.at-vh-launcher
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: AT VH Launcher
-    art: {fileID: 21300000, guid: 8ef91b58941520d4eb693ce10497b537, type: 3}
-    detailArt: {fileID: 21300000, guid: 1106f2a06fa57dc45b4267b74bcb9270, type: 3}
-    faction: 3
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 1
-      tech: 3
-    requiredBuildingAbility: Barracks
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 4
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 0
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 04000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - Hyperkinetic
-      statChanges:
-      - stat: 0
-        amount: 7
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 56
-    authoredKey: neutral.equipment.infantry.incendiary-rifle
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Incendiary Rifle
-    art: {fileID: 21300000, guid: bea0a2a40d3756648ac17ee793e3c62d, type: 3}
-    detailArt: {fileID: 21300000, guid: b593eeeff7e89d24fb092906860d5ae4, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 1
-      tech: 1
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 03000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - Pyrokinetic
-      statChanges:
-      - stat: 0
-        amount: 5
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 57
-    authoredKey: neutral.equipment.infantry.shock-rifle
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Shock Rifle
-    art: {fileID: 21300000, guid: 21950ad5968b8504982e8acf2fa4a71c, type: 3}
-    detailArt: {fileID: 21300000, guid: bf40ad945f044c94b96e9a40fb42d263, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 1
-      tech: 2
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 03000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - ShockAttack
-      statChanges:
-      - stat: 0
-        amount: 5
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 58
     authoredKey: neutral.equipment.infantry.twin-smg
     deckPointCost: 1
     deckCopyLimit: 1
@@ -3230,10 +2981,10 @@ MonoBehaviour:
     tacticAmount: 1
     apCost: 1
     resourceCost:
-      human: 0
-      energy: 2
-      materials: 1
-      tech: 2
+      human: 2
+      energy: 1
+      materials: 0
+      tech: 1
     requiredBuildingAbility: 
     moveMax: 0
     activationApCost: 1
@@ -3282,673 +3033,7 @@ MonoBehaviour:
       - stat: 3
         amount: 1
         isOverride: 1
-  - id: 59
-    authoredKey: neutral.equipment.infantry.portable-mortar
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Portable Mortar
-    art: {fileID: 21300000, guid: 1d4aeea0b7328714aaaf3592d7d5b948, type: 3}
-    detailArt: {fileID: 21300000, guid: a901377070e4df64cafb3a5aedc015db, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 2
-      tech: 1
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 03000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - Splash
-      statChanges:
-      - stat: 0
-        amount: 4
-        isOverride: 1
-      - stat: 3
-        amount: 3
-        isOverride: 1
-      - stat: 5
-        amount: -1
-        isOverride: 0
-  - id: 60
-    authoredKey: neutral.equipment.infantry.recoil-cannon
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Recoil Cannon
-    art: {fileID: 21300000, guid: 1bcba23409fce744b87704fadcc90d09, type: 3}
-    detailArt: {fileID: 21300000, guid: 7cc6b417cca568341b0213435f133b7a, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 2
-      tech: 1
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 03000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities: []
-      statChanges:
-      - stat: 0
-        amount: 7
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-      - stat: 5
-        amount: -1
-        isOverride: 0
-  - id: 61
-    authoredKey: neutral.equipment.bio.at-launcher
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: AT Launcher
-    art: {fileID: 21300000, guid: 6ae9a075cf39d004f97bb73777208eff, type: 3}
-    detailArt: {fileID: 21300000, guid: a1b15a27335a47d41a89eb4e79a18acb, type: 3}
-    faction: 3
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 2
-      materials: 0
-      tech: 3
-    requiredBuildingAbility: Barracks
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 0
-    airfieldCapacity: 0
-    unitTypeTags: 00000000
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 03000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - Hyperkinetic
-      statChanges:
-      - stat: 0
-        amount: 6
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 62
-    authoredKey: neutral.equipment.vehicle.he-cannon
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: HE Cannon
-    art: {fileID: 21300000, guid: 6122f8c528c2a684f892ce852302cca7, type: 3}
-    detailArt: {fileID: 21300000, guid: f82cb227eebae874da81db7abca78832, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 2
-      tech: 1
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 0400000005000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - Splash
-      statChanges:
-      - stat: 0
-        amount: 6
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 63
-    authoredKey: neutral.equipment.vehicle.flame-projector
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Flame Projector
-    art: {fileID: 21300000, guid: 974effb2ff10e6f4b9bd758fac41b4bd, type: 3}
-    detailArt: {fileID: 21300000, guid: 8a40bb648c2a4cf4fb43c71191d9e6fa, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 2
-      materials: 2
-      tech: 1
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 4
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 0400000005000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - Pyrokinetic
-      - Scorcher
-      statChanges:
-      - stat: 0
-        amount: 6
-        isOverride: 1
-      - stat: 3
-        amount: 1
-        isOverride: 1
-  - id: 64
-    authoredKey: neutral.equipment.vehicle.shock-projector
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Shock Projector
-    art: {fileID: 21300000, guid: 6a1d0153ec8cef64392d3fd3020d8c94, type: 3}
-    detailArt: {fileID: 21300000, guid: 20a21feb6b2a3264fa64176c1e016119, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 2
-      materials: 1
-      tech: 2
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 0400000005000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - ShockAttack
-      statChanges:
-      - stat: 0
-        amount: 6
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 65
-    authoredKey: neutral.equipment.vehicle.aa-mount
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: AA Mount
-    art: {fileID: 21300000, guid: 11e702606ce730b4fa767759656cb1eb, type: 3}
-    detailArt: {fileID: 21300000, guid: e7b8a3e3d2af8ad43acdc5505b30194e, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 2
-      tech: 2
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 4
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 0400000005000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - AA
-      statChanges:
-      - stat: 0
-        amount: 6
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 66
-    authoredKey: neutral.equipment.infantry-missile
-    deckPointCost: 2
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Infantry Missile
-    art: {fileID: 21300000, guid: cf6afee36e18b684296039b6cc21e31f, type: 3}
-    detailArt: {fileID: 21300000, guid: 67c00a27466fe1c419e9c88a2811ffeb, type: 3}
-    faction: 3
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 4
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 2
-      tech: 2
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 0
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities:
-    - SingleUse
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 03000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities: []
-      statChanges:
-      - stat: 0
-        amount: 8
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 67
-    authoredKey: neutral.equipment.vehicle-missile
-    deckPointCost: 2
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Vehicle Missile
-    art: {fileID: 21300000, guid: c57893037dd9239488e814636a615e5f, type: 3}
-    detailArt: {fileID: 21300000, guid: d797606dfe2cc5c4c8c8e533839eb369, type: 3}
-    faction: 3
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 5
-    resourceCost:
-      human: 0
-      energy: 2
-      materials: 3
-      tech: 2
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 0
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities:
-    - SingleUse
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 0400000005000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities: []
-      statChanges:
-      - stat: 0
-        amount: 10
-        isOverride: 1
-      - stat: 3
-        amount: 2
-        isOverride: 1
-  - id: 68
-    authoredKey: neutral.equipment.air-missile
-    deckPointCost: 2
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Air Missile
-    art: {fileID: 21300000, guid: bb1b67dd973d35a4ab7a8ae057cf92f3, type: 3}
-    detailArt: {fileID: 21300000, guid: 0decfa5f41241414b82439e2c76f59ef, type: 3}
-    faction: 3
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 5
-    resourceCost:
-      human: 0
-      energy: 2
-      materials: 2
-      tech: 3
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 0
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities:
-    - SingleUse
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 06000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities: []
-      statChanges:
-      - stat: 0
-        amount: 12
-        isOverride: 1
-      - stat: 3
-        amount: 0
-        isOverride: 1
-  - id: 69
+  - id: 55
     authoredKey: neutral.equipment.air-bomb-3
     deckPointCost: 2
     deckCopyLimit: 1
@@ -4015,24 +3100,24 @@ MonoBehaviour:
       - stat: 3
         amount: 0
         isOverride: 1
-  - id: 70
-    authoredKey: neutral.equipment.air-bomb-5
-    deckPointCost: 3
+  - id: 56
+    authoredKey: neutral.equipment.infantry.grenade-launcher
+    deckPointCost: 1
     deckCopyLimit: 1
     deckBuilderExcluded: 0
-    displayName: Air Bomb 5
-    art: {fileID: 21300000, guid: 135bd73b3b62bc74dbffbbcf3a3e5d0d, type: 3}
-    detailArt: {fileID: 21300000, guid: c5b667489fc2c1f4bbd4ce5d7c7e2037, type: 3}
-    faction: 3
+    displayName: Grenade Launcher
+    art: {fileID: 21300000, guid: dd7edec085e6c0748879d534d5e959a2, type: 3}
+    detailArt: {fileID: 21300000, guid: 9edc5f0bf53fe324295ac72f42c29ed9, type: 3}
+    faction: 2
     cardType: 5
     tacticEffect: 0
     tacticAmount: 1
-    apCost: 5
+    apCost: 1
     resourceCost:
       human: 0
-      energy: 2
-      materials: 4
-      tech: 3
+      energy: 1
+      materials: 1
+      tech: 1
     requiredBuildingAbility: 
     moveMax: 0
     activationApCost: 1
@@ -4046,11 +3131,10 @@ MonoBehaviour:
     isAviation: 0
     launchEnergyCost: 0
     turnsWithoutRefuel: 0
-    antiAirRadius: 0
+    antiAirRadius: 1
     airfieldCapacity: 0
     unitTypeTags: 
-    grantedAbilities:
-    - SingleUse
+    grantedAbilities: []
     resourceYield:
       human: 0
       energy: 0
@@ -4058,7 +3142,7 @@ MonoBehaviour:
       tech: 0
     attachmentSlot: 0
     equipment:
-      hostTypeTags: 06000000
+      hostTypeTags: 03000000
       hostKinds: 00000000
       clearAbilityFamilies: 
       removeAbilities:
@@ -4074,15 +3158,786 @@ MonoBehaviour:
       - Explosion5
       - Explosion10
       addAbilities:
-      - Explosion5
+      - Splash
       statChanges:
       - stat: 0
-        amount: 10
+        amount: 5
         isOverride: 1
       - stat: 3
-        amount: 0
+        amount: 2
         isOverride: 1
-  - id: 71
+  - id: 57
+    authoredKey: neutral.equipment.infantry.incendiary-rifle
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Incendiary Rifle
+    art: {fileID: 21300000, guid: bea0a2a40d3756648ac17ee793e3c62d, type: 3}
+    detailArt: {fileID: 21300000, guid: b593eeeff7e89d24fb092906860d5ae4, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 1
+      materials: 1
+      tech: 1
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 03000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Pyrokinetic
+      statChanges:
+      - stat: 0
+        amount: 5
+        isOverride: 1
+      - stat: 3
+        amount: 2
+        isOverride: 1
+  - id: 58
+    authoredKey: neutral.equipment.mechanical.reactive-armor
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Reactive Armor
+    art: {fileID: 21300000, guid: 8335c56dd784e504c8815731ab581383, type: 3}
+    detailArt: {fileID: 21300000, guid: 56d7550ef8e75544bbedff2675ffe4e3, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 0
+      materials: 2
+      tech: 1
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 01000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities: []
+      addAbilities: []
+      statChanges:
+      - stat: 1
+        amount: 2
+        isOverride: 0
+  - id: 59
+    authoredKey: neutral.equipment.vehicle.he-cannon
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: HE Cannon
+    art: {fileID: 21300000, guid: 6122f8c528c2a684f892ce852302cca7, type: 3}
+    detailArt: {fileID: 21300000, guid: f82cb227eebae874da81db7abca78832, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 1
+      tech: 1
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 0400000005000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Splash
+      statChanges:
+      - stat: 0
+        amount: 6
+        isOverride: 1
+      - stat: 3
+        amount: 2
+        isOverride: 1
+  - id: 60
+    authoredKey: neutral.equipment.infantry.portable-mortar
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Portable Mortar
+    art: {fileID: 21300000, guid: 1d4aeea0b7328714aaaf3592d7d5b948, type: 3}
+    detailArt: {fileID: 21300000, guid: a901377070e4df64cafb3a5aedc015db, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 0
+      tech: 2
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 03000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Splash
+      statChanges:
+      - stat: 0
+        amount: 4
+        isOverride: 1
+      - stat: 3
+        amount: 3
+        isOverride: 1
+      - stat: 5
+        amount: -1
+        isOverride: 0
+  - id: 61
+    authoredKey: neutral.equipment.infantry.shock-rifle
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Shock Rifle
+    art: {fileID: 21300000, guid: 21950ad5968b8504982e8acf2fa4a71c, type: 3}
+    detailArt: {fileID: 21300000, guid: bf40ad945f044c94b96e9a40fb42d263, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 1
+      materials: 1
+      tech: 2
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 03000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - ShockAttack
+      statChanges:
+      - stat: 0
+        amount: 5
+        isOverride: 1
+      - stat: 3
+        amount: 2
+        isOverride: 1
+  - id: 62
+    authoredKey: neutral.equipment.bio.at-launcher
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: AT Launcher
+    art: {fileID: 21300000, guid: 6ae9a075cf39d004f97bb73777208eff, type: 3}
+    detailArt: {fileID: 21300000, guid: a1b15a27335a47d41a89eb4e79a18acb, type: 3}
+    faction: 3
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 1
+      tech: 2
+    requiredBuildingAbility: Barracks
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 0
+    airfieldCapacity: 0
+    unitTypeTags: 00000000
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 03000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Hyperkinetic
+      statChanges:
+      - stat: 0
+        amount: 5
+        isOverride: 1
+      - stat: 3
+        amount: 2
+        isOverride: 1
+  - id: 63
+    authoredKey: neutral.equipment.armored.at-vh-launcher
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: AT VH Launcher
+    art: {fileID: 21300000, guid: 8ef91b58941520d4eb693ce10497b537, type: 3}
+    detailArt: {fileID: 21300000, guid: 1106f2a06fa57dc45b4267b74bcb9270, type: 3}
+    faction: 3
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 1
+      materials: 1
+      tech: 3
+    requiredBuildingAbility: Barracks
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 0
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 04000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Hyperkinetic
+      statChanges:
+      - stat: 0
+        amount: 5
+        isOverride: 1
+      - stat: 3
+        amount: 2
+        isOverride: 1
+  - id: 64
+    authoredKey: neutral.equipment.vehicle.flame-projector
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Flame Projector
+    art: {fileID: 21300000, guid: 974effb2ff10e6f4b9bd758fac41b4bd, type: 3}
+    detailArt: {fileID: 21300000, guid: 8a40bb648c2a4cf4fb43c71191d9e6fa, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 2
+      tech: 1
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 0400000005000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Pyrokinetic
+      - Scorcher
+      statChanges:
+      - stat: 0
+        amount: 6
+        isOverride: 1
+      - stat: 3
+        amount: 1
+        isOverride: 1
+  - id: 65
+    authoredKey: neutral.equipment.vehicle.mortar-rack
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Mortar Rack
+    art: {fileID: 21300000, guid: 4a88125f485739341b71f8ac4e0e7f46, type: 3}
+    detailArt: {fileID: 21300000, guid: 192e578f8fd0cc64a9b4663a2417ab9a, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 1
+      tech: 2
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 0400000005000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Splash
+      statChanges:
+      - stat: 0
+        amount: 5
+        isOverride: 1
+      - stat: 3
+        amount: 3
+        isOverride: 1
+      - stat: 5
+        amount: -1
+        isOverride: 0
+  - id: 66
+    authoredKey: neutral.equipment.mechanical.nuclear-engine
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Nuclear Engine
+    art: {fileID: 21300000, guid: 8b5fad7103118a4499a4a14e1c933e14, type: 3}
+    detailArt: {fileID: 21300000, guid: cb1a0d5ed30550f4483fc823949fc474, type: 3}
+    faction: 3
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 1
+      tech: 2
+    requiredBuildingAbility: Barracks
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 0
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 0400000006000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities: []
+      addAbilities: []
+      statChanges:
+      - stat: 5
+        amount: 2
+        isOverride: 0
+  - id: 67
+    authoredKey: neutral.equipment.infantry.recoil-cannon
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Recoil Cannon
+    art: {fileID: 21300000, guid: 1bcba23409fce744b87704fadcc90d09, type: 3}
+    detailArt: {fileID: 21300000, guid: 7cc6b417cca568341b0213435f133b7a, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 1
+      energy: 1
+      materials: 2
+      tech: 1
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 03000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities: []
+      statChanges:
+      - stat: 0
+        amount: 6
+        isOverride: 1
+      - stat: 3
+        amount: 2
+        isOverride: 1
+      - stat: 5
+        amount: -1
+        isOverride: 0
+  - id: 68
+    authoredKey: neutral.equipment.vehicle.shock-projector
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Shock Projector
+    art: {fileID: 21300000, guid: 6a1d0153ec8cef64392d3fd3020d8c94, type: 3}
+    detailArt: {fileID: 21300000, guid: 20a21feb6b2a3264fa64176c1e016119, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 1
+      tech: 2
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 0400000005000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - ShockAttack
+      statChanges:
+      - stat: 0
+        amount: 6
+        isOverride: 1
+      - stat: 3
+        amount: 2
+        isOverride: 1
+  - id: 69
     authoredKey: neutral.equipment.vehicle.siege-ram
     deckPointCost: 1
     deckCopyLimit: 1
@@ -4152,94 +4007,25 @@ MonoBehaviour:
       - stat: 6
         amount: 1
         isOverride: 0
-  - id: 72
-    authoredKey: neutral.equipment.vehicle.mortar-rack
-    deckPointCost: 1
+  - id: 70
+    authoredKey: neutral.equipment.infantry-missile
+    deckPointCost: 2
     deckCopyLimit: 1
     deckBuilderExcluded: 0
-    displayName: Mortar Rack
-    art: {fileID: 21300000, guid: 4a88125f485739341b71f8ac4e0e7f46, type: 3}
-    detailArt: {fileID: 21300000, guid: 192e578f8fd0cc64a9b4663a2417ab9a, type: 3}
-    faction: 2
-    cardType: 5
-    tacticEffect: 0
-    tacticAmount: 1
-    apCost: 1
-    resourceCost:
-      human: 0
-      energy: 1
-      materials: 2
-      tech: 2
-    requiredBuildingAbility: 
-    moveMax: 0
-    activationApCost: 1
-    commandRating: 0
-    fate: 5
-    attack: 0
-    defenseRating: 0
-    range: 0
-    hitPoints: 0
-    initiative: 0
-    isAviation: 0
-    launchEnergyCost: 0
-    turnsWithoutRefuel: 0
-    antiAirRadius: 1
-    airfieldCapacity: 0
-    unitTypeTags: 
-    grantedAbilities: []
-    resourceYield:
-      human: 0
-      energy: 0
-      materials: 0
-      tech: 0
-    attachmentSlot: 0
-    equipment:
-      hostTypeTags: 0400000005000000
-      hostKinds: 00000000
-      clearAbilityFamilies: 
-      removeAbilities:
-      - ShockAttack
-      - Hyperkinetic
-      - Pyrokinetic
-      - Ionic
-      - Scorcher
-      - Splash
-      - CriticalDamage
-      - AA
-      - Explosion3
-      - Explosion5
-      - Explosion10
-      addAbilities:
-      - Splash
-      statChanges:
-      - stat: 0
-        amount: 5
-        isOverride: 1
-      - stat: 3
-        amount: 3
-        isOverride: 1
-      - stat: 5
-        amount: -1
-        isOverride: 0
-  - id: 73
-    authoredKey: neutral.equipment.mechanical.nuclear-engine
-    deckPointCost: 1
-    deckCopyLimit: 1
-    deckBuilderExcluded: 0
-    displayName: Nuclear Engine
-    art: {fileID: 21300000, guid: 8b5fad7103118a4499a4a14e1c933e14, type: 3}
-    detailArt: {fileID: 21300000, guid: cb1a0d5ed30550f4483fc823949fc474, type: 3}
+    displayName: Infantry Missile
+    art: {fileID: 21300000, guid: cf6afee36e18b684296039b6cc21e31f, type: 3}
+    detailArt: {fileID: 21300000, guid: 67c00a27466fe1c419e9c88a2811ffeb, type: 3}
     faction: 3
     cardType: 5
     tacticEffect: 0
     tacticAmount: 1
-    apCost: 1
+    apCost: 4
     resourceCost:
       human: 0
-      energy: 2
+      energy: 1
       materials: 1
       tech: 2
-    requiredBuildingAbility: Barracks
+    requiredBuildingAbility: 
     moveMax: 0
     activationApCost: 1
     commandRating: 0
@@ -4255,7 +4041,8 @@ MonoBehaviour:
     antiAirRadius: 0
     airfieldCapacity: 0
     unitTypeTags: 
-    grantedAbilities: []
+    grantedAbilities:
+    - SingleUse
     resourceYield:
       human: 0
       energy: 0
@@ -4263,16 +4050,30 @@ MonoBehaviour:
       tech: 0
     attachmentSlot: 0
     equipment:
-      hostTypeTags: 0400000006000000
+      hostTypeTags: 03000000
       hostKinds: 00000000
       clearAbilityFamilies: 
-      removeAbilities: []
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
       addAbilities: []
       statChanges:
-      - stat: 5
+      - stat: 0
+        amount: 8
+        isOverride: 1
+      - stat: 3
         amount: 2
-        isOverride: 0
-  - id: 74
+        isOverride: 1
+  - id: 71
     authoredKey: neutral.equipment.armored.double-barrel
     deckPointCost: 1
     deckCopyLimit: 1
@@ -4338,24 +4139,24 @@ MonoBehaviour:
       - stat: 3
         amount: 2
         isOverride: 1
-  - id: 75
-    authoredKey: neutral.equipment.infantry.rail-rifle
-    deckPointCost: 1
+  - id: 72
+    authoredKey: neutral.equipment.air-missile
+    deckPointCost: 2
     deckCopyLimit: 1
     deckBuilderExcluded: 0
-    displayName: Rail Rifle
-    art: {fileID: 21300000, guid: 439aba3b9e6ed1d46bcd7f1d255adb19, type: 3}
-    detailArt: {fileID: 21300000, guid: 6875ab8ace96450418120adde7b12b91, type: 3}
-    faction: 2
+    displayName: Air Missile
+    art: {fileID: 21300000, guid: bb1b67dd973d35a4ab7a8ae057cf92f3, type: 3}
+    detailArt: {fileID: 21300000, guid: 0decfa5f41241414b82439e2c76f59ef, type: 3}
+    faction: 3
     cardType: 5
     tacticEffect: 0
     tacticAmount: 1
-    apCost: 1
+    apCost: 5
     resourceCost:
       human: 0
-      energy: 2
+      energy: 1
       materials: 1
-      tech: 3
+      tech: 2
     requiredBuildingAbility: 
     moveMax: 0
     activationApCost: 1
@@ -4369,10 +4170,11 @@ MonoBehaviour:
     isAviation: 0
     launchEnergyCost: 0
     turnsWithoutRefuel: 0
-    antiAirRadius: 1
+    antiAirRadius: 0
     airfieldCapacity: 0
     unitTypeTags: 
-    grantedAbilities: []
+    grantedAbilities:
+    - SingleUse
     resourceYield:
       human: 0
       energy: 0
@@ -4380,7 +4182,7 @@ MonoBehaviour:
       tech: 0
     attachmentSlot: 0
     equipment:
-      hostTypeTags: 03000000
+      hostTypeTags: 06000000
       hostKinds: 00000000
       clearAbilityFamilies: 
       removeAbilities:
@@ -4395,33 +4197,32 @@ MonoBehaviour:
       - Explosion3
       - Explosion5
       - Explosion10
-      addAbilities:
-      - Ionic
+      addAbilities: []
       statChanges:
       - stat: 0
-        amount: 6
+        amount: 12
         isOverride: 1
       - stat: 3
-        amount: 3
+        amount: 0
         isOverride: 1
-  - id: 76
-    authoredKey: neutral.equipment.vehicle.rail-cannon
-    deckPointCost: 1
+  - id: 73
+    authoredKey: neutral.equipment.vehicle-missile
+    deckPointCost: 2
     deckCopyLimit: 1
     deckBuilderExcluded: 0
-    displayName: Rail Cannon
-    art: {fileID: 21300000, guid: ca1d0ff35712f4f4a976d8a7f432f53d, type: 3}
-    detailArt: {fileID: 21300000, guid: 2c8caee70a2f08047bc2c1fc37254a64, type: 3}
-    faction: 2
+    displayName: Vehicle Missile
+    art: {fileID: 21300000, guid: c57893037dd9239488e814636a615e5f, type: 3}
+    detailArt: {fileID: 21300000, guid: d797606dfe2cc5c4c8c8e533839eb369, type: 3}
+    faction: 3
     cardType: 5
     tacticEffect: 0
     tacticAmount: 1
-    apCost: 1
+    apCost: 5
     resourceCost:
       human: 0
-      energy: 2
-      materials: 2
-      tech: 3
+      energy: 1
+      materials: 1
+      tech: 2
     requiredBuildingAbility: 
     moveMax: 0
     activationApCost: 1
@@ -4435,10 +4236,11 @@ MonoBehaviour:
     isAviation: 0
     launchEnergyCost: 0
     turnsWithoutRefuel: 0
-    antiAirRadius: 1
+    antiAirRadius: 0
     airfieldCapacity: 0
     unitTypeTags: 
-    grantedAbilities: []
+    grantedAbilities:
+    - SingleUse
     resourceYield:
       human: 0
       energy: 0
@@ -4461,16 +4263,82 @@ MonoBehaviour:
       - Explosion3
       - Explosion5
       - Explosion10
-      addAbilities:
-      - Ionic
+      addAbilities: []
       statChanges:
       - stat: 0
-        amount: 7
+        amount: 10
         isOverride: 1
       - stat: 3
-        amount: 3
+        amount: 2
         isOverride: 1
-  - id: 77
+  - id: 74
+    authoredKey: neutral.equipment.air-bomb-5
+    deckPointCost: 3
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Air Bomb 5
+    art: {fileID: 21300000, guid: 135bd73b3b62bc74dbffbbcf3a3e5d0d, type: 3}
+    detailArt: {fileID: 21300000, guid: c5b667489fc2c1f4bbd4ce5d7c7e2037, type: 3}
+    faction: 3
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 5
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 4
+      tech: 3
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 5
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 0
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities:
+    - SingleUse
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 06000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Explosion5
+      statChanges:
+      - stat: 0
+        amount: 10
+        isOverride: 1
+      - stat: 3
+        amount: 0
+        isOverride: 1
+  - id: 75
     authoredKey: neutral.equipment.bio.plasma-gun
     deckPointCost: 1
     deckCopyLimit: 1
@@ -4484,10 +4352,10 @@ MonoBehaviour:
     tacticAmount: 1
     apCost: 1
     resourceCost:
-      human: 0
-      energy: 1
+      human: 1
+      energy: 2
       materials: 1
-      tech: 2
+      tech: 3
     requiredBuildingAbility: Barracks
     moveMax: 0
     activationApCost: 1
@@ -4534,6 +4402,138 @@ MonoBehaviour:
         isOverride: 1
       - stat: 3
         amount: 2
+        isOverride: 1
+  - id: 76
+    authoredKey: neutral.equipment.infantry.rail-rifle
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Rail Rifle
+    art: {fileID: 21300000, guid: 439aba3b9e6ed1d46bcd7f1d255adb19, type: 3}
+    detailArt: {fileID: 21300000, guid: 6875ab8ace96450418120adde7b12b91, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 1
+      tech: 3
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 6
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 03000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Ionic
+      statChanges:
+      - stat: 0
+        amount: 6
+        isOverride: 1
+      - stat: 3
+        amount: 3
+        isOverride: 1
+  - id: 77
+    authoredKey: neutral.equipment.vehicle.rail-cannon
+    deckPointCost: 1
+    deckCopyLimit: 1
+    deckBuilderExcluded: 0
+    displayName: Rail Cannon
+    art: {fileID: 21300000, guid: ca1d0ff35712f4f4a976d8a7f432f53d, type: 3}
+    detailArt: {fileID: 21300000, guid: 2c8caee70a2f08047bc2c1fc37254a64, type: 3}
+    faction: 2
+    cardType: 5
+    tacticEffect: 0
+    tacticAmount: 1
+    apCost: 1
+    resourceCost:
+      human: 0
+      energy: 2
+      materials: 2
+      tech: 3
+    requiredBuildingAbility: 
+    moveMax: 0
+    activationApCost: 1
+    commandRating: 0
+    fate: 6
+    attack: 0
+    defenseRating: 0
+    range: 0
+    hitPoints: 0
+    initiative: 0
+    isAviation: 0
+    launchEnergyCost: 0
+    turnsWithoutRefuel: 0
+    antiAirRadius: 1
+    airfieldCapacity: 0
+    unitTypeTags: 
+    grantedAbilities: []
+    resourceYield:
+      human: 0
+      energy: 0
+      materials: 0
+      tech: 0
+    attachmentSlot: 0
+    equipment:
+      hostTypeTags: 0400000005000000
+      hostKinds: 00000000
+      clearAbilityFamilies: 
+      removeAbilities:
+      - ShockAttack
+      - Hyperkinetic
+      - Pyrokinetic
+      - Ionic
+      - Scorcher
+      - Splash
+      - CriticalDamage
+      - AA
+      - Explosion3
+      - Explosion5
+      - Explosion10
+      addAbilities:
+      - Ionic
+      statChanges:
+      - stat: 0
+        amount: 7
+        isOverride: 1
+      - stat: 3
+        amount: 3
         isOverride: 1
   - id: 78
     authoredKey: neutral.equipment.armored.plasma-cannon
@@ -4622,7 +4622,7 @@ MonoBehaviour:
     moveMax: 4
     activationApCost: 1
     commandRating: 0
-    fate: 6
+    fate: 7
     attack: 0
     defenseRating: 0
     range: 0
