@@ -56,7 +56,7 @@ namespace Game.Map
                 return;
             }
 
-            HexMapLayout layout = Create(Settings, radius, biome, UnityMapGenerationRandom.Shared, message => Debug.LogWarning(message));
+            HexMapLayout layout = Create(Settings, radius, biome, MapGenerationRandomSource.Current, message => Debug.LogWarning(message));
             BuildFromLayout(layout);
         }
 

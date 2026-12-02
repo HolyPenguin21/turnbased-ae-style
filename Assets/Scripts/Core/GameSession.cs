@@ -143,6 +143,7 @@ namespace Game.Core
             SetupError = null;
             CampaignContext = null;
             FinalResult = null;
+            MapGenerationRandomSource.UseUnity();
             if (Game.Multiplayer.NetMatchContext.EndsWithSession) Game.Multiplayer.NetMatchContext.End();
         }
 

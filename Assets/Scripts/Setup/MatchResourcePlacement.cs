@@ -46,7 +46,7 @@ namespace Game.Setup
         }
 
         public static Layout Plan(HexMap map, IReadOnlyList<HexCoord> citadels, MatchResourceBudget budget)
-            => Plan(map, citadels, budget, UnityMapGenerationRandom.Shared, HasResources);
+            => Plan(map, citadels, budget, MapGenerationRandomSource.Current, HasResources);
 
         public static Layout Plan(HexMap map, IReadOnlyList<HexCoord> citadels, MatchResourceBudget budget,
             IMapGenerationRandom random, System.Func<HexCoord, bool> hasResources)
@@ -149,7 +149,7 @@ namespace Game.Setup
 
         public static FarLayout PlanFar(HexMap map, IReadOnlyList<HexCoord> citadels,
             IReadOnlyList<HexCoord> nearHexes, MatchResourceBudget budget)
-            => PlanFar(map, citadels, nearHexes, budget, UnityMapGenerationRandom.Shared, HasResources);
+            => PlanFar(map, citadels, nearHexes, budget, MapGenerationRandomSource.Current, HasResources);
 
         public static FarLayout PlanFar(HexMap map, IReadOnlyList<HexCoord> citadels,
             IReadOnlyList<HexCoord> nearHexes, MatchResourceBudget budget, IMapGenerationRandom random,

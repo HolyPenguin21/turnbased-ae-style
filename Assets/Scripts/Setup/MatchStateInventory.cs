@@ -227,6 +227,10 @@ namespace Game.Setup
             // the online match must survive a reload for a canon (S10b).
             new MatchStateEntry("Game.Multiplayer.NetMatchContext", MatchStateKind.Wiring,
                 resetNote: "Online session: cleared by NetMatchContext.End from GameSession.ClearMatch when EndsWithSession."),
+            // The map generation stream (S09): an online launch seeds it before the Game scene, so no Reset here
+            // (ResetForNewMatch runs in that scene's Awake, before the map is generated).
+            new MatchStateEntry("Game.Terrain.MapGenerationRandomSource", MatchStateKind.Wiring,
+                resetNote: "Unity's stream by default; OnlineMatchLauncher seeds it, GameSession.ClearMatch restores Unity's."),
             new MatchStateEntry("Game.Audio.GameAudioManager", MatchStateKind.Presentation),
             // Whose private UI this screen shows. Never saved: a load seats the saved current human.
             new MatchStateEntry("Game.Players.LocalSeat", MatchStateKind.Presentation,

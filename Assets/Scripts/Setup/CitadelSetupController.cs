@@ -499,7 +499,7 @@ namespace Game.Setup
             _startHexes.Clear();
             _regionHighlights.Clear();
             var plan = CitadelPlacementPlanner.Plan(map, gameConfig, GetCityRuinsHexes(), players.Count,
-                UnityMapGenerationRandom.Shared);
+                MapGenerationRandomSource.Current);
             if (plan.Count != players.Count)
                 throw new System.InvalidOperationException("There are not enough eligible citadel regions for this match.");
             for (int i = 0; i < plan.Count; i++) _startHexes.Add(players[i], plan[i]);
