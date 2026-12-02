@@ -15,7 +15,7 @@
 | `Core/GameSession.Lifecycle.cs` | `CommitNewLaunch(players, rewardsEligible)` |
 | `Terrain/IMapGenerationRandom.cs` | `IMapGenerationRandom`, `UnityMapGenerationRandom.Shared` |
 | `Tools/HexMapGenerator.cs:59` | `Create(Settings, radius, biome, UnityMapGenerationRandom.Shared, …)` |
-| `Setup/CitadelSetupController.cs` | `BeginPlayerTurn` (287), `BeginHumanPlacement` (315), `FinalizePlayer` (351), `AdvanceToNextPlayer` (470), `OnConfirmClicked` (609), `FinishAllPlacements`/`CompleteNewMatchAssembly` (~629–682), `PlayIntro` (~225), `:501` (`CitadelPlacementPlanner.Plan(... UnityMapGenerationRandom.Shared)`) |
+| `Setup/CitadelSetupController.cs` | `BeginPlayerTurn` (287), `BeginHumanPlacement` (315), `FinalizePlayer` (351), `AdvanceToNextPlayer` (471), `OnConfirmClicked` (610), `FinishAllPlacements`/`CompleteNewMatchAssembly` (630–688), `PlayIntro` (220), `:501` (`CitadelPlacementPlanner.Plan(... UnityMapGenerationRandom.Shared)`) |
 | `Setup/CitadelSetupController.MapContent.cs` | 4 вызова `UnityMapGenerationRandom.Shared` (32, 54, 64, 72) |
 | `Setup/MatchMapContentPlanner.cs:187–250` | `PlanEvents`: обязательная Библиотека (`library`, резерв бюджета, запасной гекс, фильтр `e != library`) |
 | `Protocol.md` §3.2–§3.3, `Messages.md` §3.2–§3.3 | сообщения запуска и расстановки |
@@ -29,6 +29,7 @@
 | `Assets/Scripts/Multiplayer/OnlineMatchLauncher.cs` | старт на хосте и у клиентов |
 | `Assets/Scripts/Multiplayer/OnlineSetupAuthority.cs` | `ISetupAuthority` по сети |
 | `Assets/Scripts/Net/Core/Messages/SetupMessages.cs` (+ `MatchStart`, `MatchStartAck` в `LobbyMessages.cs`) | сообщения |
+| `Assets/Scripts/Net/Core/Messages/PauseMessages.cs` | только `MatchAborted` + `AbortReason` (ответ владельца 2026-12-02) |
 | тесты §5 | |
 ### Изменить
 | Файл | Что |
@@ -40,6 +41,9 @@
 | `Core/GameSession.cs` (`ClearMatch`) | `MapGenerationRandomSource.UseUnity()` |
 | `Setup/MatchStateInventory.cs` | запись для `MapGenerationRandomSource` |
 | `UI/Multiplayer/LobbyRoomUI.cs` | Start → `OnlineMatchLauncher.StartAsHost` |
+| `Setup/MatchResourcePlacement.cs` | короткие `Plan`/`PlanFar`: `UnityMapGenerationRandom.Shared` → `MapGenerationRandomSource.Current` (ответ владельца 2026-12-02) |
+| `Multiplayer/LobbyRoomController.cs` | `RequestStart` → `TryStart`; клиент: `MatchStart` → `MatchStarting` (ответ владельца 2026-12-02) |
+| `Net/Core/NetMessages.cs` | регистрация новых сообщений |
 ### Запрещено трогать
 Ход матча (`GameTurnController` — кроме чтения), сохранения, AI.
 
@@ -90,6 +94,31 @@ private static void CommitNewLaunch(List<PlayerSetupData> players, bool rewardsE
 public static bool TryPrepareOnlineMatch(List<PlayerSetupData> roster, IProgressionContent content, string matchId, out string error);
 ```
 `MatchMapContentPlanner.PlanEvents(..., IMapGenerationRandom random, bool includeCollectionRewardEvents = true)`.
+
+### Уточнения плана (ответы владельца 2026-12-02, до начала шагов)
+- **Источник случайности:** кроме 6 мест шага 3 `UnityMapGenerationRandom.Shared` был в коротких перегрузках
+  `MatchResourcePlacement.Plan`/`PlanFar` (их вызывают только тесты) — тоже `MapGenerationRandomSource.Current`
+  (по умолчанию тот же поток Unity); файл добавлен в границы.
+- **Передача комнаты матчу (`LobbyRoomController` — в границах):** `RequestStart()` заменён на `bool TryStart(out LobbyState lobby)`
+  (хост: `CanStart` → комната отсоединяется **без** `Leave` → состояние с байтами колод); клиент подписан на `MatchStart` →
+  отсоединение без `Leave` → `event Action<MatchStart> MatchStarting`. После отсоединения комната не кикает `Lost`, не
+  публикует `LobbyStateMsg` и не закрывает сессию клиента. `LobbyRoomUI`: Start → `TryStart` → `StartAsHost`;
+  `MatchStarting` → `OnMatchStart`.
+- **Контракт лаунчера:** лаунчеру нужен `GameConfig` (проверка колод, каталог AI, картинка загрузки) —
+  `StartAsHost(LobbyState lobby, GameConfig config)`, `OnMatchStart(MatchStart message, GameConfig config)`.
+- **`ISetupAuthority` + `void OnSetupReady(CitadelSetupController setup, HexMapLayout layout, Action begin)`:** вызывается
+  после интро вместо прямого `BeginPlayerTurn(0)`. Офлайн — сразу `begin()`; хост — ждёт `MatchStartAck` от всех людей
+  и сверяет хеш раскладки со своим; клиент — шлёт `MatchStartAck` и начинает (ждёт `PlacementTurn`/`PlacementDone`). Так
+  мост получает ссылку на контроллер.
+- **`MatchAborted`:** класса не было — создан `PauseMessages.cs` только с `MatchAborted { AbortReason Reason; string Text }`
+  и `AbortReason` (Messages.md §2, §3.9), регистрация в `NetMessages`. Остальные сообщения §3.9 — их этапы.
+- **Попап:** у `CitadelSetupController` нет ссылки на `PopupPanelUI` (поле есть только у `GameTurnController`) —
+  `OnlineSetupAuthority` находит его в сцене (`FindAnyObjectByType`, включая неактивные). `ShowForOther(A, "Placing the
+  citadel…")`, ожидание канона — `ShowForOther(хост, "Waiting for the host…")`.
+- **Вход после старта:** `HostSession` не меняется: при старте `MaxMembers` = текущий состав (новичок — `LobbyFull`,
+  возврат по токену работает) + ключ лобби `state=ingame` (браузер сам отвечает «The match has already started.»).
+- **Мелкое (без вопроса):** `CommitNewLaunch` очищает `SelectedMapSize/Biome/Weather` — лаунчер ставит их **после**
+  `TryPrepareOnlineMatch` (как `CampaignMatchBridge`); номера строк §1 поправлены.
 
 ## 4. Шаги
 1. **Рефактор `GameSession` (отдельный коммит, офлайн то же):** `CommitNewLaunch` получает `matchId` (null → новый Guid).
