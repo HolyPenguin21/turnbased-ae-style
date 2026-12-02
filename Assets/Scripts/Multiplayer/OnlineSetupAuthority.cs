@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Game.Core;
 using Game.HexGrid;
@@ -132,7 +133,7 @@ namespace Game.Multiplayer
                 return;
             }
             // The client's world is a draft until the host's first canon replaces it (S10b).
-            ShowPopup(FindPlayer(hostPlayerId), WaitingForHostText);
+            ShowPopup(NetMatchContext.FindPlayer(hostPlayerId), WaitingForHostText);
         }
 
         // --- host ---------------------------------------------------------------------------------------------------
@@ -151,7 +152,7 @@ namespace Game.Multiplayer
             foreach (NetPeerId peer in expectedAcks)
                 if (!acks.ContainsKey(peer)) return;
             foreach (KeyValuePair<NetPeerId, byte[]> ack in acks)
-                if (!Same(ack.Value, ownHash))
+                if (ack.Value == null || ownHash == null || !ack.Value.SequenceEqual(ownHash))
                 {
                     Debug.LogError("[MP] Map of " + ack.Key + " differs from the host's");
                     Abort(MismatchText, tellOthers: true);
@@ -182,7 +183,7 @@ namespace Game.Multiplayer
 
         private void OnTurn(PlacementTurn msg, NetPeerId from) => RunWhenReady(() =>
         {
-            PlayerSetupData player = FindPlayer(msg.PlayerId);
+            PlayerSetupData player = NetMatchContext.FindPlayer(msg.PlayerId);
             if (player == null) { Debug.LogWarning("[MP] Placement turn of unknown player " + msg.PlayerId); return; }
             if (!player.IsLocalHuman) { ShowPopup(player, PlacingText); return; }
             HidePopup();
@@ -194,7 +195,7 @@ namespace Game.Multiplayer
 
         private void OnDone(PlacementDone msg, NetPeerId from) => RunWhenReady(() =>
         {
-            PlayerSetupData player = FindPlayer(msg.PlayerId);
+            PlayerSetupData player = NetMatchContext.FindPlayer(msg.PlayerId);
             HidePopup();   // before the last placement shows the waiting line
             if (player == null || !setup.ApplyPlacementDone(player, new HexCoord(msg.Hex.Q, msg.Hex.R)))
                 Debug.LogWarning("[MP] Placement of " + msg.PlayerId + " is out of order");
@@ -257,22 +258,6 @@ namespace Game.Multiplayer
             if (!popupShown || popup == null) return;
             popupShown = false;
             popup.Hide();
-        }
-
-        private static PlayerSetupData FindPlayer(string playerId)
-        {
-            if (playerId == null || GameSession.Players == null) return null;
-            foreach (PlayerSetupData p in GameSession.Players)
-                if (p != null && string.Equals(p.PlayerId, playerId, StringComparison.Ordinal)) return p;
-            return null;
-        }
-
-        private static bool Same(byte[] a, byte[] b)
-        {
-            if (a == null || b == null || a.Length != b.Length) return false;
-            for (int i = 0; i < a.Length; i++)
-                if (a[i] != b[i]) return false;
-            return true;
         }
     }
 }

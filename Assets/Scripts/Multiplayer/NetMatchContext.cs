@@ -73,7 +73,8 @@ namespace Game.Multiplayer
             }
         }
 
-        private static PlayerSetupData FindPlayer(string playerId)
+        // A player of the current session's world by id (a scene reload replaces the player objects).
+        internal static PlayerSetupData FindPlayer(string playerId)
         {
             if (playerId == null || GameSession.Players == null) return null;
             foreach (PlayerSetupData p in GameSession.Players)
