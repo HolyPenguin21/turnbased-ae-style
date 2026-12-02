@@ -11,17 +11,17 @@
 ## 1. Прочитать перед началом
 | Файл | Что |
 |---|---|
-| `Turns/GameTurnController.Persistence.cs` | `ResumeGame` (59–99): `VisionSystem.CurrentViewer = human;` (~84), `TurnStateChanged?.Invoke();` (~95), `ResumeSeatAfterLoad` |
-| `Turns/GameTurnController.cs:760–805` | `BeginPlayerTurn` — ветка человека (`Phase = AwaitingConfirmation`, шторка или `popupPanel.ShowForHuman`) |
+| `Turns/GameTurnController.Persistence.cs` | `ResumeGame` (58–100): `VisionSystem.CurrentViewer = human;` (~87), `TurnStateChanged?.Invoke();` (~96), `ResumeSeatAfterLoad` |
+| `Turns/GameTurnController.cs:755–823` | `BeginPlayerTurn` — ветка человека (`Phase = AwaitingConfirmation`, шторка или `popupPanel.ShowForHuman`) |
 | `Turns/GameTurnController.Handoff.cs:46–55` | `SeatPlayer`: смена зрителя = `CurrentViewer = p` + `TurnStateChanged` (туман, маркеры, события, ресурсы перерисовываются по нему) |
 | `Setup/MatchRestoreCoordinator.cs` | `RestorePending`: `ResumeGame` **до** `CompleteRestore`/`MarkRunning` |
 | `Core/GameSession.Restore.cs` | `TryPrepareRestore`, `PendingRestore`, `CompleteRestore` |
 | `Setup/CitadelSetupController.Restore.cs` | путь сцены при `PendingRestore` (без интро и расстановки); `TryRestorePreparedMatch` **сам ловит** исключение восстановления → `FailMatchRestore` → `MatchSceneAssembly.FailReconstruction` |
-| `Setup/CitadelSetupController.cs:151–175` | ветка `PendingRestore` в `Start`: при неудаче — `SceneManager.LoadScene(SceneNames.MainMenu)` (и во внешнем `catch` тоже) |
+| `Setup/CitadelSetupController.cs:157–182` | ветка `PendingRestore` в `Start`: при неудаче — `SceneManager.LoadScene(SceneNames.MainMenu)` (и во внешнем `catch` тоже) |
 | `Setup/MatchSceneAssembly.cs:23–32` | `FailReconstruction` → `MatchStateInventory.EndMatch` (очистка матча) + `GameSession.SetupError` |
-| `Setup/MatchStateInventory.cs:249–254` | `ResetForNewMatch` вызывает `Reset` **каждой** записи таблицы — и при каждой загрузке сцены (`GameSession.InitializeWorld`) |
-| `Turns/GameTurnController.cs:377` | `OnEnable` (и парный `OnDisable`) — подписки контроллера сцены |
-| `Editor/Tests/Core/HotseatTurnFlowTests.cs:78` | образец теста `ResumeGame` без сцены |
+| `Setup/MatchStateInventory.cs:274–279` | `ResetForNewMatch` вызывает `Reset` **каждой** записи таблицы — и при каждой загрузке сцены (`GameSession.InitializeWorld`) |
+| `Turns/GameTurnController.cs:386` | `OnEnable` (и парный `OnDisable`, 419) — подписки контроллера сцены |
+| `Editor/Tests/Core/HotseatTurnFlowTests.cs:154` | образец теста `ResumeGame` без сцены (`Controller()` — строка 47) |
 
 ## 2. Границы
 ### Создать
@@ -104,8 +104,9 @@ public static void RestoreHostCanon(MatchSnapshotEnvelope e);
 public static event System.Action<long> CanonApplied;                         // после OnRestoreCompleted, аргумент — seq
 // Применение запущено (pendingSeq != 0), а OnRestoreCompleted / OnRestoreFailed ещё не было.
 public static bool IsApplying { get; }
-// Завершение применения: success → LastAppliedCanonSeq = Max(.., pendingSeq), EndsWithSession = true, CanonApplied;
-// !success → только pendingSeq = 0 (LastAppliedCanonSeq не меняется, EndsWithSession остаётся false — матч продолжается).
+// Завершение применения: pendingSeq = 0 и EndsWithSession = true в обоих случаях (перезагрузки больше нет; ответ владельца
+// 2026-12-02); success → ещё LastAppliedCanonSeq = Max(.., pendingSeq), CanonApplied; !success → LastAppliedCanonSeq не
+// меняется, матч продолжается (ClearMatch никто не вызывает, следующий ApplyByReload снова ставит false).
 internal static void EndApply(bool success);
 // Очистка онлайн-состояния сервиса (номера, LastPublished, LastAppliedCanonSeq, pendingSeq) — только из NetMatchContext.End.
 internal static void ResetSession();
@@ -114,6 +115,43 @@ internal static void ResetSession();
 ```csharp
 public static OnlineTurnCoordinator TurnCoordinator { get; set; }   // один на онлайн-матч; см. шаг 5
 ```
+
+### Уточнения плана (ответы владельца 2026-12-02, по ходу этапа)
+- **`EndApply(false)` тоже возвращает `NetMatchContext.EndsWithSession = true`.** По исходному тексту флаг оставался `false`
+  после неудачного применения; тогда выход через меню игры после переданной координатору ошибки подготовки (старая сцена
+  жива) не завершал бы онлайн-контекст в `ClearMatch` — координатор и слот остались бы, и следующий офлайн-матч привязал
+  бы устаревший координатор. Перезагрузки после ошибки уже нет, поэтому флаг возвращается; матч продолжается, пока его
+  не очистит следующий `ApplyByReload` или выход.
+- **Повторный `CanonRequest` после отказа проверки входящего канона — один раз на номер** (сверх шага 4): хост отвечает
+  своим `LastPublished`, и навсегда отклоняемый канон (например, другая схема) давал бы бесконечный обмен. Повторный отказ
+  того же `CanonSeq` — без запроса; следующий новый канон применяется как обычно.
+- **Ошибка до загрузки сцены, которую авторитет не взял** (`OnRestoreFailed → false`: `Abort` хоста или третья ошибка
+  клиента), обрабатывается так же, как в сцене: `MatchSceneAssembly.FailReconstruction` (`ClearMatch → NetMatchContext.End`)
+  и загрузка `MainMenu`. Общая точка — `FailReconstructionOrHandOff(exception, turns, authority)` (перегрузка с явным
+  авторитетом `TurnAuthoritySlot.Current`; контрактная двухаргументная берёт `turns.TurnAuthority`).
+
+### Уточнения реализации (S10b, 2026-12-02) — дополняют контракт, не меняют его
+- **`ResumeGame`:** онлайн-ветка — приватный `ResumeOnline(current, phase, mayAct)`; попап (`PresentHumanTurnStart` или
+  `ShowForOther`) показывается **после** `InitializeMatchPresentation`/`TurnStateChanged` — тот же порядок, что у офлайн
+  `ResumeSeatAfterLoad`. Нет локального игрока онлайн → `InvalidOperationException` (уходит в ошибку восстановления).
+- **`PendingResumePhase/MayAct`** привязаны к объекту `PendingRestore` (`ReferenceEquals`): любой путь, меняющий или
+  очищающий `PendingRestore` (`CompleteRestore`, `ClearMatch`, новый запуск, офлайн-загрузка слота), возвращает значения
+  по умолчанию `Settled`/`true` без правок вне `GameSession.Restore.cs`.
+- **`MatchSnapshotService`:** `internal BeginApply(seq)` (= `pendingSeq = seq`, `EndsWithSession = false`) — общий для
+  `ApplyByReload` и тестов; `CommitCanon` требует номер, зарезервированный после текущего канона (иначе
+  `InvalidOperationException`); `ReserveCanonSeq`/`CommitCanon` вне хоста бросают.
+- **`OnlineTurnCoordinator`:** `internal` конструктор с явными сессиями и применителем (тесты: Loopback и записывающий
+  применитель вместо перезагрузки), `internal Turns`, `IsDisposed`; подписки сессии снять нельзя — после `Dispose`
+  обработчики молчат (как `OnlineSetupAuthority`). Ошибка захвата в `OnHumanTurnStarting` логируется, ход хоста идёт
+  дальше. `Abort` клиента сначала шлёт `Disconnect{Normal}` (как отказ запуска S09). Лог привязки — хеши объектов
+  (`RuntimeHelpers.GetHashCode`; `GetInstanceID` в Unity 6000.5 устарел).
+- **Отладочный ключ** — константа `MatchRestoreCoordinator.DebugFailNextRestoreKey`.
+- **Тест порядка** `RestoreOrderTests.OnRestoreCompletedAfterMarkRunning` — метод `OnRestoreCompletedAfterMarkRunning` в
+  `MatchRestoreIntegrationTests` (её нативная фикстура `Capture/PrepareScene` закрыта; копировать запрещено шаблоном).
+  Фиктивный авторитет — `Core/OnlineTurnTestKit.cs` (`RecordingTurnAuthority`). EditMode не вызывает `OnEnable/OnDisable`
+  простого `MonoBehaviour` — тесты привязки вызывают их отражением.
+- **Рефактор при перепроверке:** поиск игрока по id — один (`NetMatchContext.FindPlayer`, копия в `OnlineSetupAuthority`
+  убрана), сравнение хешей раскладки — `SequenceEqual`.
 
 ## 4. Шаги
 1. **`PresentHumanTurnStart`.** В `BeginPlayerTurn` вынести блок человека в метод (поведение то же):
@@ -188,7 +226,7 @@ public static OnlineTurnCoordinator TurnCoordinator { get; set; }   // один 
    SceneLoadCurtain.LoadScene(SceneNames.Game, null)
    (после загрузки: OnRestoreCompleted → EndApply(true): LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, pendingSeq);
     pendingSeq = 0; EndsWithSession = true; CanonApplied(seq))   // Max: откат к старому канону номер не уменьшает
-   (ошибка восстановления в сцене: OnRestoreFailed → EndApply(false) — шаг 8)
+   (ошибка восстановления в сцене: OnRestoreFailed → EndApply(false): pendingSeq = 0, EndsWithSession = true — шаг 8)
    ```
    `ApplyByReload` **не бросает** исключений наружу: любая ошибка после проверки конверта (подготовка, восстановление в
    сцене) приходит координатору одним входом — `ITurnAuthority.OnRestoreFailed`.
@@ -340,13 +378,13 @@ public static OnlineTurnCoordinator TurnCoordinator { get; set; }   // один 
 управление заблокировано. Офлайн и хотсит — как раньше.
 
 ## 7. Критерии приёмки
-- [ ] Захват снимка нигде не вызывается из `ResumeGame`/`PresentHumanTurnStart` (поиск `Capture(` в `Turns/`).
-- [ ] `OnRestoreCompleted` вызывается только из `MatchRestoreCoordinator`.
-- [ ] `hostRollback: true` передаётся только из `RestoreHostCanon` (поиск `hostRollback: true`).
-- [ ] `new OnlineTurnCoordinator(` — ровно одно место (`OnlineMatchLauncher.OnMatchStart`); `FindFirstObjectByType<GameTurnController>` в
+- [x] Захват снимка нигде не вызывается из `ResumeGame`/`PresentHumanTurnStart` (поиск `Capture(` в `Turns/`).
+- [x] `OnRestoreCompleted` вызывается только из `MatchRestoreCoordinator`.
+- [x] `hostRollback: true` передаётся только из `RestoreHostCanon` (поиск `hostRollback: true`).
+- [x] `new OnlineTurnCoordinator(` — ровно одно место (`OnlineMatchLauncher.OnMatchStart`); `FindFirstObjectByType<GameTurnController>` в
   `Multiplayer/` не используется.
-- [ ] Оба перехода в `MainMenu` ветки `PendingRestore` в `CitadelSetupController.Start` стоят под `!_restoreHandedOff`.
-- [ ] Тесты §5 зелёные; офлайн-тесты зелёные.
+- [x] Оба перехода в `MainMenu` ветки `PendingRestore` в `CitadelSetupController.Start` стоят под `!_restoreHandedOff`.
+- [x] Тесты §5 зелёные; офлайн-тесты зелёные.
 
 ## 8. Ручная проверка (владелец)
 Dev, хост + клиент: ход хоста → у клиента перезагрузка, свой туман, ввод заблокирован; проверка на трёх машинах
@@ -365,4 +403,4 @@ Dev, хост + клиент: ход хоста → у клиента перез
 при загрузке сцены или хранить его в объекте сцены; давать записям `MatchSnapshotService`/`TurnAuthoritySlot` `Reset`.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] 8 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] 8 - [x] тесты - [x] PROGRESS.md

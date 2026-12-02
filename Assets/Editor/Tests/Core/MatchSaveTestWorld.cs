@@ -191,12 +191,16 @@ namespace Game.EditorTests
             var root = PlayerRoot.Create(host, "outgoing host root"); root.transform.SetParent(objects.transform);
             root.RestoreEconomyState(new PlayerEconomyState { ActionPoints = 2, Human = 1, Energy = 1, Materials = 1, Tech = 1 });
             PlayerRootRegistry.Register(host, root);
-            outgoingHuman.Control = PlayerControl.RemoteHuman;
             var turn = SavedTurn(); turn.PlayerOrder = new[] { "ai", "host", "human" }; turn.CurrentPlayerIndex = 2;
             turn.Completed = turn.Completed.Concat(new[] { new PlayerTurnCount { PlayerId = "host", CompletedTurns = 7 } }).ToArray();
             turn.GreetingsShown = new[] { "human", "host" };
+            // The world in the current human's confirmed turn: resumed while both humans are still local (the offline
+            // path; an online resume without the right to act would open it as a spectator, S10b). Only then the
+            // current human becomes the remote one and this machine's seat falls back to the sole local human, the host.
             outgoingTurns.ResumeGame(turn);
-            // ResumeGame seats the current human as the viewer; online the viewer is always the local player.
+            outgoingHuman.Control = PlayerControl.RemoteHuman;
+            LocalSeat.Reset();
+            // Online the viewer is always the local player.
             VisionSystem.RestoreState(new VisionState { CurrentViewerId = "host", Players = new List<PlayerVisionState> {
                 new PlayerVisionState { PlayerId = "human", Visible = new List<HexCoord> { Home, Bonus },
                     Visited = new List<HexCoord> { Home }, EverSeen = new List<HexCoord> { Home, Hidden, Bonus } },

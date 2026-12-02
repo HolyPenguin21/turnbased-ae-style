@@ -86,6 +86,12 @@ Dev-платформа (`Assets/Scripts/Net/Dev/`, этап S03) заменяе�
   `ProjectSettings`). Несколько экземпляров пишут в один и тот же файл, поэтому каждому задавайте свой `-logFile`
   (примеры выше) — тогда лог лежит по указанному пути.
 - Редактор: `Editor.log` в `%LOCALAPPDATA%\Unity\Editor\`.
+- Смена хода онлайн (S10b): при каждой перезагрузке ради канона — `[MP] Applying canon <n> by reloading the scene` и
+  `[MP] coordinator <hash> attached to <controller hash>` (хеш координатора один на матч, хеш контроллера каждый раз новый);
+  у хоста — `[MP] Canon <n> published: turn of <ник>`.
+- Отладочная ошибка восстановления (только development-сборка и редактор): `PlayerPrefs` `mp.debug.failNextRestore` = `1` —
+  следующее восстановление один раз бросает исключение и ключ сбрасывается; у клиента в логе `CanonRequest after a failed
+  restore`, следующий канон применяется (S10b §8).
 
 ## 7. Если не соединяется
 | Симптом | Причина / что сделать |

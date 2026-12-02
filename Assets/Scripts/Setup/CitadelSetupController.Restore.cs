@@ -25,10 +25,13 @@ namespace Game.Setup
             }
         }
 
+        // Online the turn authority may take a failed restore over (S10b): the match is not cleared, this scene does not
+        // go to the menu, and the loading curtain stays until the next successful load.
+        private bool _restoreHandedOff;
         private void FailMatchRestore(Exception exception)
         {
             Debug.LogException(exception);
-            MatchSceneAssembly.FailReconstruction(exception,turnController);
+            _restoreHandedOff = MatchSceneAssembly.FailReconstructionOrHandOff(exception, turnController);
         }
 
         private void FailMatchLaunch(Exception exception)
