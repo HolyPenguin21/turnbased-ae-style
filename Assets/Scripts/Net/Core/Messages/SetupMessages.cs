@@ -18,7 +18,7 @@ namespace Game.Net
 
         public static PlacementTurn Read(NetReader r) => new PlacementTurn
         {
-            PlayerId = SetupWire.ReadPlayerId(r),
+            PlayerId = SessionWire.ReadId(r),
             ValidHexes = HexDto.ReadArray(r),
         };
     }
@@ -38,7 +38,7 @@ namespace Game.Net
 
         public static PlacementChosen Read(NetReader r) => new PlacementChosen
         {
-            PlayerId = SetupWire.ReadPlayerId(r),
+            PlayerId = SessionWire.ReadId(r),
             Hex = HexDto.Read(r),
         };
     }
@@ -58,7 +58,7 @@ namespace Game.Net
 
         public static PlacementDone Read(NetReader r) => new PlacementDone
         {
-            PlayerId = SetupWire.ReadPlayerId(r),
+            PlayerId = SessionWire.ReadId(r),
             Hex = HexDto.Read(r),
         };
     }
@@ -95,18 +95,6 @@ namespace Game.Net
             var result = new HexDto[n];
             for (int i = 0; i < n; i++) result[i] = Read(r);
             return result;
-        }
-    }
-
-    internal static class SetupWire
-    {
-        internal const int MaxPlayerId = 64;   // GameSession ids are 32-character GUIDs
-
-        internal static string ReadPlayerId(NetReader r)
-        {
-            string id = r.ReadString();
-            if (id != null && id.Length > MaxPlayerId) throw new NetProtocolException("Player id too long: " + id.Length);
-            return id;
         }
     }
 }

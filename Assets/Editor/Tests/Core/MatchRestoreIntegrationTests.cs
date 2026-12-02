@@ -34,97 +34,9 @@ namespace Game.EditorTests
     // It deliberately invokes the scene's early reset and restore transaction explicitly:
     // EditMode does not execute PlayMode scene activation/OnEnable ordering. No tactical JSON,
     // disk codec, slot, new-game setup or replacement implementations are involved.
-    public sealed class MatchRestoreIntegrationTests
+    public sealed class MatchRestoreIntegrationTests : NativeMatchTestWorld
     {
         public enum Failure { None, Prevalidation, World, Knowledge, Presentation, Resume }
-        private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-        private static readonly HexCoord Home = new HexCoord(0, 0), Hidden = new HexCoord(1, 0), Bonus = new HexCoord(-1, 0);
-        private GameObject objects, scene;
-        private Scene isolatedScene;
-        private GameConfig config;
-        private Texture2D texture;
-        private Sprite observedSprite, changedSprite;
-        private StartingDeckCatalog catalog;
-        private FactionCardCatalog faction;
-        private ResearchProductionCatalog research;
-        private CollectionService collection, previousCollection;
-        private string profileDirectory;
-        private UnityEngine.Random.State randomBefore;
-
-        private static void Set(object target, string field, object value) => target.GetType().GetField(field, Private).SetValue(target, value);
-        private static object Call(object target, string method, params object[] arguments)
-        {
-            var found = TestReflection.FindMethod(target.GetType(), method, Private, arguments);
-            Assert.That(found, Is.Not.Null, "The fixture must exercise the runtime scene owner: " + method);
-            try { return found.Invoke(target, arguments); }
-            catch (TargetInvocationException ex) { throw ex.InnerException; }
-        }
-        private GameObject Child(string name, Transform parent = null)
-        {
-            var go = new GameObject(name); go.transform.SetParent(parent ?? objects.transform); return go;
-        }
-        private HexSelectionController Selection(string name, HexMap map)
-        {
-            var selection = Child(name).AddComponent<HexSelectionController>();
-            Set(selection, "map", map); Set(selection, "gameConfig", config); return selection;
-        }
-        private MapObjectVisual Marker(string name, Color color)
-        {
-            var go = Child(name);
-            var visual = go.AddComponent<MapObjectVisual>();
-            var circle = go.AddComponent<SpriteRenderer>(); circle.sprite = observedSprite; Set(visual, "innerCircle", circle);
-            var flag = Child("flag", go.transform).AddComponent<SpriteRenderer>(); flag.sprite = observedSprite;
-            Set(visual, "factionAccent", flag);
-            go.AddComponent<MapFlagAnimator>(); visual.SetColor(color); return visual;
-        }
-        private void SetCollection(CollectionService value) => typeof(ProgressionContext)
-            .GetField("<Collection>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, value);
-
-        [SetUp]
-        public void SetUp()
-        {
-            randomBefore = UnityEngine.Random.state;
-            MatchStateInventory.EndMatch();
-            isolatedScene = IsolatedTestScene.Open();
-            objects = new GameObject("in-memory-restore-fixture"); objects.SetActive(false);
-            SceneManager.MoveGameObjectToScene(objects, isolatedScene);
-            config = ScriptableObject.CreateInstance<GameConfig>();
-            texture = new Texture2D(2, 1);
-            observedSprite = Sprite.Create(texture, new Rect(0, 0, 1, 1), new Vector2(.5f, .5f));
-            changedSprite = Sprite.Create(texture, new Rect(1, 0, 1, 1), new Vector2(.5f, .5f));
-            config.mapGeneration = new MapGenerationSettings { radius = 1, complexCount = 0, borderDepthFraction = .5f,
-                terrainTypes = new List<TerrainTypeEntry> { new TerrainTypeEntry {
-                    contentKey = "restore.terrain", textureKey = "restore.texture", terrainName = "Restore", texture = texture } } };
-            config.resourceIconPrefab = Child("resource prefab").AddComponent<ResourceIconVisual>();
-            config.eventMarkerPrefab = Child("event prefab").AddComponent<EventMarkerVisual>();
-            catalog = ScriptableObject.CreateInstance<StartingDeckCatalog>();
-            research = ScriptableObject.CreateInstance<ResearchProductionCatalog>();
-            faction = ScriptableObject.CreateInstance<FactionCardCatalog>(); faction.faction = Faction.IronConcord;
-            faction.cards.Add(new CardDefinition { authoredKey = "restore.card", displayName = "Restored card",
-                faction = Faction.IronConcord, cardType = CardType.Unit, deckCopyLimit = 4 });
-            catalog.catalogs.Add(faction);
-            // Only the permanent profile uses a real temporary store. The tactical source is
-            // wholly in memory. This checks its receipt survives the actual match cleanup.
-            profileDirectory = Path.Combine(Path.GetTempPath(), "match-restore-" + Guid.NewGuid().ToString("N"));
-            collection = new CollectionService(new DeckRules(catalog, research), new CollectionProfileStore(profileDirectory), new CollectionProfile());
-            previousCollection = ProgressionContext.Collection; SetCollection(collection);
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            // Assertions run BEFORE this hygiene. In particular this is never used to make
-            // an injected-failure cleanup assertion pass.
-            MatchStateInventory.EndMatch(); SetCollection(previousCollection);
-            Object.DestroyImmediate(objects);
-            IsolatedTestScene.Close(isolatedScene);
-            Object.DestroyImmediate(config);
-            Object.DestroyImmediate(observedSprite); Object.DestroyImmediate(changedSprite); Object.DestroyImmediate(texture);
-            Object.DestroyImmediate(catalog); Object.DestroyImmediate(research); Object.DestroyImmediate(faction);
-            if (Directory.Exists(profileDirectory)) Directory.Delete(profileDirectory, true);
-            UnityEngine.Random.state = randomBefore;
-        }
-
         private DetachedSource Capture(Failure failure = Failure.None)
         {
             var oldMapObject = Child("outgoing map");

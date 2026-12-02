@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Security.Cryptography;
 using System.Text;
 using Game.Core;
 using Game.HexGrid;
@@ -79,11 +78,8 @@ namespace Game.Multiplayer
         internal bool IsActive => !finished && ReferenceEquals(CitadelSetupController.AuthorityOverride, this);
 
         // sha256 of the layout as a save writes it: equal on every machine that generated the same map.
-        internal static byte[] LayoutHash(HexMapLayout layout)
-        {
-            using (SHA256 sha = SHA256.Create())
-                return sha.ComputeHash(Encoding.UTF8.GetBytes(MatchSaveJson.Serialize(layout)));
-        }
+        internal static byte[] LayoutHash(HexMapLayout layout) =>
+            MatchSaveCodec.Sha256(Encoding.UTF8.GetBytes(MatchSaveJson.Serialize(layout)));
 
         public void OnSetupReady(CitadelSetupController setup, HexMapLayout layout, Action begin)
         {

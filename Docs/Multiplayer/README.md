@@ -181,7 +181,7 @@
 | `Turns/SnapshotPhase` | S10a |
 | `Turns/ITurnAuthority`, `LocalSeat.IsOnline` | S10b |
 | `Players/PlayerControlRules.IsDecidedHere` | S11a |
-| `Saves/MatchSaveValidation` | S11b |
+| `Saves/MatchSaveValidation` | S10a (`FinalReview` — S11b) |
 | `Setup/IMatchSceneReset` | S12 |
 | `UI/Popups/AaChoiceView`, `Map/IInitiativePurchase` (+ две реализации), `PlayerDecisionRouter.Decide` | S13a |
 | `Map/ArmyVisibility`, `Map/DepartureObservation` | S14a |

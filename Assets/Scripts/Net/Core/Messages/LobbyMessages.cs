@@ -112,7 +112,7 @@ namespace Game.Net
 
         public static MatchStart Read(NetReader r)
         {
-            var m = new MatchStart { MatchId = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxId) };
+            var m = new MatchStart { MatchId = LobbyWire.Clamp(r.ReadString(), SessionWire.MaxId) };
             int n = r.ReadInt();
             if (n != -1)
             {
@@ -147,10 +147,7 @@ namespace Game.Net
 
         public static MatchStartAck Read(NetReader r)
         {
-            var m = new MatchStartAck { MatchId = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxId), LayoutHash = r.ReadBytes() };
-            if (m.LayoutHash != null && m.LayoutHash.Length > LobbyWire.MaxHash)
-                throw new NetProtocolException("Layout hash too long: " + m.LayoutHash.Length);
-            return m;
+            return new MatchStartAck { MatchId = LobbyWire.Clamp(r.ReadString(), SessionWire.MaxId), LayoutHash = SessionWire.ReadHash(r) };
         }
     }
 
@@ -182,13 +179,13 @@ namespace Game.Net
         {
             var dto = new RosterPlayerDto
             {
-                PlayerId = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxId),
+                PlayerId = LobbyWire.Clamp(r.ReadString(), SessionWire.MaxId),
                 Peer = r.ReadPeer(),
                 Nickname = NetProtocol.ClampNickname(r.ReadString()),
                 ColorIndex = r.ReadInt(),
                 Faction = r.ReadInt(),
                 AiDeckName = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxDeckName),
-                SelectedDeckId = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxId),
+                SelectedDeckId = LobbyWire.Clamp(r.ReadString(), SessionWire.MaxId),
                 LoadoutBytes = r.ReadBytes(),
             };
             if (dto.LoadoutBytes != null && dto.LoadoutBytes.Length > LobbyWire.MaxLoadoutBytes)
@@ -362,8 +359,6 @@ namespace Game.Net
     {
         internal const int MaxDeckName = 64;
         internal const int MaxLoadoutBytes = 64 * 1024;
-        internal const int MaxId = 64;               // match and player ids, deck ids
-        internal const int MaxHash = 64;             // a sha256 is 32 bytes
         internal static string Clamp(string s, int max) => s == null || s.Length <= max ? s : s.Substring(0, max);
     }
 }

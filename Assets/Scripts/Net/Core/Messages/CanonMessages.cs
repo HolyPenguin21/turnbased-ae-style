@@ -36,7 +36,7 @@ namespace Game.Net
 
         public static LeaseGranted Read(NetReader r) => new LeaseGranted
         {
-            LeaseId = CanonWire.ReadId(r),
+            LeaseId = SessionWire.ReadId(r),
             BaseCanonSeq = r.ReadLong(),
             DeadlineUtcMs = r.ReadLong(),
             Envelope = SnapshotEnvelopeDto.Read(r),
@@ -65,8 +65,8 @@ namespace Game.Net
 
         public static TurnSubmitted Read(NetReader r) => new TurnSubmitted
         {
-            LeaseId = CanonWire.ReadId(r),
-            SubmissionId = CanonWire.ReadId(r),
+            LeaseId = SessionWire.ReadId(r),
+            SubmissionId = SessionWire.ReadId(r),
             BaseCanonSeq = r.ReadLong(),
             Final = r.ReadBool(),
             Envelope = SnapshotEnvelopeDto.Read(r),
@@ -92,8 +92,8 @@ namespace Game.Net
 
         public static TurnRejected Read(NetReader r) => new TurnRejected
         {
-            LeaseId = CanonWire.ReadId(r),
-            SubmissionId = CanonWire.ReadId(r),
+            LeaseId = SessionWire.ReadId(r),
+            SubmissionId = SessionWire.ReadId(r),
             Reason = (LeaseRejectReason)SessionWire.ReadEnum(r, (byte)LeaseRejectReason.ApplyFailed),
             Text = r.ReadString(),
         };
@@ -116,8 +116,8 @@ namespace Game.Net
 
         public static TurnAccepted Read(NetReader r) => new TurnAccepted
         {
-            LeaseId = CanonWire.ReadId(r),
-            SubmissionId = CanonWire.ReadId(r),
+            LeaseId = SessionWire.ReadId(r),
+            SubmissionId = SessionWire.ReadId(r),
             AcceptedCanonSeq = r.ReadLong(),
         };
     }
@@ -137,7 +137,7 @@ namespace Game.Net
 
         public static LeaseRevoked Read(NetReader r) => new LeaseRevoked
         {
-            LeaseId = CanonWire.ReadId(r),
+            LeaseId = SessionWire.ReadId(r),
             Reason = (LeaseRevokeReason)SessionWire.ReadEnum(r, (byte)LeaseRevokeReason.HostDecision),
         };
     }
@@ -159,7 +159,7 @@ namespace Game.Net
 
         public static TurnTimer Read(NetReader r) => new TurnTimer
         {
-            PlayerId = CanonWire.ReadId(r),
+            PlayerId = SessionWire.ReadId(r),
             DeadlineUtcMs = r.ReadLong(),
             Paused = r.ReadBool(),
         };
@@ -192,9 +192,9 @@ namespace Game.Net
 
         public static TurnStarted Read(NetReader r) => new TurnStarted
         {
-            PlayerId = CanonWire.ReadId(r),
+            PlayerId = SessionWire.ReadId(r),
             Round = r.ReadInt(),
-            LeaseId = CanonWire.ReadId(r),
+            LeaseId = SessionWire.ReadId(r),
         };
     }
 
@@ -227,29 +227,16 @@ namespace Game.Net
         {
             var e = new SnapshotEnvelopeDto
             {
-                MatchId = CanonWire.ReadId(r),
+                MatchId = SessionWire.ReadId(r),
                 CanonSeq = r.ReadLong(),
                 Phase = (SnapshotPhaseByte)SessionWire.ReadEnum(r, (byte)SnapshotPhaseByte.AwaitingConfirmation),
-                PerspectivePlayerId = CanonWire.ReadId(r),
-                LeaseHolderPlayerId = CanonWire.ReadId(r),
-                SchemaHash = CanonWire.ReadId(r),
-                Sha256 = r.ReadBytes(),
+                PerspectivePlayerId = SessionWire.ReadId(r),
+                LeaseHolderPlayerId = SessionWire.ReadId(r),
+                SchemaHash = SessionWire.ReadId(r),
+                Sha256 = SessionWire.ReadHash(r),
                 SaveBytes = r.ReadBytes(),
             };
-            if (e.Sha256 != null && e.Sha256.Length > LobbyWire.MaxHash)
-                throw new NetProtocolException("Snapshot hash too long: " + e.Sha256.Length);
             return e;
-        }
-    }
-
-    internal static class CanonWire
-    {
-        // Match, player, lease and submission ids are 32-character GUIDs; the schema hash is 64 hex characters.
-        internal static string ReadId(NetReader r)
-        {
-            string id = r.ReadString();
-            if (id != null && id.Length > LobbyWire.MaxId) throw new NetProtocolException("Id too long: " + id.Length);
-            return id;
         }
     }
 }

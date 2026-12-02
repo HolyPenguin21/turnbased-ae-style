@@ -239,6 +239,25 @@ namespace Game.Net
 
     internal static class SessionWire
     {
+        internal const int MaxId = 64;     // match, player, lease, submission and deck ids (32-character GUIDs); schema hash text
+        internal const int MaxHash = 64;   // a sha256 is 32 bytes
+
+        // An id longer than MaxId is malformed data.
+        internal static string ReadId(NetReader r)
+        {
+            string id = r.ReadString();
+            if (id != null && id.Length > MaxId) throw new NetProtocolException("Id too long: " + id.Length);
+            return id;
+        }
+
+        // A hash longer than MaxHash bytes is malformed data.
+        internal static byte[] ReadHash(NetReader r)
+        {
+            byte[] hash = r.ReadBytes();
+            if (hash != null && hash.Length > MaxHash) throw new NetProtocolException("Hash too long: " + hash.Length);
+            return hash;
+        }
+
         // Enums travel as one byte (Messages.md §1); a value outside the enum is malformed data.
         internal static byte ReadEnum(NetReader r, byte max)
         {
