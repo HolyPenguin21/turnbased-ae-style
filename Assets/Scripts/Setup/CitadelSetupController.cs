@@ -117,6 +117,11 @@ namespace Game.Setup
         private HexCoord? _introLandedOn;
         private VolumeProfile _introProfile;
 
+        // Who decides placement (S09): offline everything is local. The online bridge sets AuthorityOverride before
+        // the Game scene starts (OnlineMatchLauncher); GameSession.ClearMatch clears it.
+        public static ISetupAuthority AuthorityOverride { get; set; }
+        private ISetupAuthority setupAuthority = new OfflineSetupAuthority();
+
         private void Awake()
         {
             // HexMapGenerator builds fog and resource visuals in OnEnable. Clear the previous
@@ -124,6 +129,7 @@ namespace Game.Setup
             // Prepared GameSession players, map choices and campaign context stay intact.
             GameSession.InitializeWorld(gameObject.scene.handle.GetRawData());
             setupGeneration = GameSession.Generation;
+            setupAuthority = AuthorityOverride ?? new OfflineSetupAuthority();
             // Black until the intro (or a restore) is ready; loaders already showed it before
             // the load, a direct scene start gets it here.
             SceneLoadCurtain.Hold(gameObject.scene, gameConfig != null ? gameConfig.PickLoadingScreenImage() : null);
@@ -204,10 +210,18 @@ namespace Game.Setup
             yield return PlayIntro();
             if (this == null || !GameSession.IsCurrent(setupGeneration)) yield break;
 
-            try
+            // Online the first turn may wait for the other machines (the host for every client's map).
+            Guarded(() => setupAuthority.OnSetupReady(this, map.Layout, () =>
             {
-                BeginPlayerTurn(0);
-            }
+                if (this != null && GameSession.IsCurrent(setupGeneration)) Guarded(() => BeginPlayerTurn(0));
+            }));
+        }
+
+        // A setup step that fails ends the launch, as the steps of Start always did. Network messages call in here
+        // from the session's tick, outside Start.
+        private void Guarded(System.Action step)
+        {
+            try { step(); }
             catch (System.Exception ex)
             {
                 FailMatchLaunch(ex);
@@ -222,7 +236,8 @@ namespace Game.Setup
             yield return new WaitForSecondsRealtime(introBlackHold);
             if (this == null || !GameSession.IsCurrent(setupGeneration)) yield break;
 
-            PlayerSetupData firstHuman = _allPlayers.FirstOrDefault(p => p.IsHuman);
+            // Online: this machine's own player (LocalSeat); offline the seat is the one human or nobody (hotseat).
+            PlayerSetupData firstHuman = LocalSeat.Current ?? _allPlayers.FirstOrDefault(p => p.IsHuman);
             HexCoord? target = firstHuman != null && _startHexes.TryGetValue(firstHuman, out HexCoord hex) ? hex : (HexCoord?)null;
             Vector3 centre = Vector3.zero;
             Vector3 destination = target.HasValue && map != null ? map.HexToWorld(target.Value) : centre;
@@ -289,14 +304,23 @@ namespace Game.Setup
             _currentPlayerIndex = index;
             PlayerSetupData player = _allPlayers[index];
             _currentCandidate = _startHexes[player];
+            // An online client follows the host: PlacementTurn (its own turn) and PlacementDone (every turn).
+            if (!setupAuthority.DecidesPlacements) return;
 
             if (!player.IsHuman)
             {
                 // No AI decision-making exists yet — for now an AI "turn" is just an instant
                 // confirmation on its candidate. Structured as its own turn (not skipped) so
                 // real AI logic can slot in here later without reshaping this loop.
-                FinalizePlayer(player, _currentCandidate);
-                AdvanceToNextPlayer();
+                FinalizeAndAnnounce(player, _currentCandidate);
+                return;
+            }
+
+            setupAuthority.OnPlacementTurn(player, PlacementOptions(player, _currentCandidate).ToList());
+            if (!setupAuthority.IsLocal(player))
+            {
+                // A remote human chooses on its own machine; the host waits for ApplyRemotePlacement.
+                if (popupCanvas != null) popupCanvas.SetActive(false);
                 return;
             }
 
@@ -312,10 +336,11 @@ namespace Game.Setup
             BeginHumanPlacement(player);
         }
 
-        private void BeginHumanPlacement(PlayerSetupData player)
+        // options: the host's list for an online client's own turn; otherwise this machine's own.
+        private void BeginHumanPlacement(PlayerSetupData player, IEnumerable<HexCoord> options = null)
         {
             _validHexes.Clear();
-            _validHexes.AddRange(PlacementOptions(player, _currentCandidate));
+            _validHexes.AddRange(options ?? PlacementOptions(player, _currentCandidate));
             if (_regionHighlights.TryGetValue(player, out GameObject region) && region != null)
             {
                 region.GetComponent<HexClusterHighlight>().ShowCluster(_validHexes, map.OuterRadius);
@@ -468,6 +493,62 @@ namespace Game.Setup
             ArmyRegistry.Register(prison);
         }
 
+        // The deciding machine's final placement: online the host tells everyone before the next turn.
+        private void FinalizeAndAnnounce(PlayerSetupData player, HexCoord hex)
+        {
+            FinalizePlayer(player, hex);
+            setupAuthority.OnPlacementDone(player, hex);
+            AdvanceToNextPlayer();
+        }
+
+        // --- Online placement (S09), called by the bridge (OnlineSetupAuthority) ---------------
+        // Each returns false (and does nothing) when `player` is not the one whose turn it is here.
+
+        // Host: a remote human's choice; a hex outside its options falls back to its candidate.
+        internal bool ApplyRemotePlacement(PlayerSetupData player, HexCoord hex)
+        {
+            if (!setupAuthority.DecidesPlacements || !IsCurrentTurn(player)) return false;
+            HexCoord final = PlacementOptions(player, _currentCandidate).Contains(hex) ? hex : _currentCandidate;
+            Guarded(() => FinalizeAndAnnounce(player, final));
+            return true;
+        }
+
+        // Client: the host's final hex for the current player (AI, another human or this machine's own).
+        internal bool ApplyPlacementDone(PlayerSetupData player, HexCoord hex)
+        {
+            if (setupAuthority.DecidesPlacements || !IsCurrentTurn(player)) return false;
+            _canPlace = false;
+            if (popupCanvas != null) popupCanvas.SetActive(false);
+            if (_regionHighlights.TryGetValue(player, out GameObject region) && region != null) region.SetActive(false);
+            Guarded(() =>
+            {
+                FinalizePlayer(player, hex);
+                AdvanceToNextPlayer();
+            });
+            return true;
+        }
+
+        // Client: this machine's own placement turn, with the hexes the host allows.
+        internal bool BeginRemoteChosenPlacement(PlayerSetupData player, IReadOnlyList<HexCoord> validHexes)
+        {
+            if (setupAuthority.DecidesPlacements || !IsCurrentTurn(player) || validHexes == null) return false;
+            Guarded(() => BeginHumanPlacement(player, validHexes));
+            return true;
+        }
+
+        // The online launch cannot go on (another machine's map differs, a player left, the host aborted).
+        internal void AbortLaunch(string reason)
+        {
+            _canPlace = false;
+            FailMatchLaunch(new System.InvalidOperationException(reason));
+            UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
+        }
+
+        private bool IsCurrentTurn(PlayerSetupData player) =>
+            this != null && GameSession.IsCurrent(setupGeneration) && player != null
+            && _currentPlayerIndex >= 0 && _currentPlayerIndex < _allPlayers.Count
+            && ReferenceEquals(_allPlayers[_currentPlayerIndex], player);
+
         private void AdvanceToNextPlayer()
         {
             int nextIndex = _currentPlayerIndex + 1;
@@ -499,7 +580,7 @@ namespace Game.Setup
             _startHexes.Clear();
             _regionHighlights.Clear();
             var plan = CitadelPlacementPlanner.Plan(map, gameConfig, GetCityRuinsHexes(), players.Count,
-                UnityMapGenerationRandom.Shared);
+                MapGenerationRandomSource.Current);
             if (plan.Count != players.Count)
                 throw new System.InvalidOperationException("There are not enough eligible citadel regions for this match.");
             for (int i = 0; i < plan.Count; i++) _startHexes.Add(players[i], plan[i]);
@@ -615,10 +696,12 @@ namespace Game.Setup
 
             if (_regionHighlights.TryGetValue(_allPlayers[_currentPlayerIndex], out GameObject region) && region != null)
                 region.SetActive(false);
+            PlayerSetupData player = _allPlayers[_currentPlayerIndex];
             try
             {
-                FinalizePlayer(_allPlayers[_currentPlayerIndex], _placedHex.Value);
-                AdvanceToNextPlayer();
+                // A client sends its choice; the host's PlacementDone finalizes it (ApplyPlacementDone).
+                if (setupAuthority.DecidesPlacements) FinalizeAndAnnounce(player, _placedHex.Value);
+                else setupAuthority.OnLocalPlacementChosen(player, _placedHex.Value);
             }
             catch (System.Exception ex)
             {
@@ -641,8 +724,10 @@ namespace Game.Setup
             if (popupCanvas != null)
                 Destroy(popupCanvas);
 
+            // An online client takes no map input before the host's first canon (S10b reloads the scene with it);
+            // at TurnNumber 0 the selector would otherwise accept clicks.
             if (hexSelectionController != null)
-                hexSelectionController.enabled = true;
+                hexSelectionController.enabled = setupAuthority.StartsMatch;
 
             // Every citadel is placed now — hand manual pan/zoom back to the player.
             if (cameraController != null)
@@ -679,7 +764,9 @@ namespace Game.Setup
             }
 
             GameSession.BeginPresentationBinding();
-            if (turnController != null) turnController.BeginGame();
+            setupAuthority.OnPlacementsFinished();
+            // An online client's copy is a draft: the host deals hands and starts the match (its first canon, S10b).
+            if (setupAuthority.StartsMatch && turnController != null) turnController.BeginGame();
 
             // Removes this controller AND every highlight it spawned as a child in one shot.
             // Citadel markers aren't affected — SpawnCitadelMarker never parented them here,

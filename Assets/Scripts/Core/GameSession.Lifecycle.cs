@@ -19,11 +19,12 @@ namespace Game.Core
         public static long Generation { get; private set; }
         private static ulong? initializedScene;
         public static bool IsCurrent(long generation) => Generation == generation && Stage != MatchSessionStage.Exiting;
-        private static void CommitNewLaunch(List<PlayerSetupData> players, bool rewardsEligible)
+        // matchId: an online match's id from the host (MatchStart); null = a new local id.
+        private static void CommitNewLaunch(List<PlayerSetupData> players, bool rewardsEligible, string matchId = null)
         {
             PendingRestore = null; RestoreNotice = null; CampaignContext = null; FinalResult = null; SetupError = null;
             ClearMapConditions(); Players = players; LocalSeat.Reset(); PreparedLaunch = new MatchLaunchRequest(players);
-            MatchId = Guid.NewGuid().ToString("N"); RewardsEligible = rewardsEligible; Stage = MatchSessionStage.Prepared;
+            MatchId = matchId ?? Guid.NewGuid().ToString("N"); RewardsEligible = rewardsEligible; Stage = MatchSessionStage.Prepared;
         }
         // Generator and setup share this entry; repeated component activation does not reset
         // a world. A newly prepared request can reconstruct even in the same native scene.

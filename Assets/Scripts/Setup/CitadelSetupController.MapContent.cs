@@ -29,7 +29,7 @@ namespace Game.Setup
             var citadels = FinalCitadels();
             if (citadels.Count == 0) return;
             var budget = MapGenerationSettings.ResourceBudget(citadels.Count, map.FieldRadius, GameSession.SelectedResourceConditions);
-            var layout = MatchResourcePlacement.Plan(map, citadels, budget, UnityMapGenerationRandom.Shared, HasResources);
+            var layout = MatchResourcePlacement.Plan(map, citadels, budget, MapGenerationRandomSource.Current, HasResources);
             var display = map.GetComponent<MapResourceDisplay>();
             foreach (var point in layout.Near.SelectMany(n => n).Concat(layout.Far.Points))
             {
@@ -51,7 +51,7 @@ namespace Game.Setup
             if (map == null || gameConfig == null || neutralArmyCatalog == null || hexSelectionController == null || _neutralPlayer == null)
                 return;
             var plan = MatchMapContentPlanner.PlanNeutralArmies(map, FinalCitadels(), GetCityRuinsHexes(),
-                neutralArmyCatalog, UnityMapGenerationRandom.Shared, out int target);
+                neutralArmyCatalog, MapGenerationRandomSource.Current, out int target);
             foreach (var entry in plan) SpawnNeutralArmy(entry.Hex, entry.Army);
             if (plan.Count < target) Debug.LogWarning($"Neutral generation: placed {plan.Count}/{target}; no complete spaced layout found.");
         }
@@ -61,7 +61,7 @@ namespace Game.Setup
             if (map == null || neutralArmyCatalog == null || hexSelectionController == null || _neutralPlayer == null)
                 return;
             foreach (var entry in MatchMapContentPlanner.PlanRuinsGarrisons(map, FinalCitadels(), neutralArmyCatalog,
-                HasNeutralArmy, UnityMapGenerationRandom.Shared))
+                HasNeutralArmy, MapGenerationRandomSource.Current))
                 SpawnNeutralArmy(entry.Hex, entry.Army);
         }
 
@@ -69,7 +69,8 @@ namespace Game.Setup
         {
             if (map == null || gameConfig == null) return;
             var plan = MatchMapContentPlanner.PlanEvents(map, FinalCitadels(), GetCityRuinsHexes(), eventCatalog,
-                neutralArmyCatalog, HasNeutralArmy, HasResources, UnityMapGenerationRandom.Shared);
+                neutralArmyCatalog, HasNeutralArmy, HasResources, MapGenerationRandomSource.Current,
+                setupAuthority.IncludeCollectionRewardEvents);
             foreach (var entry in plan)
                 HexEventRegistry.Set(entry.Hex, entry.Definition, entry.GuardName, entry.GuardMembers, _neutralPlayer,
                     entry.CardRewards, entry.Rewards);

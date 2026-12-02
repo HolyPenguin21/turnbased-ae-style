@@ -19,9 +19,15 @@ namespace Game.Net
             codec.Register(NetMessageType.Kick, Kick.Read);
             codec.Register(NetMessageType.LobbyStateMsg, LobbyStateMsg.Read);
             codec.Register(NetMessageType.LobbyIntentMsg, LobbyIntentMsg.Read);
+            codec.Register(NetMessageType.MatchStart, MatchStart.Read);
+            codec.Register(NetMessageType.MatchStartAck, MatchStartAck.Read);
+            codec.Register(NetMessageType.PlacementTurn, PlacementTurn.Read);
+            codec.Register(NetMessageType.PlacementChosen, PlacementChosen.Read);
+            codec.Register(NetMessageType.PlacementDone, PlacementDone.Read);
             codec.Register(NetMessageType.ChatSend, ChatSend.Read);
             codec.Register(NetMessageType.ChatBroadcast, ChatBroadcast.Read);
             codec.Register(NetMessageType.ChatHistory, ChatHistory.Read);
+            codec.Register(NetMessageType.MatchAborted, MatchAborted.Read);
         }
     }
 }

@@ -68,6 +68,50 @@ namespace Game.Core
             CommitNewLaunch(players, players.Exists(p => p.IsHuman));
             return true;
         }
+        // An online match (S09) from the host's MatchStart roster: ids, factions, controls (LocalHuman/RemoteHuman by
+        // OnlineControlMapper) and every human's frozen deck are already decided and are kept as they are. Only the
+        // host resolves AI decks (a client gets AiDeckName in the roster); this machine remembers only its own deck.
+        public static bool TryPrepareOnlineMatch(List<PlayerSetupData> roster, IProgressionContent content, string matchId,
+            out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(matchId)) { error = "The match has no id."; return false; }
+            if (roster == null || roster.Count == 0
+                || roster.Any(p => p == null || p.IsNeutral || string.IsNullOrEmpty(p.PlayerId)))
+            { error = "The match roster is incomplete."; return false; }
+            if (roster.Select(p => p.PlayerId).Distinct(System.StringComparer.Ordinal).Count() != roster.Count)
+            { error = "The match roster repeats a player."; return false; }
+            foreach (var player in roster)
+                if (player.IsHuman && (player.MatchLoadout == null || player.MatchLoadout.Faction != player.Faction))
+                { error = "The deck of " + player.Nickname + " does not match its faction."; return false; }
+            PlayerSetupData local = roster.Find(p => p.IsLocalHuman);
+            if (local != null)
+            {
+                if (!Game.Progression.ProgressionContext.Initialize(content))
+                { error = Game.Progression.ProgressionContext.Error; return false; }
+                RememberOwnDeck(local);
+            }
+            foreach (var player in roster)
+            {
+                player.Hand = null;
+                player.Tactics.Clear();
+                if (!player.IsHuman) player.MatchLoadout = null;   // online AI play authored decks only
+                player.BlueprintQuota = player.IsHuman ? new Game.Cards.BlueprintQuota(player.MatchLoadout) : null;
+            }
+            if (Game.Multiplayer.NetMatchContext.IsHost) AssignAiDecks(roster, content?.CollectionDeckCatalog);
+            CommitNewLaunch(roster, rewardsEligible: true, matchId);
+            return true;
+        }
+        // The collection remembers the deck this player brought, as an offline start does; the deck already passed the
+        // host's check, so a deck no longer in this collection is only logged.
+        private static void RememberOwnDeck(PlayerSetupData local)
+        {
+            var collection = Game.Progression.ProgressionContext.Collection;
+            Game.Progression.SavedDeck sent = local.MatchLoadout.CaptureState();
+            Game.Progression.SavedDeck deck = sent != null ? collection?.GetDeck(sent.deckId, local.Faction) : null;
+            if (deck == null || !collection.SelectDeck(deck, out string error))
+                UnityEngine.Debug.Log("[MP] The local deck is not remembered in the collection.");
+        }
         // The frozen match loadout of one player's collection deck: a human without a chosen deck plays the
         // faction's default deck. Needs an initialized ProgressionContext (TryPrepareMatch, the lobby room's own deck).
         internal static bool BuildLoadout(PlayerSetupData p, out Game.Cards.MatchLoadout loadout,
@@ -143,6 +187,8 @@ namespace Game.Core
             SetupError = null;
             CampaignContext = null;
             FinalResult = null;
+            MapGenerationRandomSource.UseUnity();
+            Game.Setup.CitadelSetupController.AuthorityOverride = null;
             if (Game.Multiplayer.NetMatchContext.EndsWithSession) Game.Multiplayer.NetMatchContext.End();
         }
 

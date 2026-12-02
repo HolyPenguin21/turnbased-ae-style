@@ -15,7 +15,7 @@
 | `Core/GameSession.Lifecycle.cs` | `CommitNewLaunch(players, rewardsEligible)` |
 | `Terrain/IMapGenerationRandom.cs` | `IMapGenerationRandom`, `UnityMapGenerationRandom.Shared` |
 | `Tools/HexMapGenerator.cs:59` | `Create(Settings, radius, biome, UnityMapGenerationRandom.Shared, …)` |
-| `Setup/CitadelSetupController.cs` | `BeginPlayerTurn` (287), `BeginHumanPlacement` (315), `FinalizePlayer` (351), `AdvanceToNextPlayer` (470), `OnConfirmClicked` (609), `FinishAllPlacements`/`CompleteNewMatchAssembly` (~629–682), `PlayIntro` (~225), `:501` (`CitadelPlacementPlanner.Plan(... UnityMapGenerationRandom.Shared)`) |
+| `Setup/CitadelSetupController.cs` | `BeginPlayerTurn` (287), `BeginHumanPlacement` (315), `FinalizePlayer` (351), `AdvanceToNextPlayer` (471), `OnConfirmClicked` (610), `FinishAllPlacements`/`CompleteNewMatchAssembly` (630–688), `PlayIntro` (220), `:501` (`CitadelPlacementPlanner.Plan(... UnityMapGenerationRandom.Shared)`) |
 | `Setup/CitadelSetupController.MapContent.cs` | 4 вызова `UnityMapGenerationRandom.Shared` (32, 54, 64, 72) |
 | `Setup/MatchMapContentPlanner.cs:187–250` | `PlanEvents`: обязательная Библиотека (`library`, резерв бюджета, запасной гекс, фильтр `e != library`) |
 | `Protocol.md` §3.2–§3.3, `Messages.md` §3.2–§3.3 | сообщения запуска и расстановки |
@@ -29,6 +29,7 @@
 | `Assets/Scripts/Multiplayer/OnlineMatchLauncher.cs` | старт на хосте и у клиентов |
 | `Assets/Scripts/Multiplayer/OnlineSetupAuthority.cs` | `ISetupAuthority` по сети |
 | `Assets/Scripts/Net/Core/Messages/SetupMessages.cs` (+ `MatchStart`, `MatchStartAck` в `LobbyMessages.cs`) | сообщения |
+| `Assets/Scripts/Net/Core/Messages/PauseMessages.cs` | только `MatchAborted` + `AbortReason` (ответ владельца 2026-12-02) |
 | тесты §5 | |
 ### Изменить
 | Файл | Что |
@@ -40,6 +41,9 @@
 | `Core/GameSession.cs` (`ClearMatch`) | `MapGenerationRandomSource.UseUnity()` |
 | `Setup/MatchStateInventory.cs` | запись для `MapGenerationRandomSource` |
 | `UI/Multiplayer/LobbyRoomUI.cs` | Start → `OnlineMatchLauncher.StartAsHost` |
+| `Setup/MatchResourcePlacement.cs` | короткие `Plan`/`PlanFar`: `UnityMapGenerationRandom.Shared` → `MapGenerationRandomSource.Current` (ответ владельца 2026-12-02) |
+| `Multiplayer/LobbyRoomController.cs` | `RequestStart` → `TryStart`; клиент: `MatchStart` → `MatchStarting` (ответ владельца 2026-12-02) |
+| `Net/Core/NetMessages.cs` | регистрация новых сообщений |
 ### Запрещено трогать
 Ход матча (`GameTurnController` — кроме чтения), сохранения, AI.
 
@@ -90,6 +94,74 @@ private static void CommitNewLaunch(List<PlayerSetupData> players, bool rewardsE
 public static bool TryPrepareOnlineMatch(List<PlayerSetupData> roster, IProgressionContent content, string matchId, out string error);
 ```
 `MatchMapContentPlanner.PlanEvents(..., IMapGenerationRandom random, bool includeCollectionRewardEvents = true)`.
+
+### Уточнения плана (ответы владельца 2026-12-02, до начала шагов)
+- **Источник случайности:** кроме 6 мест шага 3 `UnityMapGenerationRandom.Shared` был в коротких перегрузках
+  `MatchResourcePlacement.Plan`/`PlanFar` (их вызывают только тесты) — тоже `MapGenerationRandomSource.Current`
+  (по умолчанию тот же поток Unity); файл добавлен в границы.
+- **Передача комнаты матчу (`LobbyRoomController` — в границах):** `RequestStart()` заменён на `bool TryStart(out LobbyState lobby)`
+  (хост: `CanStart` → комната отсоединяется **без** `Leave` → состояние с байтами колод); клиент подписан на `MatchStart` →
+  отсоединение без `Leave` → `event Action<MatchStart> MatchStarting`. После отсоединения комната не кикает `Lost`, не
+  публикует `LobbyStateMsg` и не закрывает сессию клиента. `LobbyRoomUI`: Start → `TryStart` → `StartAsHost`;
+  `MatchStarting` → `OnMatchStart`.
+- **Контракт лаунчера:** лаунчеру нужен `GameConfig` (проверка колод, каталог AI, картинка загрузки) —
+  `StartAsHost(LobbyState lobby, GameConfig config)`, `OnMatchStart(MatchStart message, GameConfig config)`.
+- **`ISetupAuthority` + `void OnSetupReady(CitadelSetupController setup, HexMapLayout layout, Action begin)`:** вызывается
+  после интро вместо прямого `BeginPlayerTurn(0)`. Офлайн — сразу `begin()`; хост — ждёт `MatchStartAck` от всех людей
+  и сверяет хеш раскладки со своим; клиент — шлёт `MatchStartAck` и начинает (ждёт `PlacementTurn`/`PlacementDone`). Так
+  мост получает ссылку на контроллер.
+- **`MatchAborted`:** класса не было — создан `PauseMessages.cs` только с `MatchAborted { AbortReason Reason; string Text }`
+  и `AbortReason` (Messages.md §2, §3.9), регистрация в `NetMessages`. Остальные сообщения §3.9 — их этапы.
+- **Попап:** у `CitadelSetupController` нет ссылки на `PopupPanelUI` (поле есть только у `GameTurnController`) —
+  `OnlineSetupAuthority` находит его в сцене (`FindAnyObjectByType`, включая неактивные). `ShowForOther(A, "Placing the
+  citadel…")`, ожидание канона — `ShowForOther(хост, "Waiting for the host…")`.
+- **Вход после старта:** `HostSession` не меняется: при старте `MaxMembers` = текущий состав (новичок — `LobbyFull`,
+  возврат по токену работает) + ключ лобби `state=ingame` (браузер сам отвечает «The match has already started.»).
+- **Мелкое (без вопроса):** `CommitNewLaunch` очищает `SelectedMapSize/Biome/Weather` — лаунчер ставит их **после**
+  `TryPrepareOnlineMatch` (как `CampaignMatchBridge`); номера строк §1 поправлены.
+
+### Уточнения реализации (S09, 2026-12-02) — дополняют контракт, не меняют его
+- **Возвраты лаунчера:** `bool StartAsHost(LobbyState, GameConfig, out string error)` — `false`: ничего не отправлено, комната
+  как была; `true`: `MatchStart` ушёл, `error` задан, только если собственный старт хоста не удался после рассылки
+  (`MatchAborted` всем, сессия закрыта). `bool OnMatchStart(MatchStart, GameConfig, out string error)` — клиент, который не
+  может начать, вежливо выходит (`Disconnect(Normal)`, сессия и лобби платформы закрыты), окно комнаты показывает причину.
+  Хост перед рассылкой читает свой `MatchStart` тем же `TryReadRoster`, что и клиенты.
+- **`LobbyRoomController.TryStart(Func<LobbyState, bool> launch)`** вместо `TryStart(out LobbyState)`: комната засыпает
+  только если запуск состоялся — отказ лаунчера до рассылки не замораживает комнату. Клиент: `MatchStart` → комната засыпает
+  → `MatchStarting`. Уснувшая комната не отвечает на `HostLeft`/`ConnectionLost`, не кикает `Lost`, не публикует состояние.
+- **Ростер:** порядок мест = порядок расстановки и ходов; хост — место 0 (`CanStart`), `Roster[0]` — игрок хоста (строка
+  ожидания у клиента). `TryBuildRoster`/`TryReadRoster`/`ToDtos` — internal (тесты). `SelectedDeckId` в DTO не заполняется
+  (хост не знает id колоды клиента): своя колода запоминается в коллекции по `deckId` из лоадаута (`RememberOwnDeck`),
+  неудача — только строка в логе. AI онлайн — `MatchLoadout = null`, `AiBlueprints` строит только хост.
+- **`TryPrepareOnlineMatch`:** проверяет id матча, непустые и уникальные `PlayerId`, колоду каждого человека его фракции;
+  игроков не копирует (`CopySetupDraft` не переносит `PlayerId`); `ProgressionContext` открывается, только если на машине
+  есть свой человек. Отказ ничего не фиксирует.
+- **`ISetupAuthority` сверх контракта:** кроме согласованного `OnSetupReady` — `OnPlacementDone` (хост рассылает
+  `PlacementDone` из `FinalizeAndAnnounce`, как требует шаг 5) и `OnPlacementsFinished` (клиент показывает ожидание: у
+  контроллера нет попапа). `OfflineSetupAuthority.OnLocalPlacementChosen` бросает исключение (офлайн его не вызывает).
+- **`CitadelSetupController`:** шаги из сети выполняются в `Guarded` (ошибка → `FailMatchLaunch` + главное меню, как шаги
+  `Start`); `AbortLaunch(reason)` для моста; `BeginHumanPlacement(player, options)` — гексы от хоста у клиента; на ходу
+  удалённого человека попап подтверждения скрыт; у клиента после расстановки выбор гексов (`HexSelectionController`)
+  остаётся выключенным — при `TurnNumber == 0` он принимал бы клики, а попап ожидания не модальный.
+- **`OnlineSetupAuthority`:** подтверждения принимаются только от пиров ростера и только для этого `MatchId`; ранние
+  сообщения клиента (до готовности сцены) ставятся в очередь; хост прерывает запуск, если клиент ушёл (`MemberLeft`) до
+  конца расстановки; клиент — по `HostLeft` (комната уже спит). Прерывание: хост — `MatchAborted(Error)` всем; у себя —
+  `FailMatchLaunch` («Could not start the match: …») → меню, `EndSession`, выход из лобби платформы. `Lost` — ожидание (S18b).
+- **`PlanEvents`:** офлайн пул — каталог как есть, вместе с пустыми строками: прежний код тоже передавал `null` в
+  `PickRandomDistinct` (`e != library`), и `CanPlaceEventAt(null)` их отбрасывает — поведение сохранено (тест с пустой
+  строкой каталога). Онлайн пул — без пустых строк и Библиотеки; запасной гекс для Библиотеки — только офлайн.
+- **Шаг 8:** клиент не вызывает `BeginGame` → `InitializeMatchPresentation` не выполняется: рука, панель ресурсов, меню игры
+  и кнопка конца хода не показываются. Новых путей скрытия не понадобилось.
+- **`MatchStateInventory`:** `MapGenerationRandomSource` и `CitadelSetupController` (`AuthorityOverride`) — `Wiring` без
+  `Reset`: оба задаются до сцены Game, а `ResetForNewMatch` идёт в её `Awake`.
+- **Сообщения:** лимиты при чтении — id ≤ 64, список гексов ≤ 64, хеш ≤ 64 байт, ростер ≤ `SlotCount`, колода ≤ 64 КБ.
+- **Тесты сверх §5:** `SetupMessagesTests` (3), `MapGenerationDeterminismTests.ClearMatchReturnsToUnitysStream`,
+  `TryPrepareOnlineMatchTests.ClientKeepsTheHostsAiDeckAndRefusesAForeignDeck`,
+  `OnlineRosterTests.EveryMachineReadsTheSameRosterWithItsOwnSeat`, `…HostWaitsForEveryMapAndStopsOnAMismatch`,
+  `LobbyRoomControllerTests.StartHandsTheSessionToTheMatch`, `…ClientRoomGoesIdleOnMatchStart`. Только в Unity (движок,
+  `AssetDatabase`, PlayerPrefs): `OnlineEventPlanTests`, `MapGenerationDeterminismTests.SameSeedSameLayout`,
+  `TryPrepareOnlineMatchTests`, `OnlineRosterTests`, новые `LobbyRoomControllerTests`. Ожидаемый план `OfflinePlanUnchanged`
+  записан прогоном в Unity на коде до шага 4 (1eeb2c62).
 
 ## 4. Шаги
 1. **Рефактор `GameSession` (отдельный коммит, офлайн то же):** `CommitNewLaunch` получает `matchId` (null → новый Guid).
@@ -208,9 +280,9 @@ public static bool TryPrepareOnlineMatch(List<PlayerSetupData> roster, IProgress
 У всех машин одинаковая карта; расстановка по очереди; клиент после расстановки ждёт канон («Waiting for the host…»).
 
 ## 7. Критерии приёмки
-- [ ] `grep -rn "UnityMapGenerationRandom.Shared" Assets/Scripts` — только внутри `MapGenerationRandomSource.cs` и `IMapGenerationRandom.cs`.
-- [ ] Тесты §5 зелёные; офлайн-план событий не изменился.
-- [ ] Клиент не вызывает `BeginGame`.
+- [x] `grep -rn "UnityMapGenerationRandom.Shared" Assets/Scripts` — только внутри `MapGenerationRandomSource.cs` и `IMapGenerationRandom.cs`.
+- [x] Тесты §5 зелёные; офлайн-план событий не изменился.
+- [x] Клиент не вызывает `BeginGame`.
 
 ## 8. Ручная проверка (владелец)
 Dev, 2 человека + 1 AI: одинаковая карта у обоих; A ставит цитадель — B видит «A is choosing…» и затем маркер; B ставит у
@@ -224,4 +296,4 @@ Dev, 2 человека + 1 AI: одинаковая карта у обоих; A
 Синхронизировать руки/доход сидом; менять офлайн-расстановку; удалять код Библиотеки.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] 8 - [ ] 9 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] 8 - [x] 9 - [x] тесты - [x] PROGRESS.md

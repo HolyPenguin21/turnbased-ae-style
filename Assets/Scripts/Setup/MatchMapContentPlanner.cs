@@ -184,10 +184,12 @@ namespace Game.Setup
         // The event still spawns its own separate guard on a guaranteed hex — two armies
         // coexisting on one hex, same as ArmyRegistry already supports — it never reuses that
         // unrelated army as its own guard.
+        // includeCollectionRewardEvents: false online (MP-D12) — the Library (grantsRandomCollectionCard) is neither
+        // reserved nor drawn. Offline the pool is the catalog exactly as before (empty rows included).
         internal static IReadOnlyList<PlannedEvent> PlanEvents(HexMap map, IReadOnlyList<HexCoord> citadels,
             IReadOnlyList<HexCoord> ruins, EventCatalog eventCatalog, NeutralArmyCatalog neutralArmyCatalog,
             System.Func<HexCoord, bool> hasNeutralArmy, System.Func<HexCoord, bool> hasResources,
-            IMapGenerationRandom random)
+            IMapGenerationRandom random, bool includeCollectionRewardEvents = true)
         {
             var plan = new List<PlannedEvent>();
             if (eventCatalog?.events == null || eventCatalog.events.Count == 0) return plan;
@@ -210,7 +212,10 @@ namespace Game.Setup
             List<HexCoord> candidates = map.AllCoords.Where(h => map.CanEnter(h))
                 .Where(h => !excluded.Contains(h) && !hasResources(h) && !guaranteedSet.Contains(h))
                 .ToList();
-            EventDefinition library = eventCatalog.events.FirstOrDefault(e => e?.grantsRandomCollectionCard == true);
+            List<EventDefinition> eventPool = includeCollectionRewardEvents ? eventCatalog.events
+                : eventCatalog.events.Where(e => e != null && !e.grantsRandomCollectionCard).ToList();
+            EventDefinition library = includeCollectionRewardEvents
+                ? eventPool.FirstOrDefault(e => e?.grantsRandomCollectionCard == true) : null;
             // The mandatory Library still needs a home on resource-saturated maps. Share
             // one resource hex only when neither an ordinary nor a guaranteed site is legal.
             // The one reserved candidate is consumed by the Library before ordinary events.
@@ -234,12 +239,12 @@ namespace Game.Setup
             // below simply can't cover all of them — a catalog-content limit, not something this
             // pass can work around.
             int target = Mathf.Clamp(random.Range(min, max + 1), guaranteedHexes.Count,
-                Mathf.Min(candidates.Count + guaranteedHexes.Count, eventCatalog.events.Count));
+                Mathf.Min(candidates.Count + guaranteedHexes.Count, eventPool.Count));
 
             // Reserve one place in the existing budget for the Library. Place it first so
             // ordinary events cannot use up its legal hexes through the spacing rule.
             List<EventDefinition> chosenEvents = PickRandomDistinct(
-                eventCatalog.events.Where(e => e != library).ToList(), target - (library != null ? 1 : 0), random);
+                eventPool.Where(e => e != library).ToList(), target - (library != null ? 1 : 0), random);
             if (library != null && target > 0)
                 chosenEvents.Insert(0, library);
             if (chosenEvents.Count == 0)

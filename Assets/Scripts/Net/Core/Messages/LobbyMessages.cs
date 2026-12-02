@@ -3,7 +3,6 @@ using System;
 namespace Game.Net
 {
     // Lobby room messages (Docs/Multiplayer/Messages.md §3.2, Protocol.md §3.2). Fields are written in declaration order.
-    // MatchStart/MatchStartAck are S09.
 
     // Host → everyone: the whole room after any change. Loadout bytes stay on the host.
     public sealed class LobbyStateMsg : INetMessage
@@ -74,6 +73,128 @@ namespace Game.Net
             Payload = Payload,
             Settings = Kind == LobbyIntentKind.ChangeSettings ? Settings.ToSettings() : null,
         };
+    }
+
+    // Host → everyone: the match starts (S09). Every machine builds the same players and map from it; the humans'
+    // decks travel here (the room kept them on the host).
+    public sealed class MatchStart : INetMessage
+    {
+        public NetMessageType Type => NetMessageType.MatchStart;
+        public string MatchId;
+        public RosterPlayerDto[] Roster;
+        public int MapSize;
+        public int Biome;
+        public int WeatherProfile;
+        public long WeatherSeed;
+        public int MapSeed;
+        public int TurnTimerSeconds;
+        public long FirstCanonSeq;
+        public bool IsContinuation;          // S19: an MP save continues; always false in S09
+
+        public void Write(NetWriter w)
+        {
+            w.WriteString(MatchId);
+            if (Roster == null) w.WriteInt(-1);
+            else
+            {
+                w.WriteInt(Roster.Length);
+                for (int i = 0; i < Roster.Length; i++) Roster[i].Write(w);
+            }
+            w.WriteInt(MapSize);
+            w.WriteInt(Biome);
+            w.WriteInt(WeatherProfile);
+            w.WriteLong(WeatherSeed);
+            w.WriteInt(MapSeed);
+            w.WriteInt(TurnTimerSeconds);
+            w.WriteLong(FirstCanonSeq);
+            w.WriteBool(IsContinuation);
+        }
+
+        public static MatchStart Read(NetReader r)
+        {
+            var m = new MatchStart { MatchId = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxId) };
+            int n = r.ReadInt();
+            if (n != -1)
+            {
+                if (n < 0 || n > LobbyRules.SlotCount) throw new NetProtocolException("Bad match roster length: " + n);
+                m.Roster = new RosterPlayerDto[n];
+                for (int i = 0; i < n; i++) m.Roster[i] = RosterPlayerDto.Read(r);
+            }
+            m.MapSize = r.ReadInt();
+            m.Biome = r.ReadInt();
+            m.WeatherProfile = r.ReadInt();
+            m.WeatherSeed = r.ReadLong();
+            m.MapSeed = r.ReadInt();
+            m.TurnTimerSeconds = r.ReadInt();
+            m.FirstCanonSeq = r.ReadLong();
+            m.IsContinuation = r.ReadBool();
+            return m;
+        }
+    }
+
+    // Client → host: the client's scene is ready for placement; LayoutHash is the sha256 of its generated map layout.
+    public sealed class MatchStartAck : INetMessage
+    {
+        public NetMessageType Type => NetMessageType.MatchStartAck;
+        public string MatchId;
+        public byte[] LayoutHash;
+
+        public void Write(NetWriter w)
+        {
+            w.WriteString(MatchId);
+            w.WriteBytes(LayoutHash);
+        }
+
+        public static MatchStartAck Read(NetReader r)
+        {
+            var m = new MatchStartAck { MatchId = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxId), LayoutHash = r.ReadBytes() };
+            if (m.LayoutHash != null && m.LayoutHash.Length > LobbyWire.MaxHash)
+                throw new NetProtocolException("Layout hash too long: " + m.LayoutHash.Length);
+            return m;
+        }
+    }
+
+    // One player of MatchStart. Peer is NetPeerId.None for an AI; LoadoutBytes is null for an AI (authored decks only).
+    public struct RosterPlayerDto
+    {
+        public string PlayerId;
+        public NetPeerId Peer;
+        public string Nickname;
+        public int ColorIndex;
+        public int Faction;
+        public string AiDeckName;
+        public string SelectedDeckId;
+        public byte[] LoadoutBytes;
+
+        public void Write(NetWriter w)
+        {
+            w.WriteString(PlayerId);
+            w.WritePeer(Peer);
+            w.WriteString(Nickname);
+            w.WriteInt(ColorIndex);
+            w.WriteInt(Faction);
+            w.WriteString(AiDeckName);
+            w.WriteString(SelectedDeckId);
+            w.WriteBytes(LoadoutBytes);
+        }
+
+        public static RosterPlayerDto Read(NetReader r)
+        {
+            var dto = new RosterPlayerDto
+            {
+                PlayerId = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxId),
+                Peer = r.ReadPeer(),
+                Nickname = NetProtocol.ClampNickname(r.ReadString()),
+                ColorIndex = r.ReadInt(),
+                Faction = r.ReadInt(),
+                AiDeckName = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxDeckName),
+                SelectedDeckId = LobbyWire.Clamp(r.ReadString(), LobbyWire.MaxId),
+                LoadoutBytes = r.ReadBytes(),
+            };
+            if (dto.LoadoutBytes != null && dto.LoadoutBytes.Length > LobbyWire.MaxLoadoutBytes)
+                throw new NetProtocolException("Loadout too large: " + dto.LoadoutBytes.Length);
+            return dto;
+        }
     }
 
     public struct LobbySettingsDto
@@ -241,6 +362,8 @@ namespace Game.Net
     {
         internal const int MaxDeckName = 64;
         internal const int MaxLoadoutBytes = 64 * 1024;
+        internal const int MaxId = 64;               // match and player ids, deck ids
+        internal const int MaxHash = 64;             // a sha256 is 32 bytes
         internal static string Clamp(string s, int max) => s == null || s.Length <= max ? s : s.Substring(0, max);
     }
 }

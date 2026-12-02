@@ -246,6 +246,43 @@ namespace Game.EditorTests
             Pump(host, room);
             Assert.That(closed, Is.EqualTo(LobbyRoomController.KickedText));
         }
+
+        // S09: Start hands the session to the match; a launch that sent nothing leaves the room as it was.
+        [Test] public void StartHandsTheSessionToTheMatch()
+        {
+            LobbyRoomController room = HostRoom(Options(), out _);
+            Assert.IsTrue(room.Send(new LobbyIntent { Kind = LobbyIntentKind.AddAi, SlotIndex = 1 }, out string error), error);
+            Assert.That(room.TryStart(_ => true), Is.False, "the host is not ready");
+            room.State.Slots[0].DeckValid = true;
+            room.State.Slots[0].Ready = true;
+            LobbyState launched = null;
+            Assert.That(room.TryStart(lobby => { launched = lobby; return false; }), Is.False);
+            Assert.That(launched, Is.SameAs(room.State), "the launch reads the host's own state (with the decks)");
+            Assert.That(room.IsOpen, Is.True, "nothing was sent: the room goes on");
+            Assert.That(room.TryStart(_ => true), Is.True);
+            Assert.That(room.IsOpen, Is.False);
+            Assert.That(MultiplayerServices.Host, Is.Not.Null, "the match keeps the session");
+            ClientSession a = Client(2);
+            Pump(room: room);
+            Assert.That(room.State.SlotOf(new NetPeerId(2)), Is.Null, "nobody is seated after the start");
+        }
+
+        [Test] public void ClientRoomGoesIdleOnMatchStart()
+        {
+            HostSession host = RemoteHost(out _, out LobbyRoomController room);
+            MatchStart started = null;
+            string closed = null;
+            room.MatchStarting += m => started = m;
+            room.Closed += reason => closed = reason;
+            host.Broadcast(new MatchStart { MatchId = "m1", Roster = new RosterPlayerDto[0] });
+            Pump(host, room);
+            Assert.That(started?.MatchId, Is.EqualTo("m1"));
+            Assert.That(room.IsOpen, Is.False);
+            Assert.That(MultiplayerServices.Client, Is.Not.Null, "the room did not leave the session");
+            host.Broadcast(new Disconnect { Reason = DisconnectReason.HostLeft });
+            Pump(host, room);
+            Assert.That(closed, Is.Null, "the match, not the room, answers the host from now on");
+        }
     }
 }
 #endif
