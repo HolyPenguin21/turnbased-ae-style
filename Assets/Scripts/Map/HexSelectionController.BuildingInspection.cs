@@ -19,7 +19,7 @@ namespace Game.Map
             if (baseViewerModal == null || targetCamera == null || turnController == null
                 || Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
                 return;
-            if (turnController.InputBlocked || !turnController.TurnConfirmed)
+            if (turnController.IsMatchFinished || turnController.InputBlocked || !turnController.TurnConfirmed)
                 return;
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
                 return;

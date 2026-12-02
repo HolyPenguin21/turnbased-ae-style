@@ -371,7 +371,7 @@ namespace Game.UI
         // One entry point for direct, delayed and chained contact; both fight buttons use it.
         public void ShowEncounter(BattleEncounterContext encounter, Action onClosed, bool fastResolve = false)
         {
-            if (encounter == null)
+            if (encounter == null || GameSession.FinalResult.HasValue)
             {
                 onClosed?.Invoke();
                 return;
@@ -408,7 +408,7 @@ namespace Game.UI
                 yield return PlayerDecisionRouter.TakeScreenFor(owner, $"Battle of {owner.Nickname}", p => returnTo = p);
             }
             finally { _screenHandoffPending = false; }
-            if (!GameSession.IsCurrent(generation)) yield break;
+            if (!GameSession.IsCurrent(generation) || GameSession.FinalResult.HasValue) yield break;
             if (returnTo == null) { StartEncounter(encounter, onClosed, false); yield break; }
             StartEncounter(encounter, () =>
             {
@@ -1179,6 +1179,14 @@ namespace Game.UI
         {
             _onClosed=null;_screenHandoffPending=false;_pendingRetreatContacts.Clear();ResetBattlePanel();StopAllCoroutines();
         }
+        internal void CloseForMatchEnd()
+        {
+            _onClosed = null;
+            _screenHandoffPending = false;
+            _pendingRetreatContacts.Clear();
+            Hide();
+        }
+
         public void Hide()
         {
             ResetBattlePanel();

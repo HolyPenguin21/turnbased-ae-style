@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Collections;
 using System.Linq;
 using Game.Ai;
+using Game.Campaign;
 using Game.Cards;
+using Game.Core;
 using Game.Economy;
 using Game.HexGrid;
 using Game.Map;
@@ -191,6 +193,40 @@ namespace Game.EditorTests
             Assert.That(arrivals, Is.Zero); Assert.That(cancelled, Is.EqualTo(1));
             Assert.That(army.Hex, Is.EqualTo(first)); Assert.That(army.CurrentMovement, Is.EqualTo(4));
         }
+        [TestCase(true)]
+        [TestCase(false)]
+        public void MatchEndCancelsMoveAtTheCommittedHex(bool duringAnimation)
+        {
+            var finalResult = typeof(GameSession).GetProperty(nameof(GameSession.FinalResult));
+            var previousResult = GameSession.FinalResult;
+            finalResult.SetValue(null, null);
+            try
+            {
+                IEnumerator FinishMatch()
+                {
+                    GameSession.CompleteMatch(new CompletedMatchResult(GameSession.MatchId, Faction.None, Faction.None, true));
+                    yield break;
+                }
+
+                int arrivals = 0, entries = 0;
+                var move = Move(() => arrivals++);
+                Action<HexCoord, HexCoord> entered = (_, __) => entries++;
+                Drain(duringAnimation
+                    ? move.Run(_ => FinishMatch(), entered: entered)
+                    : move.Run(null, entered: entered, resolve: (_, __, ___) => FinishMatch()));
+
+                Assert.That(move.Result.Kind, Is.EqualTo(ArmyMovementEnd.Cancelled));
+                Assert.That(army.Hex, Is.EqualTo(first));
+                Assert.That(army.CurrentMovement, Is.EqualTo(4));
+                Assert.That(entries, Is.EqualTo(duringAnimation ? 0 : 1));
+                Assert.That(arrivals, Is.Zero);
+            }
+            finally
+            {
+                finalResult.SetValue(null, previousResult);
+            }
+        }
+
         [Test] public void DisposedMoveDoesNotRunArrivalOrChargeAnotherStep()
         {
             int arrivals = 0;

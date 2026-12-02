@@ -910,7 +910,7 @@ namespace Game.UI
         {
             if (_currentArmy == null)
                 return new List<UnitData>();
-            if (!_readOnly)
+            if (!_readOnly || (_snapshotSiblings == null && Game.Map.VisionSystem.ShowFinishedMatch))
                 return _currentArmy.Roster;
             Game.Players.PlayerSetupData viewer = _readOnlyObserver ?? Game.Map.VisionSystem.CurrentViewer;
             return _currentArmy.Members.Where(m => !Game.Map.StealthSystem.IsHiddenFrom(m, viewer)).ToList();

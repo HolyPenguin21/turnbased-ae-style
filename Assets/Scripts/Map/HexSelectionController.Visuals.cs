@@ -520,8 +520,7 @@ namespace Game.Map
             // (stealth) or one on a hex the viewer has no vision of must not contribute an owner
             // slot, or the viewer's own army here gets shoved into a two-owners side slot and
             // silently reveals "someone is on this hex" (project owner's own report, кейс 4).
-            // The per-marker visibility test further down already hides that army's own marker;
-            // this keeps the REST of the hex laid out as if it weren't there at all.
+            // The same filtered list also decides whether the marker itself can show.
             List<ArmyData> visibleArmies = VisibleForLayout(armiesHere, hex);
             List<PlayerSetupData> distinctOwners = DistinctOwners(visibleArmies);
 
@@ -575,17 +574,11 @@ namespace Game.Map
                 if (controller == null)
                     continue;
 
-                // Previously seen neutrals use frozen memory too: a stationary army can lose
-                // members or die behind fog, so everSeen never authorizes its live marker.
+                // Layout and live markers use the same filtered occupants. Remembered
+                // armies are reconciled separately, including those of neutral players.
                 bool visible = visibleArmies.Contains(army)
                     && ((representativeForOwner.TryGetValue(army.Owner, out ArmyData representative)
-                            && representative == army) || controller.ShowsMovingMarker)
-                    && (army.Owner == VisionSystem.CurrentViewer || CurrentViewerCanRenderLiveHex(hex))
-                    // An enemy army every member of which is hidden from the current viewer
-                    // (and undetected) shows no marker at all (see Game.Map.StealthSystem). A
-                    // mixed army still shows — its visible members are real.
-                    && !(army.Owner != VisionSystem.CurrentViewer
-                         && StealthSystem.ArmyFullyHiddenFrom(army, VisionSystem.CurrentViewer));
+                            && representative == army) || controller.ShowsMovingMarker);
                 bool wasVisible = controller.Visual != null && controller.Visual.IsVisible;
                 if (controller.Visual != null)
                     controller.Visual.SetVisible(visible);
@@ -797,7 +790,7 @@ namespace Game.Map
         private static List<ArmyData> VisibleForLayout(List<ArmyData> armies, HexCoord hex)
         {
             PlayerSetupData viewer = VisionSystem.CurrentViewer;
-            if (viewer == null)
+            if (viewer == null || VisionSystem.ShowFinishedMatch)
                 return armies;
             bool hexVisible = VisionSystem.IsVisibleToCurrentViewer(hex);
             var result = new List<ArmyData>(armies.Count);

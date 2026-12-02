@@ -51,6 +51,38 @@ namespace Game.EditorTests
             Assert.That(frames.LongestAt, Does.Contain("SlowFrames"));
         }
 
+        [Test]
+        public void TurnRunnerDisposesNestedActionsBeforeStartingAnotherActionAfterFinish()
+        {
+            bool running = true;
+            bool nextActionStarted = false;
+            bool disposed = false;
+
+            IEnumerator FinishingAction()
+            {
+                running = false;
+                yield break;
+            }
+
+            IEnumerator Turn()
+            {
+                try
+                {
+                    yield return FinishingAction();
+                    nextActionStarted = true;
+                }
+                finally
+                {
+                    disposed = true;
+                }
+            }
+
+            IEnumerator runner = AiTurnController.RunEstimateCachedTimed(Turn(), null, null, () => running);
+            Assert.That(runner.MoveNext(), Is.False);
+            Assert.That(nextActionStarted, Is.False);
+            Assert.That(disposed, Is.True);
+        }
+
         private static WorldSnapshot Snap(int turn) => new WorldSnapshot { TurnNumber = turn };
 
         [Test]

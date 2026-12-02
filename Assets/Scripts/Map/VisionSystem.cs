@@ -64,6 +64,9 @@ namespace Game.Map
         // toggle.
         public static bool DebugRevealAll { get; set; }
 
+        internal static bool ShowFinishedMatch { get; set; }
+        internal static bool RevealAllForPresentation => DebugRevealAll || ShowFinishedMatch;
+
         public static void Configure(IVisionRules config)
         {
             _config = config;
@@ -79,6 +82,7 @@ namespace Game.Map
             HumanVisualMemory.Clear();
             MapObservationSystem.Reset();
             CurrentViewer = null;
+            ShowFinishedMatch = false;
         }
 
         internal static IEnumerable<PlayerSetupData> KnownViewers() => new List<PlayerSetupData>(Visible.Keys);
@@ -112,7 +116,7 @@ namespace Game.Map
         // wrongly hidden before the fog system actually has a perspective to render from.
         public static bool IsVisibleToCurrentViewer(HexCoord hex)
         {
-            return DebugRevealAll || CurrentViewer == null || IsVisible(CurrentViewer, hex);
+            return RevealAllForPresentation || CurrentViewer == null || IsVisible(CurrentViewer, hex);
         }
 
         // Same fail-open rule as IsVisibleToCurrentViewer. The one deliberate exception to "content
@@ -123,7 +127,7 @@ namespace Game.Map
         // HexSelectionController.SelectHex).
         public static bool IsVisitedByCurrentViewer(HexCoord hex)
         {
-            return DebugRevealAll || CurrentViewer == null || IsVisited(CurrentViewer, hex);
+            return RevealAllForPresentation || CurrentViewer == null || IsVisited(CurrentViewer, hex);
         }
 
         // Same fail-open rule again. The looser tier below IsVisitedByCurrentViewer: a hex merely
@@ -131,7 +135,7 @@ namespace Game.Map
         // resource types are there (see MapResourceDisplay/HexInfoPanelUI's "?" amount display).
         public static bool HasEverSeenByCurrentViewer(HexCoord hex)
         {
-            return DebugRevealAll || CurrentViewer == null || HasEverSeen(CurrentViewer, hex);
+            return RevealAllForPresentation || CurrentViewer == null || HasEverSeen(CurrentViewer, hex);
         }
 
         // One shared radius for visibility recomputation and read-only per-army observations.

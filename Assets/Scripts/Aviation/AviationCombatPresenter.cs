@@ -36,8 +36,8 @@ namespace Game.Aviation
         private readonly HashSet<PresentationLifetime> _presentations = new HashSet<PresentationLifetime>();
 
         public bool HasPendingOperation => _presentations.Count > 0;
-        private void OnDisable()=>CancelForExit();
-        internal void CancelForExit()
+        private void OnDisable() => CancelPendingOperations();
+        internal void CancelPendingOperations()
         {
             foreach (var presentation in new List<PresentationLifetime>(_presentations)) presentation.Cancel();
         }
@@ -54,7 +54,8 @@ namespace Game.Aviation
             // The turn owner must not confirm/start planning while mandatory AA remains. A
             // cancelled presentation falls back to the same operation's headless policy. Recollect
             // eligible pairs: accepted shots/skips stay committed; a cancelled choice is undecided.
-            if (presentationOutcome.StopMovement && Game.Core.GameSession.Stage != Game.Core.MatchSessionStage.Exiting)
+            if (presentationOutcome.StopMovement && GameSession.Stage != MatchSessionStage.Exiting
+                && !GameSession.FinalResult.HasValue)
                 AviationCombatHeadlessAdapter.Run(operation.ResolveTurnStartAntiAir(owner));
         }
 

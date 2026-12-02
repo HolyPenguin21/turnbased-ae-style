@@ -187,12 +187,19 @@ namespace Game.Map
             RefreshAllVisibility();
         }
 
+        internal void CancelPendingMapActions()
+        {
+            CancelResearchProduction();
+            StopResidentContactPump();
+            AviationCombatPresenter?.CancelPendingOperations();
+            StopAllCoroutines();
+            Deselect();
+        }
+
         internal void CancelForExit()
         {
-            CancelResearchProduction();StopResidentContactPump();_revealedArmyContacts.Clear();
-            AviationCombatPresenter?.CancelForExit();
+            CancelPendingMapActions();
             UnbindGrowthPresentation();
-            StopAllCoroutines();
         }
         private void OnDisable()
         {
@@ -304,7 +311,8 @@ namespace Game.Map
 
         private void OnResidentRevealed(ArmyData army)
         {
-            if (!gameObject.activeInHierarchy || !ArmyRegistry.IsRegistered(army)) return;
+            if (!gameObject.activeInHierarchy || turnController?.IsMatchFinished == true
+                || !ArmyRegistry.IsRegistered(army)) return;
             var contact = (Army: army, Hex: army.Hex);
             if (!_revealedArmyContacts.Contains(contact))
                 _revealedArmyContacts.Add(contact);
@@ -332,7 +340,7 @@ namespace Game.Map
         private void ResolveRevealedArmyContacts()
         {
             if (_revealedArmyContacts.Count == 0 || _rpTransactionActive
-                || (turnController != null && turnController.IsCombatPresentationActive)
+                || (turnController != null && (turnController.IsMatchFinished || turnController.IsCombatPresentationActive))
                 || (battleScreen != null && battleScreen.IsShowing)
                 || (battleContactPopup != null && battleContactPopup.IsShowing)
                 || Game.UI.UIFocusUtility.IsGameplayInputBlocked)
@@ -412,7 +420,7 @@ namespace Game.Map
         // player clicked the hex a second time — see ShouldPreserveSelectionAfterModalClose.
         private void OnArmyModalClosed()
         {
-            if (turnController != null && turnController.IsAiObserverInspectionMode)
+            if (turnController != null && turnController.CanInspectMapReadOnly)
             {
                 SetSelectedArmy(null);
                 if (_selectedHex.HasValue)
@@ -484,8 +492,8 @@ namespace Game.Map
 
             HexCoord? hoverCoord = RaycastHexCached();
 
-            bool observerInspection = turnController != null && turnController.IsAiObserverInspectionMode;
-            if (!observerInspection)
+            bool readOnlyInspection = turnController != null && turnController.CanInspectMapReadOnly;
+            if (!readOnlyInspection)
             {
                 UpdateMovePreview(hoverCoord);
                 if (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame && hoverCoord.HasValue)
@@ -511,12 +519,14 @@ namespace Game.Map
             if (Game.UI.UIFocusUtility.IsGameplayInputBlocked) return false;
             if (turnController == null)
                 return true;
+            if (turnController.IsMatchFinished)
+                return turnController.IsPostMatchInspection && !turnController.InputBlocked;
             if (turnController.TurnNumber == 0)
                 return true;
             // turnController.InputBlocked already folds in armyViewerModal.IsShowing (see
             // GameTurnController), so map input is locked out while the modal is open without
             // needing a second check here.
-            if (turnController.IsAiObserverInspectionMode)
+            if (turnController.CanInspectMapReadOnly)
                 return !turnController.InputBlocked;
             // Hotseat: only the acting human at their own screen (never while the screen is lent
             // to another human for a decision).
@@ -618,7 +628,7 @@ namespace Game.Map
             if (armyViewerModal == null || targetCamera == null || turnController == null)
                 return false;
 
-            if (turnController.IsAiObserverInspectionMode)
+            if (turnController.CanInspectMapReadOnly)
             {
                 foreach (ArmyData representative in ArmyRegistry.AllAt(hex))
                 {
@@ -723,22 +733,14 @@ namespace Game.Map
             BuildingData building = BuildingRegistry.FindAt(hex);
             if (building != null && IsMarkerHit(building.Visual, screenPosition))
             {
-                SelectHex(hex);
-                // A marker click opens the hex-buildings modal only for a Citadel/Base. The
-                // hero-built extraction site shares that modal but is reached through the
-                // hex info panel's Base button, never by clicking its marker.
-                if (turnController != null && turnController.IsAiObserverInspectionMode)
-                {
-                    if (building.IsBase)
-                        ShowBaseModalReadOnly(building);
-                    return true;
-                }
-
-                PlayerSetupData human = turnController != null ? turnController.CurrentPlayer : null;
-                // Foreign buildings remain inspectable only through the ordinary hex info,
-                // exactly as before; clicking their visible marker simply selects that hex.
-                if (human != null && building.Owner == human && building.IsBase)
+                var currentPlayer = turnController?.CurrentPlayer;
+                if (turnController?.CanInspectMapReadOnly == true
+                    && (building.IsBase || turnController.IsPostMatchInspection))
+                    ShowBaseModalReadOnly(building);
+                else if (currentPlayer != null && building.Owner == currentPlayer && building.IsBase)
                     ShowBaseModal(building);
+                else
+                    SelectHex(hex);
                 return true;
             }
 
@@ -783,7 +785,7 @@ namespace Game.Map
 
             BuildingData buildingHere = BuildingRegistry.FindAt(coord);
             PlayerSetupData owner = buildingHere?.Owner;
-            bool observerInspection = turnController != null && turnController.IsAiObserverInspectionMode;
+            bool readOnlyInspection = turnController != null && turnController.CanInspectMapReadOnly;
             // The bonus (if any) belongs permanently to the hex itself — stamped once when a
             // citadel was placed there (see HexResourceBonusRegistry), independent of whatever
             // building currently stands on it.
@@ -798,14 +800,14 @@ namespace Game.Map
                 // movement plan: a lone unit sits in the garrison, which can't move, until
                 // it's sorted into a real army from this modal).
                 bool isOwnBarracks = isOwn && buildingHere.HasAbility(UnitAbilities.Barracks);
-                bool observerBarracks = observerInspection && owner != null && buildingHere != null
+                bool observerBarracks = readOnlyInspection && owner != null && buildingHere != null
                     && buildingHere.HasAbility(UnitAbilities.Barracks);
                 ArmyData garrisonForButton = (isOwnBarracks || observerBarracks)
                     ? ArmyRegistry.FindGarrisonAt(coord, owner) : null;
                 infoPanel.SetGarrisonButtonVisible(garrisonForButton != null,
                     () =>
                     {
-                        if (observerInspection) ShowArmyModalReadOnly(garrisonForButton);
+                        if (readOnlyInspection) ShowArmyModalReadOnly(garrisonForButton);
                         else ShowArmyModal(garrisonForButton);
                     });
 
@@ -815,29 +817,29 @@ namespace Game.Map
                 // TryBuildExtractionFacility, identified by HasTieredUnlock=false rather than a
                 // separate tag) — both use the exact same modal.
                 bool isOwnBase = isOwn && (buildingHere.IsBase || !buildingHere.HasTieredUnlock);
-                bool observerBase = observerInspection && buildingHere != null
-                    && (buildingHere.IsBase || !buildingHere.HasTieredUnlock);
+                bool observerBase = readOnlyInspection && buildingHere != null
+                    && (buildingHere.IsBase || !buildingHere.HasTieredUnlock || turnController.IsPostMatchInspection);
                 BuildingData baseForButton = (isOwnBase || observerBase) ? buildingHere : null;
                 infoPanel.SetBaseButtonVisible(baseForButton != null,
                     () =>
                     {
-                        if (observerInspection) ShowBaseModalReadOnly(baseForButton);
+                        if (readOnlyInspection) ShowBaseModalReadOnly(baseForButton);
                         else ShowBaseModal(baseForButton);
                     });
 
                 // Same idea, for Research/Production — used to be separate entries on
                 // the extractor action list (RefreshResourceActionRow below), now their own fixed
                 // buttons on this nav row. Eligibility itself is unchanged: ResearchProductionSystem.IsEligible.
-                bool researchEligible = !observerInspection
+                bool researchEligible = !readOnlyInspection
                     && ResearchProductionSystem.IsEligible(turnController?.CurrentPlayer, coord, ResearchProductionMode.Research, out _);
                 infoPanel.SetResearchButtonVisible(researchEligible, () => OnResearchActionClicked(coord));
 
-                bool productionEligible = !observerInspection
+                bool productionEligible = !readOnlyInspection
                     && ResearchProductionSystem.IsEligible(turnController?.CurrentPlayer, coord, ResearchProductionMode.Production, out _);
                 infoPanel.SetProductionButtonVisible(productionEligible, () => OnProductionActionClicked(coord));
             }
 
-            if (observerInspection)
+            if (readOnlyInspection)
                 infoPanel?.SetResourceActions(null, null);
             else
                 RefreshResourceActionRow(coord);
@@ -845,6 +847,17 @@ namespace Game.Map
             // The panel shows exactly the actions offered above, and hides itself when there are none.
             // Resource yield alone is not an available construction action.
             infoPanel?.ShowHex();
+
+            if (readOnlyInspection)
+            {
+                SetSelectedArmy(null);
+                if (turnController.IsPostMatchInspection)
+                    armyButtonRow?.Show(ArmyRegistry.AllAt(coord).FindAll(army => army.Members.Count > 0),
+                        ShowArmyModalReadOnly);
+                else
+                    armyButtonRow?.Hide();
+                return;
+            }
 
             // One button per mobile army. A lone garrison shows neither: it can't move and isn't "an army"
             // for this purpose (see the garrison button on HexInfoPanelUI for how to actually
@@ -855,13 +868,6 @@ namespace Game.Map
             List<ArmyData> mobileArmies = armies.FindAll(a => !a.IsGarrison && !a.IsAirfield && !a.IsPrison
                 && a.Members.Count > 0);
             ArmyData soleArmy = mobileArmies.Count == 1 ? mobileArmies[0] : null;
-
-            if (observerInspection)
-            {
-                SetSelectedArmy(null);
-                armyButtonRow?.Hide();
-                return;
-            }
 
             if (!preserveSelection)
                 SetSelectedArmy(soleArmy?.Controller);
