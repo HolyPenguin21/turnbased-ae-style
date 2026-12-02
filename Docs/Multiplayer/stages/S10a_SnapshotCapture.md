@@ -87,9 +87,9 @@ namespace Game.Multiplayer
 - Номера строк §1 (`MatchSaveCodec`) сверены с master 6f8dd708.
 
 ### Уточнения реализации (S10a, 2026-12-02) — дополняют контракт, не меняют его
-- **Сцена и конфигурация:** публичные `Capture(phase, leaseHolder)` и `TryAccept(...)` находят владельцев сцены как
-  `MatchSaveApplication.ForScene`; `GameConfig` — `GameTurnController.SaveConfiguration` (глобального доступа к конфигурации
-  нет). Рядом — `internal` перегрузки с явными владельцами/конфигурацией (тесты: объекты фикстуры неактивны, поиск их не
+- **Сцена и конфигурация:** публичный `Capture(phase, leaseHolder)` снимает через `MatchSaveApplication.CaptureScene` —
+  тот же поиск владельцев сцены, что у `ForScene` (один на оба пути); `GameConfig` — `GameTurnController.SaveConfiguration`
+  (глобального доступа к конфигурации нет), его же берёт `TryAccept`. Рядом — `internal` перегрузки с явными владельцами/конфигурацией (тесты: объекты фикстуры неактивны, поиск их не
   видит; S10b может передавать свою конфигурацию). Нет сцены — `Capture` бросает `InvalidOperationException`, `TryAccept`
   отвечает `Rejected` («No game configuration…»).
 - **`TryAccept` сверх шага 6** (порядок шагов тот же): `null`-конверт, `!NetMatchContext.IsOnline`, пустые `SaveBytes`/`Sha256`,
@@ -100,10 +100,14 @@ namespace Game.Multiplayer
   отражением, не через игровой код.
 - **`MatchSnapshotEnvelope`** живёт в `MatchSnapshotService.cs` (новых файлов сверх §2 нет). `CanonMessages.cs` содержит и
   перечисления `SnapshotPhaseByte`, `LeaseRejectReason`, `LeaseRevokeReason` (Messages.md §2, как `AbortReason` в S09).
-  Лимиты чтения: id и `SchemaHash` ≤ 64 символов (исключение протокола), `Sha256` ≤ 64 байт, `SaveBytes` — общий
-  `NetProtocol.MaxBytes`, перечисления — `SessionWire.ReadEnum`.
+  Лимиты чтения — общие помощники `SessionWire.ReadId` (id и `SchemaHash` ≤ 64 символов) и `ReadHash` (≤ 64 байт), которыми
+  после перепроверки читают и сообщения S09 (`SetupWire` и `LobbyWire.MaxId/MaxHash` убраны); `SaveBytes` — общий
+  `NetProtocol.MaxBytes`, перечисления — `SessionWire.ReadEnum`. Хеш конверта — `MatchSaveCodec.Sha256(byte[])` (им же
+  считает хеш раскладки `OnlineSetupAuthority`).
 - **`MatchSaveTestWorld`** — абстрактный базовый класс с фикстурой `MatchSaveIntegrationTests` (рефактор отдельным коммитом,
-  члены `private` → `protected`; `store` — `private protected`, тип `MatchSaveStore` internal) + помощник
+  члены `private` → `protected`; `store` — `private protected`, тип `MatchSaveStore` internal); после перепроверки его общее
+  ядро с `MatchRestoreIntegrationTests` (сцена, конфигурация, каталоги, коллекция, помощники) — `NativeMatchTestWorld` с
+  крючками `ActivateIsolatedScene`/`BuildWorld`/`ReleaseWorld`; + помощник
   `AddLocalViewerForRemoteTurn()`: локальный человек `host` — зритель, ход удалённого `human` (раунд 7, порядок ai, host, human).
 - **Тесты сверх §5:** `MatchSaveEligibilityTests.SettledTurnIsNotATurnStart`, `CanonMessagesTests` (3: конверт, аренда,
   отказ на длинах/фазе). `MatchSaveSchemaHashUnchangedTest.HashIsThePinnedOne` — значение снято на 6f8dd708 до правок.

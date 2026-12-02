@@ -64,9 +64,10 @@
   - игроки: `new PlayerSetupData { PlayerId = "a", Nickname = "a", IsHuman = true }` (как `HotseatTurnFlowTests.Human`);
   - контроллер хода без сцены: `new GameObject().AddComponent<GameTurnController>()` + `CollectionRewardUI`
     (как `HotseatTurnFlowTests.Controller`); `GameSession.Players` сохранять в `SetUp` и возвращать в `TearDown`;
-  - полный матч для сохранения/загрузки: фикстура `Core/MatchSaveIntegrationTests.cs` (`[SetUp]`, `SavedTurn()`) —
-    новые тесты снимков строятся по её образцу (копировать помощники в свой тест нельзя — вынести общие в
-    `Core/MatchSaveTestWorld.cs`, если они нужны двум файлам);
+  - полный матч для сохранения/загрузки: базовый класс `Core/MatchSaveTestWorld.cs` (`CaptureFile()`, `SavedTurn()`,
+    `AddLocalViewerForRemoteTurn()` — хост смотрит ход удалённого человека; S10a) — тест снимков наследует его, помощники не
+    копируются; нативная сцена без сейва — `Core/NativeMatchTestWorld.cs` (его наследуют и `MatchSaveTestWorld`, и
+    `MatchRestoreIntegrationTests`);
   - бой без сцены: `Combat/BattleCommandOwnershipTests.Create(...)` — образец сборки `BattleEngine`;
   - пустая сцена: `Core/IsolatedTestScene.Open()/Close()`.
 - Код и комментарии в коде — на английском (как весь проект); тексты UI — на английском.

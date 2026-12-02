@@ -29,6 +29,7 @@
 |---|---|
 | `Turns/GameTurnController.cs` | разделить `EliminatePlayer`; `ConcludeRemoteTurn` с выбыванием |
 | `Turns/ITurnAuthority.cs` | `OnPlayerEliminated`, `OnMatchFinished`, `IsLeaseHolderClient`, `RequestAutoSubmit` |
+| `Saves/MatchSaveValidation.cs` | значение `FinalReview` (файл и `Settled`/`FinalTurnSubmission` созданы в S10a) |
 | `Saves/MatchSaveCodec.cs`, `Saves/MatchFileRestoreSource.cs` | проверка `FinalTurnSubmission` и `FinalReview` во всех путях захвата и применения |
 | `Setup/MatchRestoreCoordinator.cs`, `Turns/GameTurnController.Persistence.cs` | восстановление финальной карты без запуска хода |
 | `Multiplayer/MatchSnapshotService.cs`, `TurnLeaseRules.cs`, `OnlineTurnCoordinator.cs` | финальная сдача, рассылка итога |
@@ -167,7 +168,7 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
 ## 5. Тесты
 | Тест | Дано → Действие → Ожидание |
 |---|---|
-| `FinalSubmissionValidationTests.SettledRejectsOneSurvivor` (фикстура `MatchSaveIntegrationTests`) | соперник выбыл, живой один (текущий) → `Decode(…, Settled)` бросает |
+| `FinalSubmissionValidationTests.SettledRejectsOneSurvivor` (фикстура `MatchSaveTestWorld`, S10a) | соперник выбыл, живой один (текущий) → `Decode(…, Settled)` бросает |
 | `…FinalAcceptsCurrentSurvivor` | то же → `Decode(…, FinalTurnSubmission)` проходит |
 | `…FinalAcceptsDefeatOfLeaseHolder` | реакция уничтожила цитадель арендатора → `Settled` отклоняет, `FinalTurnSubmission` проходит с арендатором в роли действующего; победитель — выживший |
 | `…FinalRejectsWrongActor` | отправитель или действующий участник расходится с арендой → хост отклоняет |
