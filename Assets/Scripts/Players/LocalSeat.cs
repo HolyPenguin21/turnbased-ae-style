@@ -9,7 +9,7 @@ namespace Game.Players
     //   hotseat: the human after their handoff was confirmed, null while the curtain is up,
     //            unchanged through an AI turn (the last human keeps watching);
     //   AI observer: null;
-    //   MP (future): fixed on the local player.
+    //   online: fixed on the local player (the only LocalHuman; IsOnline).
     // Game rules never read this (they use PlayerSetupData.Control / IsHuman). VisionSystem.
     // CurrentViewer stays separate ("whose picture of the world is drawn").
     public static class LocalSeat
@@ -77,5 +77,9 @@ namespace Game.Players
         }
 
         public static bool IsHotseat(IEnumerable<PlayerSetupData> players) => LocalHumanCount(players) > 1;
+
+        // An online match: some player is a person at another machine. Lets the turn flow pick its online branch
+        // without referencing the network bridge.
+        public static bool IsOnline => Game.Core.GameSession.Players?.Exists(p => p?.Control == PlayerControl.RemoteHuman) == true;
     }
 }

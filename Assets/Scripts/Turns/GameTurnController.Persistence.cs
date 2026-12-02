@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Game.Core;
 using Game.Map;
+using Game.Players;
 using Game.Setup;
 using Game.UI;
 using UnityEngine;
@@ -55,7 +56,9 @@ namespace Game.Turns
             return state;
         }
 
-        public void ResumeGame(GameTurnState state)
+        // phase and mayAct matter online only (S10b): the snapshot's phase and this machine's right to act, which the
+        // network bridge alone grants (an equal PlayerId never does). Offline both are ignored.
+        public void ResumeGame(GameTurnState state, SnapshotPhase phase = SnapshotPhase.Settled, bool mayAct = true)
         {
             if (state == null) throw new ArgumentNullException(nameof(state));
             var players = GameSession.Players;
@@ -84,9 +87,10 @@ namespace Game.Turns
             _gameOver = false;
             TurnConfirmed = true;
             ConfigureStealthTurnProviders();
-            VisionSystem.CurrentViewer = human;
             _accountOutcome.Reset();
             matchResult = null;
+            if (LocalSeat.IsOnline) { ResumeOnline(human, phase, mayAct); return; }
+            VisionSystem.CurrentViewer = human;
             // Round/AP/income/movement/AA are already restored by their owners. Do not call
             // BeginGame, BeginNewTurn, BeginPlayerTurn or CompleteTurnConfirmation here.
             InitializeMatchPresentation();
@@ -97,6 +101,27 @@ namespace Game.Turns
             // Hotseat: the loaded human takes the screen through the curtain (no BeginPlayerTurn —
             // that would refill movement/AA). One human: seated implicitly, nothing shown.
             ResumeSeatAfterLoad(human);
+        }
+
+        // Online (S10b): the picture is always this machine's player, whoever's turn the snapshot holds; only the right
+        // to act opens the turn. Nothing is captured or published here (the host publishes from BeginPlayerTurn).
+        private void ResumeOnline(PlayerSetupData current, SnapshotPhase phase, bool mayAct)
+        {
+            PlayerSetupData local = LocalSeat.Current
+                ?? throw new InvalidOperationException("An online match has no local player to show.");
+            VisionSystem.CurrentViewer = local;
+            bool plays = mayAct && LocalSeat.Is(current);
+            if (mayAct && !plays) Debug.LogError("Resume: may act but the current player is not local");
+            if (plays && phase == SnapshotPhase.Settled) { TurnConfirmed = true; Phase = StrategicTurnPhase.Ready; }
+            else { TurnConfirmed = false; Phase = plays ? StrategicTurnPhase.AwaitingConfirmation : StrategicTurnPhase.ExternalTurn; }
+            InitializeMatchPresentation();
+            cardHand?.HideAiHandDebug();
+            resourceBar?.HideRootDebug();
+            RecomputeBlockedState();
+            // The viewer changed with the restored world: fog, markers, events and resources redraw for it (as SeatPlayer).
+            TurnStateChanged?.Invoke();
+            if (plays && phase == SnapshotPhase.AwaitingConfirmation) PresentHumanTurnStart(current);
+            else if (!plays && popupPanel != null) popupPanel.ShowForOther(current);
         }
     }
 }

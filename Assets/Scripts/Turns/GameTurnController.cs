@@ -414,6 +414,10 @@ namespace Game.Turns
                 if (rewards == null) rewards = gameObject.AddComponent<CollectionRewardUI>();
                 rewards.Configure(this, gameConfig);
             }
+            // Online: the match's authority outlives this scene and binds to every new controller. Offline the slot is
+            // empty and nothing changes; tests set TurnAuthority directly.
+            if (TurnAuthority == null) TurnAuthority = TurnAuthoritySlot.Current;
+            TurnAuthority?.Attach(this);
         }
 
         private void OnDisable()
@@ -436,7 +440,11 @@ namespace Game.Turns
             if (eventRewardPopup != null) eventRewardPopup.VisibilityChanged -= RecomputeBlockedState;
             if (aviationAttackPopup != null) aviationAttackPopup.VisibilityChanged -= RecomputeBlockedState;
             if (aaChoicePopup != null) aaChoicePopup.VisibilityChanged -= RecomputeBlockedState;
+            TurnAuthority?.Detach(this);
         }
+
+        // The online match's authority (S10b): null offline; online taken from TurnAuthoritySlot in OnEnable.
+        public ITurnAuthority TurnAuthority { get; set; }
 
         private void OnGrowthSiteChanged(HexCoord hex)
         {
@@ -800,14 +808,9 @@ namespace Game.Turns
             if (player.IsHuman)
             {
                 Phase=StrategicTurnPhase.AwaitingConfirmation;
-                cardHand?.HideAiHandDebug();
-                resourceBar?.HideRootDebug();
-                long generation = matchGeneration;
-                Action confirm = () => { if (GameSession.IsCurrent(generation) && CurrentPlayer == player) OnTurnConfirmed(); };
-                if (handoff)
-                    ShowHandoffCurtain(player, TurnHandoffText(player), confirm);
-                else if (popupPanel != null)
-                    popupPanel.ShowForHuman(player, confirm);
+                // Online the host publishes this turn's start here, before the popup opens its decision (S10b).
+                TurnAuthority?.OnHumanTurnStarting(player);
+                PresentHumanTurnStart(player);
             }
             else
             {
@@ -825,6 +828,21 @@ namespace Game.Turns
                     _aiObserverMatch ? PauseAtAiActionBoundary : null);
                 StartCoroutine(RunAiTurnAfterTurnStartAntiAir(player, ctx));
             }
+        }
+
+        // A human's turn waits for their confirmation: the hotseat curtain or the "Your turn" popup. Shared by a fresh
+        // turn start and an online resume in the AwaitingConfirmation phase.
+        private void PresentHumanTurnStart(PlayerSetupData player)
+        {
+            Phase=StrategicTurnPhase.AwaitingConfirmation;
+            cardHand?.HideAiHandDebug();
+            resourceBar?.HideRootDebug();
+            long generation = matchGeneration;
+            Action confirm = () => { if (GameSession.IsCurrent(generation) && CurrentPlayer == player) OnTurnConfirmed(); };
+            if (IsHotseat)
+                ShowHandoffCurtain(player, TurnHandoffText(player), confirm);
+            else if (popupPanel != null)
+                popupPanel.ShowForHuman(player, confirm);
         }
 
         // Turn-start AA (AviationCombatPresenter.ResolveTurnStartAntiAir) and the own-building

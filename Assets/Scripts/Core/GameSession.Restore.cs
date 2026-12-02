@@ -10,12 +10,27 @@ namespace Game.Core
         public static IMatchRestoreSource PendingRestore { get; private set; }
         public static string RestoreNotice { get; set; }
 
-        public static bool TryPrepareRestore(IMatchRestoreSource source, GameConfig config, out string error)
+        // How the prepared restore resumes online (S10b): the snapshot's phase and this machine's right to act. They
+        // belong to PendingRestore and read as the offline defaults (Settled, true) whenever another request or none
+        // is pending, so every path that replaces or clears PendingRestore also resets them.
+        internal static Game.Turns.SnapshotPhase PendingResumePhase =>
+            PendingRestore != null && ReferenceEquals(resumeSource, PendingRestore) ? resumePhase : Game.Turns.SnapshotPhase.Settled;
+        internal static bool PendingResumeMayAct =>
+            PendingRestore == null || !ReferenceEquals(resumeSource, PendingRestore) || resumeMayAct;
+        private static IMatchRestoreSource resumeSource;
+        private static Game.Turns.SnapshotPhase resumePhase;
+        private static bool resumeMayAct = true;
+
+        public static bool TryPrepareRestore(IMatchRestoreSource source, GameConfig config, out string error,
+            Game.Turns.SnapshotPhase phase = Game.Turns.SnapshotPhase.Settled, bool mayAct = true)
         {
             try
             {
                 ValidateRestore(source, config);
                 CommitPreparedRestore(source);
+                resumeSource = source;
+                resumePhase = phase;
+                resumeMayAct = mayAct;
                 error = null;
                 return true;
             }
@@ -70,6 +85,7 @@ namespace Game.Core
         {
             if (!ReferenceEquals(source, PendingRestore)) throw new InvalidOperationException("Saved match request changed during loading.");
             PendingRestore = null;
+            resumeSource = null;
         }
     }
 }
