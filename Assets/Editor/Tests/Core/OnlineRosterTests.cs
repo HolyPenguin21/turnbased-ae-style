@@ -13,6 +13,8 @@ using Game.Progression;
 using Game.Setup;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Game.EditorTests
 {
@@ -126,6 +128,7 @@ namespace Game.EditorTests
             a.Subscribe<MatchAborted>((m, _) => aborted = m);
             mismatch.OnSetupReady(null, layout, () => begun++);
             a.Send(new MatchStartAck { MatchId = "m2", LayoutHash = OnlineSetupAuthority.LayoutHash(new HexMapLayout { FieldRadius = 7 }) });
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("differs from the host's"));
             kit.Pump();
             Assert.That(begun, Is.EqualTo(1), "a different map never starts the placement");
             Assert.That(aborted?.Text, Is.EqualTo(OnlineSetupAuthority.MismatchText));
