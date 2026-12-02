@@ -188,6 +188,7 @@ namespace Game.Core
             CampaignContext = null;
             FinalResult = null;
             MapGenerationRandomSource.UseUnity();
+            Game.Setup.CitadelSetupController.AuthorityOverride = null;
             if (Game.Multiplayer.NetMatchContext.EndsWithSession) Game.Multiplayer.NetMatchContext.End();
         }
 

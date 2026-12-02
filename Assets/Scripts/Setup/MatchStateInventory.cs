@@ -231,6 +231,10 @@ namespace Game.Setup
             // (ResetForNewMatch runs in that scene's Awake, before the map is generated).
             new MatchStateEntry("Game.Terrain.MapGenerationRandomSource", MatchStateKind.Wiring,
                 resetNote: "Unity's stream by default; OnlineMatchLauncher seeds it, GameSession.ClearMatch restores Unity's."),
+            // The online placement authority for the next new match (S09): set by OnlineMatchLauncher before the Game
+            // scene, read by the setup controller's Awake (after ResetForNewMatch), so no Reset here.
+            new MatchStateEntry("Game.Setup.CitadelSetupController", MatchStateKind.Wiring,
+                resetNote: "AuthorityOverride: OnlineMatchLauncher sets it, GameSession.ClearMatch clears it."),
             new MatchStateEntry("Game.Audio.GameAudioManager", MatchStateKind.Presentation),
             // Whose private UI this screen shows. Never saved: a load seats the saved current human.
             new MatchStateEntry("Game.Players.LocalSeat", MatchStateKind.Presentation,

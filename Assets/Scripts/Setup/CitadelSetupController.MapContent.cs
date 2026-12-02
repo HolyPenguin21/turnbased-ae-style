@@ -69,7 +69,8 @@ namespace Game.Setup
         {
             if (map == null || gameConfig == null) return;
             var plan = MatchMapContentPlanner.PlanEvents(map, FinalCitadels(), GetCityRuinsHexes(), eventCatalog,
-                neutralArmyCatalog, HasNeutralArmy, HasResources, MapGenerationRandomSource.Current);
+                neutralArmyCatalog, HasNeutralArmy, HasResources, MapGenerationRandomSource.Current,
+                setupAuthority.IncludeCollectionRewardEvents);
             foreach (var entry in plan)
                 HexEventRegistry.Set(entry.Hex, entry.Definition, entry.GuardName, entry.GuardMembers, _neutralPlayer,
                     entry.CardRewards, entry.Rewards);
