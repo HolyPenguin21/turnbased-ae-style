@@ -137,8 +137,14 @@ namespace Game.Multiplayer
             NetMatchContext.EndsWithSession = true;
             if (!success || seq == 0) return;
             LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, seq);
-            CanonApplied?.Invoke(seq);
-        }
+            // The restore is complete: a listener's error is its own and must not read as a failed restore (this runs
+            // inside the scene's restore, whose catch would report one).
+            if (CanonApplied == null) return;
+            foreach (Action<long> listener in CanonApplied.GetInvocationList())
+            {
+                try { listener(seq); }
+                catch (Exception ex) { Debug.LogException(ex); }
+            }
         }
 
         // The online state of the service: only from NetMatchContext.End.
