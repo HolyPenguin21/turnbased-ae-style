@@ -63,6 +63,15 @@
 
 ## Журнал (кратко, новые сверху)
 
+- 2026-12-02 — перепроверка S10b снизу вверх и по горизонтали: проводка координатора — одна точка
+  `NetMatchContext.UseTurnCoordinator` (координатор + `TurnAuthoritySlot`, сеттер закрыт); `CanonRequest` шлёт только
+  `MatchSnapshotService.RequestCanon`, ветка отклонённого канона — `OnRejected` (её берёт S12 шаг 4); старые дубли прощаний
+  сессии (лобби, лаунчер, расстановка, координатор) → `MultiplayerServices.SendLeaving/BroadcastMatchError/
+  EndSessionAndLeaveLobby`; тестовые копии голого контроллера и `Human` → `TurnTestKit`. Исправление: ошибка слушателя
+  `CanonApplied` больше не превращает завершённое восстановление в ошибку (+тест `ListenerErrorKeepsTheRestore`). Правки плана
+  (ответы владельца): S11c — `MatchAborted` с любой причиной у клиента в матче → текст и выход в меню; кнопка Load онлайн
+  неактивна. ai-verify: 0 ошибок, 0 регрессий к 824888b6; Unity EditMode 49aeb288 5237/5272, 0 новых падений (13 общих).
+
 - 2026-12-02 — S10b → DONE: `Turns/ITurnAuthority` + `TurnAuthoritySlot`; `GameTurnController.TurnAuthority` (привязка в
   `OnEnable/OnDisable`), `PresentHumanTurnStart`, `OnHumanTurnStarting` до попапа; `ResumeGame(state, phase, mayAct)` —
   онлайн зритель всегда локальный, ход открывает только право моста (`LocalSeat.IsOnline`); `TryPrepareRestore(..., phase,
