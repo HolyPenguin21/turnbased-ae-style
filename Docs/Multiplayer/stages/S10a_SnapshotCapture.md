@@ -86,6 +86,28 @@ namespace Game.Multiplayer
   меняется; тест не трогается.
 - Номера строк §1 (`MatchSaveCodec`) сверены с master 6f8dd708.
 
+### Уточнения реализации (S10a, 2026-12-02) — дополняют контракт, не меняют его
+- **Сцена и конфигурация:** публичные `Capture(phase, leaseHolder)` и `TryAccept(...)` находят владельцев сцены как
+  `MatchSaveApplication.ForScene`; `GameConfig` — `GameTurnController.SaveConfiguration` (глобального доступа к конфигурации
+  нет). Рядом — `internal` перегрузки с явными владельцами/конфигурацией (тесты: объекты фикстуры неактивны, поиск их не
+  видит; S10b может передавать свою конфигурацию). Нет сцены — `Capture` бросает `InvalidOperationException`, `TryAccept`
+  отвечает `Rejected` («No game configuration…»).
+- **`TryAccept` сверх шага 6** (порядок шагов тот же): `null`-конверт, `!NetMatchContext.IsOnline`, пустые `SaveBytes`/`Sha256`,
+  нет конфигурации → `Rejected` с текстом в `error`. Фильтр дубликатов — строго `CanonSeq <= LastAppliedCanonSeq`: сданный ход
+  хост применяет уже с зарезервированным номером (S11a шаг «e = m.Envelope с CanonSeq = ReserveCanonSeq()»).
+- **`LastAppliedCanonSeq`** — `{ get; private set; }`; в S10a его никто не меняет (S10b: `EndApply`, `ResetSession` из
+  `NetMatchContext.End`). Запись `MatchStateInventory` → `Wiring` без `Reset` (как велит S05 для S10b). Тесты ставят номер
+  отражением, не через игровой код.
+- **`MatchSnapshotEnvelope`** живёт в `MatchSnapshotService.cs` (новых файлов сверх §2 нет). `CanonMessages.cs` содержит и
+  перечисления `SnapshotPhaseByte`, `LeaseRejectReason`, `LeaseRevokeReason` (Messages.md §2, как `AbortReason` в S09).
+  Лимиты чтения: id и `SchemaHash` ≤ 64 символов (исключение протокола), `Sha256` ≤ 64 байт, `SaveBytes` — общий
+  `NetProtocol.MaxBytes`, перечисления — `SessionWire.ReadEnum`.
+- **`MatchSaveTestWorld`** — абстрактный базовый класс с фикстурой `MatchSaveIntegrationTests` (рефактор отдельным коммитом,
+  члены `private` → `protected`; `store` — `private protected`, тип `MatchSaveStore` internal) + помощник
+  `AddLocalViewerForRemoteTurn()`: локальный человек `host` — зритель, ход удалённого `human` (раунд 7, порядок ai, host, human).
+- **Тесты сверх §5:** `MatchSaveEligibilityTests.SettledTurnIsNotATurnStart`, `CanonMessagesTests` (3: конверт, аренда,
+  отказ на длинах/фазе). `MatchSaveSchemaHashUnchangedTest.HashIsThePinnedOne` — значение снято на 6f8dd708 до правок.
+
 ## 4. Шаги
 1. **`MatchSaveConditions.AwaitingConfirmation`** — в `ReadSaveConditions`:
    `AwaitingConfirmation = Phase == StrategicTurnPhase.AwaitingConfirmation && !TurnConfirmed && !_turnConfirmationInProgress`.
@@ -179,8 +201,8 @@ namespace Game.Multiplayer
 Снимок любой фазы снимается и проверяется; офлайн-сохранение работает как раньше.
 
 ## 7. Критерии приёмки
-- [ ] Хеш схемы не изменился (тест). - [ ] Офлайн `MatchSave*`, `MatchRestore*`, `MatchWorldCodec*`, `MatchPresentationCodec*` зелёные.
-- [ ] `VisionSystem.CurrentViewer` не присваивается в новом коде.
+- [x] Хеш схемы не изменился (тест). - [x] Офлайн `MatchSave*`, `MatchRestore*`, `MatchWorldCodec*`, `MatchPresentationCodec*` зелёные.
+- [x] `VisionSystem.CurrentViewer` не присваивается в новом коде.
 
 ## 8. Ручная проверка
 Офлайн: сохранение/загрузка как раньше.
@@ -192,4 +214,4 @@ namespace Game.Multiplayer
 Менять `CurrentViewer` ради снимка; добавлять поля в `GameTurnState`; применять снимки (S10b).
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] тесты - [x] PROGRESS.md
