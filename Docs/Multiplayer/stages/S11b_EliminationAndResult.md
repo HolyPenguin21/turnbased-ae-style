@@ -1,17 +1,17 @@
-# S11b — Выбывание, финальная сдача хода, итог матча
+# S11b — Выбывание, финальная сдача хода, итог и просмотр карты
 
 | Поле | Значение |
 |---|---|
-| Цель | выбывание и победа корректно доходят до всех, включая победу клиента уничтожением последней вражеской цитадели взрывом в свой ход |
+| Цель | все люди, включая выбывших, получают итог и одну финальную карту, в том числе когда матч закончил клиент или AI |
 | Зависит от | S11a |
-| Масштаб | изменение поведения + архитектура проверки сейва |
-| Объём | ~2 новых файла, ~6 изменённых, ~500 строк + тесты |
+| Масштаб | изменение поведения + захват, проверка и применение терминального снимка |
+| Объём | финальная сдача, захват и передача финальной карты, восстановление сцены и проверки |
 | Офлайн-поведение | не меняется (офлайн-валидатор по-прежнему отклоняет законченный матч) |
 
 ## 1. Прочитать перед началом
 | Файл | Что |
 |---|---|
-| `Turns/GameTurnController.cs:437–475` | `OnBuildingDestroyed`, `EliminatePlayer` (`StrategicTurnEffects.Eliminate`, `PublishOutcome`, `ShowSpawnHint`, проверка выживших, `_gameOver`) |
+| `Turns/GameTurnController.cs` | `OnBuildingDestroyed`, `EliminatePlayer`, `PresentFinishedMatch` и общий режим просмотра на фазе `Finished` |
 | `Turns/StrategicTurnEffects.cs:41–49` | `Eliminate`: флаг, `DestroyFacilitiesOf`, `ReleasePrisoners` |
 | `Combat/ExplosionAttack.cs:290–320` | `Complete` → `BuildingRegistry.Unregister` при разрушении (комментарий: «can finish the match») |
 | `Saves/MatchSaveCodec.cs:68–96, 152–191` | самопроверка `Decode` в `Capture`; `living.Length < 2` → исключение |
@@ -22,21 +22,22 @@
 ### Создать
 | Файл | Содержимое |
 |---|---|
-| `Assets/Scripts/Net/Core/Messages/ResultMessages.cs` | `PlayerEliminated`, `MatchFinished` (+ регистрация) |
+| `Assets/Scripts/Net/Core/Messages/ResultMessages.cs` | `PlayerEliminated`, `MatchFinished`, `FinalSnapshotDto` (+ регистрация сообщений) |
 | тесты §5 | |
 ### Изменить
 | Файл | Что |
 |---|---|
 | `Turns/GameTurnController.cs` | разделить `EliminatePlayer`; `ConcludeRemoteTurn` с выбыванием |
 | `Turns/ITurnAuthority.cs` | `OnPlayerEliminated`, `OnMatchFinished`, `IsLeaseHolderClient`, `RequestAutoSubmit` |
-| `Saves/MatchSaveCodec.cs` | правило для `FinalTurnSubmission` в `ValidateData` (параметр протянут в S10a) |
+| `Saves/MatchSaveCodec.cs`, `Saves/MatchFileRestoreSource.cs` | проверка `FinalTurnSubmission` и `FinalReview` во всех путях захвата и применения |
+| `Setup/MatchRestoreCoordinator.cs`, `Turns/GameTurnController.Persistence.cs` | восстановление финальной карты без запуска хода |
 | `Multiplayer/MatchSnapshotService.cs`, `TurnLeaseRules.cs`, `OnlineTurnCoordinator.cs` | финальная сдача, рассылка итога |
 ### Запрещено трогать
 `StrategicTurnEffects.Eliminate` (правила выбывания), `ExplosionAttack`, награды (S20).
 
 ## 3. Контракты (C#)
 ```csharp
-namespace Game.Saves { public enum MatchSaveValidation { Settled, FinalTurnSubmission } }
+namespace Game.Saves { public enum MatchSaveValidation { Settled, FinalTurnSubmission, FinalReview } }
 
 namespace Game.Turns
 {
@@ -53,7 +54,8 @@ namespace Game.Turns
 `GameTurnController`:
 ```csharp
 private bool ApplyElimination(PlayerSetupData player);      // = StrategicTurnEffects.Eliminate(...)
-private void ConcludeElimination(PlayerSetupData player);    // объявление, награда (офлайн), хуки, выжившие, _gameOver
+private void ConcludeElimination(PlayerSetupData player);    // объявление выбывания, награда (офлайн), сетевой хук
+private void TryFinishAfterEliminations();                  // проверка выживших и общий переход к финалу
 ```
 `MatchSaveCodec`:
 ```csharp
@@ -66,44 +68,24 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
 `MatchFileRestoreSource(MatchSaveData data, GameConfig config, MatchSaveValidation validation = MatchSaveValidation.Settled)`.
 
 ## 4. Шаги
-1. **Разделить `EliminatePlayer`** (офлайн — оба шага подряд, как сейчас):
-   ```csharp
-   private void EliminatePlayer(PlayerSetupData player)
-   {
-       if (!ApplyElimination(player)) return;
-       if (TurnAuthority != null && TurnAuthority.IsLeaseHolderClient)
-       {
-           ShowSpawnHint($"{player.Nickname}'s citadel has fallen - {player.Nickname} is defeated.");
-           if (GameSession.Players.FindAll(p => !p.IsEliminated).Count <= 1) TurnAuthority.RequestAutoSubmit(final: true);
-           return;                                            // итог объявит хост после принятия хода
-       }
-       ConcludeElimination(player);
-   }
-   private bool ApplyElimination(PlayerSetupData p) => StrategicTurnEffects.Eliminate(p, hexSelectionController);
-   private void ConcludeElimination(PlayerSetupData player)
-   {
-       long generation = GameSession.Generation;
-       bool online = Game.Players.LocalSeat.IsOnline;
-       if (!online && GameSession.CampaignContext == null)          // онлайн-награды — S20
-           PublishOutcome(_accountOutcome.OnEliminated(GameSession.MatchId, player, GameSession.Players));
-       if (!GameSession.IsCurrent(generation)) return;
-       ShowSpawnHint($"{player.Nickname}'s citadel has fallen - {player.Nickname} is defeated.");
-       TurnAuthority?.OnPlayerEliminated(player);
-       var survivors = GameSession.Players.FindAll(p => !p.IsEliminated);
-       if (survivors.Count > 1) return;
-       // … существующий блок конца матча (_gameOver, CloseTradeTurn, AiMatchStats.RecordGameOver, итог) …
-       TurnAuthority?.OnMatchFinished(survivors.Count == 1 ? survivors[0] : null);
-   }
-   ```
-   Остальной код блока конца матча переносится без изменений; в онлайне вызов наград внутри него тоже пропускается
-   (поиск `PublishOutcome` в блоке — тем же условием `!online`).
+1. **Разделить применение и объявление выбывания.** Офлайн вызовы идут подряд; хост после приёма клиентского
+   снимка вызывает только `ConcludeElimination`. Арендатор применяет `StrategicTurnEffects.Eliminate`. Если матч на
+   его машине заканчивается, блокирует новые команды до подтверждения хоста, даёт уже запущенному взрыву завершиться
+   и вызывает `RequestAutoSubmit(final: true)`. Обычная подсказка о выбывании в этом случае не блокирует финальную
+   сдачу. Пока итог хоста не принят, арендатор сохраняет обычную видимость и ещё не входит в `Finished`.
+   `ConcludeElimination` объявляет `PlayerEliminated` на хосте. При наличии соперников продолжается обычный матч.
+   При одном или нуле выживших `TryFinishAfterEliminations` использует общую точку завершения
+   `EliminatePlayer` / `PresentFinishedMatch`:
+   сначала блокируются действия, после выхода из стека последней операции фиксируется устойчивая карта.
+   Офлайн-правила наград остаются в этой точке; онлайн-награды добавляет S20.
 2. **`ConcludeRemoteTurn` с выбыванием** (S11a оставил заглушку):
    ```csharp
    internal bool ConcludeRemoteTurn(PlayerSetupData player, IReadOnlyCollection<string> eliminatedBefore)
    {
        if (CurrentPlayer != player || Phase != StrategicTurnPhase.ExternalTurn) throw new InvalidOperationException("Not the remote turn.");
        foreach (var p in GameSession.Players)
-           if (p.IsEliminated && !eliminatedBefore.Contains(p.PlayerId)) { ConcludeElimination(p); if (_gameOver) return false; }
+           if (p.IsEliminated && !eliminatedBefore.Contains(p.PlayerId)) ConcludeElimination(p);
+       TryFinishAfterEliminations();
        return !_gameOver;
    }
    ```
@@ -118,11 +100,13 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    Стало:
    ```csharp
    var living = graph.Players.Where(p => !p.IsEliminated).ToArray();
-   bool finalTurn = validation == MatchSaveValidation.FinalTurnSubmission
-       && living.Length == 1 && living[0].PlayerId == data.turn.CurrentPlayerId && living[0].IsHuman;
+   bool finalTurn = validation == MatchSaveValidation.FinalTurnSubmission && living.Length <= 1;
    if ((!finalTurn && living.Length < 2) || living.Any(p => !data.turn.PlayerOrder.Contains(p.PlayerId)))
        throw new ArgumentException("The saved turn omits a living participant or the match has finished.");
    ```
+   В `FinalTurnSubmission` текущий участник должен быть человеком из порядка этого хода, но может быть выбывшим.
+   Приём отдельно сверяет его ID с арендой. `FinalReview` — отдельная проверка (шаг 6).
+
    Параметр `validation` уже протянут через `Capture` → `Decode` → `MatchFileRestoreSource` → `ValidateData` и через
    `TryAccept` → `ApplyByReload` (S10a, S10b) и `ApplyInPlace` (S12) — здесь меняется только условие выше. Проверить поиском,
    что **каждый** вызов `Decode` на пути принятия финальной сдачи получает режим из `TurnSubmitted.Final` (`AcceptSubmission`,
@@ -133,7 +117,9 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    `IsLeaseHolderClient => !NetMatchContext.IsHost && myLease != null`.
 5. **Приём финальной сдачи на хосте.** В `AcceptSubmission`: `Decode(..., m.Final ? FinalTurnSubmission : Settled)`;
    `TurnLeaseRules.Validate` дополнительно: `m.Final` допустим, только если в каноне начала хода живых было ≥ 2
-   (`lease.EliminatedBefore.Length <= players - 2`) и в снимке остался один живой — арендатор; иначе `StateMismatch`.
+   (`lease.EliminatedBefore.Length <= players - 2`), в снимке осталось 0/1 живых, никто из выбывших не вернулся,
+   а действующий участник совпадает с арендатором; иначе `StateMismatch`. Победителя хост выводит из мира.
+   Арендатор может проиграть из-за реакции противника на своей машине.
    Применение и порядок — как обычно (S11a); `ConcludeRemoteTurn` даёт `MatchFinished`; `AdvanceAfterRemoteTurn` не вызывается;
    канон после этого не публикуется. Применение финального снимка на хосте идёт с режимом `FinalTurnSubmission` по всему
    пути (S11a `hostRestore.Validation`).
@@ -151,28 +137,30 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    ```
    Подтверждение финальной сдачи живёт в журнале отправок (S11a: `Close` записи не удаляет): повтор того же `TurnSubmitted`
    после обрыва получает тот же `TurnAccepted` без повторного применения. Итог матча повторяется отдельно (шаг 6).
-6. **Рассылка итога** (`OnlineTurnCoordinator`, хост): `OnPlayerEliminated(p)` → `Broadcast(PlayerEliminated{p.PlayerId, round})`
-   + `ChatBridge.PostSystem("<name> was eliminated")`; `OnMatchFinished(w)` → `finished = new MatchFinished{w?.PlayerId, round}`
-   (поле хоста, хранится до выхода из матча) → `Broadcast(finished)`.
-   **Повтор итога при возврате** (хост) — метод координатора:
-   ```csharp
-   // true — матч окончен: вернувшемуся отправлен только MatchFinished; канон и аренда не отправляются.
-   internal bool TrySendFinished(NetPeerId peer)
-   {
-       if (finished == null) return false;
-       MultiplayerServices.Host.SendTo(peer, finished);
-       return true;
-   }
-   ```
-   Его вызывает **первой строкой** обработчик возврата участника: `if (TrySendFinished(peer)) return;` — временный в S11c и
-   окончательный в S18b. Ветки A/B/C после конца матча не разбираются: канон (`LastPublished` — снимок до финального хода)
-   и новая аренда вернувшемуся не нужны. Арендатор с неподтверждённой финальной сдачей (ветка B) повторит `TurnSubmitted`
-   сам; `AcceptSubmission` сначала смотрит журнал и отвечает прежним `TurnAccepted`. Отправка, которой нет в журнале, при
-   `finished != null` игнорируется (лог) — после проверки журнала, до обращения к `journal.Active`.
-   Клиент: `PlayerEliminated` → `ShowSpawnHint`-текст и строка чата; `MatchFinished` → `pending = null; myLease = null`, остановить
-   `RequestAutoSubmit`, попап «<ник> wins» / «You win» / «Draw» с кнопкой «Main menu» (`MultiplayerServices.Shutdown` → сцена
-   меню). Повторный `MatchFinished` (после переподключения) — без второго попапа (флаг `matchFinishedShown`). `TurnAccepted`,
-   не совпавший с `pending`, игнорируется. Экран наград не открывается (S20).
+6. **Рассылка итога и карты** (`OnlineTurnCoordinator`, хост). `OnPlayerEliminated` рассылает
+   `PlayerEliminated` и пишет строку в чат. `OnMatchFinished` запускается на устойчивой границе завершения и
+   захватывает финальный снимок из мира хоста. Быстрый путь для принятой финальной сдачи тоже идёт через этот
+   мир после применения. Хост сохраняет один `MatchFinished{MatchId, WinnerPlayerId, Round, Snapshot}` и
+   рассылает игрокам, включая выбывших. При ошибке захвата не подставлять `LastPublished`.
+   - В `MatchSnapshotService` переиспользовать сериализацию мира, проверку ссылок и сборку сцены. Захват и
+     применение финальной карты используют отдельный режим `FinalReview` (§3.10 протокола). Проверка допускает
+     0/1 выживших, победу AI и отсутствие текущего хода. Обычный `CaptureTurnState` / `ResumeGame` требуют
+     действующий ход. Для финала использовать отдельную ветку восстановления с существующим кодом сборки мира.
+   - Перезагрузка сцены (путь S10b) передаёт принятый пакет через координатор, который переживает смену сцены.
+     До перехода в `Finished` проверить хост-отправитель, матч, раунд, хеши, перспективу и итог, затем дождаться
+     успешного применения мира. В новой сцене связать просмотр с общей финальной презентацией и локальным
+     игроком. Клиенту не выдаётся ход, в том числе при победе самого клиента. Путь S12 сохраняет этот контракт
+     и использует тот же переход после применения на месте.
+   - На первом корректном заголовке остановить повтор сдачи, аренду, таймеры, решения и ленту. Поздний
+     `TurnAccepted` без соответствующей ожидаемой сдачи и опоздавшие каноны/аренды игнорируются. Зафиксировать
+     `matchId` + SHA-256 успешно применённого финала; повтор того же пакета не дублирует применение и объявление.
+     После ошибки применения клиент остаётся с закрытыми командами и может запросить повтор через `CanonRequest`.
+   - `TrySendFinished(peer)` отправляет сохранённый пакет и возвращает `true`. Это первая проверка возврата
+     участника (S11c, затем S18b) и ответа на `CanonRequest`. `CanonUpdate`, `LeaseGranted` и `MatchResumed`
+     после финала не отправляются. Знакомый `TurnSubmitted` по-прежнему получает ответ из журнала. Неизвестная
+     сдача после закрытия матча игнорируется.
+   - Итоговый попап закрывается на карту. У всех людей доступна шестерёнка и выход через неё. Закрытие хостом
+     сессии после финала сохраняет просмотр у клиентов, которые уже приняли финальный пакет (§3.10 протокола).
 7. **Коллекция в ходу.** Библиотека онлайн не размещается (S09). Поиск `ProgressionContext` в `Map/`, `Turns/`, `Combat/`,
    `Aviation/` — другой записи в постоянную коллекцию во время хода нет; найдена → стоп.
 
@@ -181,29 +169,37 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
 |---|---|
 | `FinalSubmissionValidationTests.SettledRejectsOneSurvivor` (фикстура `MatchSaveIntegrationTests`) | соперник выбыл, живой один (текущий) → `Decode(…, Settled)` бросает |
 | `…FinalAcceptsCurrentSurvivor` | то же → `Decode(…, FinalTurnSubmission)` проходит |
-| `…FinalRejectsNonCurrentSurvivor` | живой один, но не текущий → бросают оба режима |
+| `…FinalAcceptsDefeatOfLeaseHolder` | реакция уничтожила цитадель арендатора → `Settled` отклоняет, `FinalTurnSubmission` проходит с арендатором в роли действующего; победитель — выживший |
+| `…FinalRejectsWrongActor` | отправитель или действующий участник расходится с арендой → хост отклоняет |
 | `…SchemaHashUnchanged` | хеш = зафиксированному |
 | `RemoteEliminationTests.HostConcludesNewlyEliminated` (контроллер без сцены, фиктивный `ITurnAuthority`) | `eliminatedBefore = {}`, у игрока c `IsEliminated = true` → `ConcludeRemoteTurn` → `OnPlayerEliminated(c)` один раз |
 | `…ClientDoesNotSetGameOver` | `IsLeaseHolderClient = true`, `EliminatePlayer(last enemy)` → `_gameOver == false`, `RequestAutoSubmit(final:true)` вызван |
 | `FinalTurnEndToEndTests` (Loopback + две фиктивные машины-применителя) | клиент: выбывание последнего соперника → `RequestAutoSubmit(final)` → `Capture` (самопроверка проходит) → `TurnSubmitted(Final)` → хост `AcceptSubmission` → `TurnAccepted` (`AcceptedCanonSeq == 0`) → ровно один `MatchFinished`; `AdvanceAfterRemoteTurn` не вызван; `PublishCanon` и `CommitCanon` после этого не вызваны; `LastPublished` — тот же конверт, что `lease.StartCanon` (тот же `CanonSeq`), и `TryAccept(LastPublished, Settled)` на клиенте даёт не `Rejected` |
-| `FinalTurnReconnectTests.ReturnAfterFinishGetsResultOnly` (Loopback) | матч окончен (`finished != null`); `TrySendFinished(peer)` для не-арендатора с `LastAppliedCanonSeq` меньше `LastPublished` → `true`; отправлен ровно один `MatchFinished`, `CanonUpdate` и `LeaseGranted` не отправлены |
+| `FinalTurnReconnectTests.ReturnAfterFinishGetsFinalSnapshot` (Loopback) | матч окончен (`finished != null`); `TrySendFinished(peer)` для не-арендатора с `LastAppliedCanonSeq` меньше `LastPublished` → `true`; отправлен ровно один `MatchFinished` с теми же байтами финальной карты, `CanonUpdate` и `LeaseGranted` не отправлены |
 | `…HolderRetryAfterFinish` | арендатор сдал финальный ход, ответ потерян, матч окончен → тот же `TurnSubmitted` снова → тот же `TurnAccepted` из журнала; `TrySendFinished` → `MatchFinished`; применение и `ConcludeRemoteTurn` — по одному разу |
 | `…UnknownSubmissionAfterFinishIgnored` | матч окончен, `TurnSubmitted` с новым `SubmissionId` → ответа нет, исключения нет, применения нет |
-| `…ClientShowsResultOnce` | клиент получает `MatchFinished` дважды → попап один; `pending == null`, `myLease == null` |
+| `…ClientShowsResultOnce` | клиент получает `MatchFinished` дважды → мир применён один раз, попап один; `pending == null`, `myLease == null` |
+| `FinalReviewValidationTests` | хост/AI победил, ничья, нет текущего хода → `FinalReview` проходит; неверный матч, хеш, раунд, победитель или лишний выживший → отказ до очистки мира; обычный сейв законченного матча отвергается |
+| `FinalReviewApplyTests` | старая карта наблюдателя ещё содержит уничтоженную цитадель → после финала видна свежая карта без неё; ход и AI не запущены; при ошибке остаётся запрет команд; повтор после ошибки применим |
+| `FinalReviewExitTests` | хост завершает сессию после применения снимка → клиент сохраняет просмотр; выход клиента — через меню |
 | существующие `HotseatTurnFlowTests` (выбывание/награды хотсита) | зелёные |
 
 ## 6. Ожидаемый результат
-Онлайн: выбывание видят все; победа объявляется хостом одним `MatchFinished`, в том числе когда победный удар нанёс клиент.
+Все люди получают итог хоста и одну финальную карту с полностью открытой видимостью и просмотром армий/построек. Выход — через меню.
 
 ## 7. Критерии приёмки
 - [ ] Офлайн-сейв законченного матча по-прежнему невозможен (тест `SettledRejectsOneSurvivor`).
 - [ ] `FinalTurnSubmission` используется только в `RequestAutoSubmit(final:true)` и приёме этой отправки (поиск).
 - [ ] `CommitCanon` в обработчике принятия хода стоит под условием `!ctx.Msg.Final` (поиск `CommitCanon(`).
+- [ ] Финальный снимок применяется до раскрытия карты. Применение, итог и награда защищены от повторов.
 - [ ] Тесты §5 зелёные; хотсит-тесты зелёные.
 
 ## 8. Ручная проверка (владелец)
 Dev, хост A + клиент B (+ AI, если нужен третий): B уничтожает последнюю вражескую стартовую цитадель ракетой/бомбой в свой ход →
-ход сдаётся сам, у всех «B wins», без зависания. Выбывание одного из трёх → матч продолжается, сообщение у всех.
+ход сдаётся сам, у всех «B wins». После подтверждения сверить на хосте, клиенте-победителе и проигравшем гекс
+уничтоженной цитадели, скрытую армию, скрытый юнит в смешанной армии и отсутствие игровых команд. Повторить с победой
+хоста или AI, с переподключением проигравшего и с выходом хоста после доставки. Выбывание одного из трёх сохраняет
+обычный туман и даёт продолжить матч.
 
 ## 9. Стоп-условия
 Найдена запись в постоянную коллекцию во время хода (шаг 7) → стоп.

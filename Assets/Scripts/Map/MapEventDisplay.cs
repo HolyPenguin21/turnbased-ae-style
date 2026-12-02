@@ -91,8 +91,9 @@ namespace Game.Map
         // seen" fog rule the resource row uses.
         private static bool IsActiveFor(HexCoord hex)
         {
-            return HexEventRegistry.IsDiscoveredBy(hex, VisionSystem.CurrentViewer)
-                && (VisionSystem.IsVisibleToCurrentViewer(hex) || VisionSystem.HasEverSeenByCurrentViewer(hex));
+            return VisionSystem.ShowFinishedMatch
+                || (HexEventRegistry.IsDiscoveredBy(hex, VisionSystem.CurrentViewer)
+                    && (VisionSystem.IsVisibleToCurrentViewer(hex) || VisionSystem.HasEverSeenByCurrentViewer(hex)));
         }
 
         private void OnEventSkipped(HexCoord hex)

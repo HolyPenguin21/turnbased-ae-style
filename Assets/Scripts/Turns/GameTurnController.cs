@@ -55,8 +55,12 @@ namespace Game.Turns
         public bool IsAiObserverPaused => _aiObserverPauseEngaged;
         // Map inspection belongs to the spectator's own Pause; a hold by the open game menu
         // alone stops the AI without opening the map for clicks.
-        public bool IsAiObserverInspectionMode => _aiObserverMatch && _aiObserverPauseEngaged
+        public bool IsAiObserverInspectionMode => !_gameOver && _aiObserverMatch && _aiObserverPauseEngaged
             && _aiObserverPauseRequested && !IsCombatPresentationActive;
+
+        public bool IsMatchFinished => Phase == StrategicTurnPhase.Finished;
+        public bool IsPostMatchInspection => IsMatchFinished && VisionSystem.ShowFinishedMatch;
+        public bool CanInspectMapReadOnly => IsPostMatchInspection || IsAiObserverInspectionMode;
 
         // Dev-only: follows the acting AI's own fog of war and shows its hand/resources
         // in matches with a human. AI-only matches enable this view automatically.
@@ -220,7 +224,7 @@ namespace Game.Turns
             }
 
             bool newInputBlocked = IsMapModalShowing || (popupPanel != null && popupPanel.IsShowing);
-            bool newCardDraggingBlocked = UIFocusUtility.Blocks(ModalBlock.Hand) || combatShowing
+            bool newCardDraggingBlocked = _gameOver || UIFocusUtility.Blocks(ModalBlock.Hand) || combatShowing
                 || (popupPanel != null && popupPanel.IsOtherTurnShowing);
 
             if (newInputBlocked != _inputBlocked)
@@ -240,12 +244,15 @@ namespace Game.Turns
             RefreshEndTurnInteractable();
             RefreshAiObserverPauseButton();
             if (!combatShowing)
+            {
                 ShowNextAviationMessage();
+                ShowFinishedMatchNoticeWhenReady();
+            }
         }
 
         public void ShowSpawnHint(string message)
         {
-            popupPanel?.ShowHint(message);
+            if (!_gameOver) popupPanel?.ShowHint(message);
         }
 
         public int TurnNumber { get; private set; }
@@ -296,14 +303,10 @@ namespace Game.Turns
         private readonly System.Random _greetingRandom = new System.Random();
         private bool _turnConfirmationInProgress;
 
-        // Set once at most one player still holds their own starting citadel — two paths lead
-        // here now: OnBuildingDestroyed (a building's StructurePoints actually reaching 0 — still
-        // unreachable, per the user's own "building damage deferred" call) and, newly reachable,
-        // EliminatePlayer via BeginPlayerTurn's own citadel-recapture buffer check below (a
-        // starting citadel CAPTURED — ownership changed by BattleScreenUI.Combat.cs's
-        // HandleBuildingOnArmyDefeat — rather than destroyed; see the user's own Siege spec).
-        // Blocks any further turn advancement once true.
+        // Both structural destruction and the recapture deadline can end the match.
         private bool _gameOver;
+        private Action _presentFinishedMatch;
+        private string _finishedMatchNotice;
         private bool exiting;
         public StrategicTurnPhase Phase {get;private set;}
 
@@ -322,6 +325,8 @@ namespace Game.Turns
             if(exiting)return;exiting=true;
             if (tradeModal != null) tradeModal.Hide();GameSession.BeginExit();Phase=StrategicTurnPhase.Exiting;
             _gameOver = true;
+            _presentFinishedMatch = null;
+            _finishedMatchNotice = null;
             TurnConfirmed = false;
             CurrentPlayer = null;
             _inputBlocked = true;
@@ -439,13 +444,8 @@ namespace Game.Turns
                 map.Growth.SiteChanged(hex);
         }
 
-        // The win condition: destroying a player's starting citadel (see
-        // BuildingData.IsStartingCitadel — a later-built "Concord Citadel" card doesn't carry
-        // this flag, so losing one of those doesn't end anything). Still unreachable today —
-        // see BuildingRegistry.Unregister's own comment, nothing destroys a building's
-        // StructurePoints yet, per the user's own "building damage deferred" call.
-        // EliminatePlayer is the actually-reachable path now, via BeginPlayerTurn's own
-        // citadel-recapture buffer check below.
+        // Only a starting citadel can eliminate its owner when destroyed. Capture has a
+        // separate recapture deadline checked at the start of its original owner's turn.
         private void OnBuildingDestroyed(BuildingData building)
         {
             if (_gameOver || building == null || !building.IsStartingCitadel || building.Owner == null)
@@ -453,40 +453,71 @@ namespace Game.Turns
             EliminatePlayer(building.Owner);
         }
 
-        // Shared elimination consequences: releases the player's own Prison contents right now
-        // (see ReleasePrisoners — their empire is gone, nowhere left to hold captives), announces
-        // it, and re-checks whether the game itself is over. Called from OnBuildingDestroyed
-        // above (still unreachable) and from BeginPlayerTurn's own citadel-recapture buffer
-        // check (the actually-reachable path today, per the user's own Siege spec: a captured
-        // starting citadel doesn't eliminate its owner outright, only if it's STILL not theirs
-        // again by the start of their own next turn).
         private void EliminatePlayer(PlayerSetupData player)
         {
-            if (!StrategicTurnEffects.Eliminate(player, hexSelectionController)) return;
+            if (_gameOver || !StrategicTurnEffects.Eliminate(player, hexSelectionController)) return;
+
             long generation = GameSession.Generation;
-            // A human falling while another human still lives publishes nothing (hotseat): the
-            // reward screen returns to the menu and would end the match for the survivor.
-            if (GameSession.CampaignContext == null)
-                PublishOutcome(_accountOutcome.OnEliminated(GameSession.MatchId, player, GameSession.Players));
+            var players = GameSession.Players;
+            var survivors = players?.FindAll(p => !p.IsEliminated);
+            if (survivors == null || survivors.Count > 1)
+            {
+                if (GameSession.CampaignContext == null)
+                    PublishOutcome(_accountOutcome.OnEliminated(GameSession.MatchId, player, players));
+                if (GameSession.IsCurrent(generation))
+                    ShowSpawnHint($"{player.Nickname}'s citadel has fallen - {player.Nickname} is defeated.");
+                return;
+            }
+
+            _gameOver = true;
+            Phase = StrategicTurnPhase.Finished;
+            TurnConfirmed = false;
+            PlayerSetupData winner = survivors.Count == 1 ? survivors[0] : null;
+            var finalResult = new Game.Campaign.CompletedMatchResult(GameSession.MatchId,
+                winner?.Faction ?? Faction.None, player.Faction, winner == null);
+            GameSession.CompleteMatch(finalResult);
+            Game.Ai.AiMatchStats.RecordGameOver(winner);
+
+            // Destruction can arrive from inside a ground or aviation combat iterator. Leave
+            // its committed blast intact and tear down the remaining actions outside that stack.
+            _presentFinishedMatch = () => PresentFinishedMatch(finalResult, player, survivors, generation);
+        }
+
+        private void LateUpdate()
+        {
+            var present = _presentFinishedMatch;
+            _presentFinishedMatch = null;
+            present?.Invoke();
+        }
+
+        private void PresentFinishedMatch(Game.Campaign.CompletedMatchResult finalResult,
+            PlayerSetupData player, List<PlayerSetupData> survivors, long generation)
+        {
             if (!GameSession.IsCurrent(generation)) return;
 
-            ShowSpawnHint($"{player.Nickname}'s citadel has fallen - {player.Nickname} is defeated.");
+            StopAllCoroutines();
+            cameraController?.CancelPan();
+            Game.Setup.MatchStateInventory.CancelWorldOperations();
+            hexSelectionController?.CancelPendingMapActions();
+            hexSelectionController?.FinishGrowthAnimations();
+            battleScreen?.CloseForMatchEnd();
+            battleContactPopup?.Hide();
+            eventChoicePopup?.Hide();
+            eventRewardPopup?.Hide();
+            tradeModal?.Hide();
+            foreach (var participant in GameSession.Players)
+                PlayerRootRegistry.FindFor(participant)?.CloseTradeTurn();
 
-            if (GameSession.Players == null)
-                return;
-            List<PlayerSetupData> survivors = GameSession.Players.FindAll(p => !p.IsEliminated);
-            if (survivors.Count > 1)
-                return;
+            CurrentPlayer = null;
+            cardHand?.CancelAttachMode();
+            cardHand?.HideAiHandDebug();
+            resourceBar?.HideRootDebug();
+            cardHand?.Hide();
+            VisionSystem.ShowFinishedMatch = true;
+            _finishedMatchNotice = finalResult.Draw ? "Draw - no citadels remain." : $"{survivors[0].Nickname} wins!";
+            RecomputeBlockedState();
+            TurnStateChanged?.Invoke();
 
-            _gameOver = true;Phase=StrategicTurnPhase.Finished;
-            foreach (var participant in GameSession.Players) PlayerRootRegistry.FindFor(participant)?.CloseTradeTurn();
-            if (tradeModal != null) tradeModal.Hide();
-            // Result/reward subscribers can return to another scene synchronously. Finish
-            // metrics before publishing the result so exit cleanup cannot label it stopped.
-            Game.Ai.AiMatchStats.RecordGameOver(survivors.Count == 1 ? survivors[0] : null);
-            var finalResult = new Game.Campaign.CompletedMatchResult(GameSession.MatchId,
-                survivors.Count == 1 ? survivors[0].Faction : Faction.None, player.Faction, survivors.Count == 0);
-            GameSession.CompleteMatch(finalResult);
             var campaignContext = GameSession.CampaignContext;
             bool campaignResult = campaignContext != null && RecordResult(
                 MatchResultOperation.Open(gameConfig, MatchResultOrigin.Game, campaignContext, finalResult));
@@ -499,11 +530,23 @@ namespace Game.Turns
                 else PublishOutcome(survivors[0], MatchOutcome.Victory);
                 if (campaignResult && GameSession.IsCurrent(generation)) MatchResultReady?.Invoke();
             }
-            else if (finalResult.Draw && !_accountOutcome.HasPublished) PublishOutcome(GameSession.FirstHuman, MatchOutcome.Draw);
-            else PublishOutcome(_accountOutcome.OnMatchFinished(GameSession.MatchId, survivors));
+            else
+            {
+                PublishOutcome(_accountOutcome.OnEliminated(GameSession.MatchId, player, GameSession.Players));
+                if (!GameSession.IsCurrent(generation)) return;
+                if (finalResult.Draw && !_accountOutcome.HasPublished) PublishOutcome(GameSession.FirstHuman, MatchOutcome.Draw);
+                else PublishOutcome(_accountOutcome.OnMatchFinished(GameSession.MatchId, survivors));
+            }
+        }
 
-            if (GameSession.IsCurrent(generation))
-                ShowSpawnHint(survivors.Count == 1 ? $"{survivors[0].Nickname} wins!" : "Draw - no citadels remain.");
+        private void ShowFinishedMatchNoticeWhenReady()
+        {
+            // A defeat reward or the menu may still be open when the remaining AI finish.
+            if (_finishedMatchNotice == null || UIFocusUtility.HasOverlay) return;
+
+            string message = _finishedMatchNotice;
+            _finishedMatchNotice = null;
+            popupPanel?.ShowHint(message);
         }
 
         // Set true by CardHandUI for the duration of the human's equipment-attach mode (see
@@ -803,7 +846,7 @@ namespace Game.Turns
             {
                 if(completed||_gameOver||CurrentPlayer!=player||!GameSession.IsCurrent(generation))return;
                 completed=true;AdvanceToNextPlayer();
-            }));
+            }, () => !_gameOver && GameSession.IsCurrent(generation)));
         }
 
         // First acknowledge the greeting, then resolve the existing turn-start AA prompts.
@@ -1000,7 +1043,7 @@ namespace Game.Turns
             if (aiObserverPauseButton == null)
                 return;
 
-            aiObserverPauseButton.gameObject.SetActive(_aiObserverMatch);
+            aiObserverPauseButton.gameObject.SetActive(_aiObserverMatch && !_gameOver);
             aiObserverPauseButton.interactable = _aiObserverMatch && !_gameOver && !IsCombatPresentationActive;
             string label = _aiObserverPauseRequested ? ">" : "||";
             TMP_Text tmp = aiObserverPauseButton.GetComponentInChildren<TMP_Text>(true);

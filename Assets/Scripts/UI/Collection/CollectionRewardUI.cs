@@ -7,7 +7,6 @@ using Game.Progression;
 using Game.Turns;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Game.UI
@@ -25,7 +24,6 @@ namespace Game.UI
         private MatchResultOperation operation;
         private Action resumedOnClosed;
         private string displayedMatchId, focusedKey;
-        private bool exiting;
 
         public void Configure(GameTurnController controller, GameConfig gameConfig)
         {
@@ -67,7 +65,7 @@ namespace Game.UI
             Draw();
         }
 
-        private bool IsCurrent(MatchResultOperation displayed) => !exiting && isActiveAndEnabled
+        private bool IsCurrent(MatchResultOperation displayed) => isActiveAndEnabled
             && ReferenceEquals(operation, displayed) && (turns == null || ReferenceEquals(turns.ResultOperation, displayed));
 
         private void Draw()
@@ -84,7 +82,7 @@ namespace Game.UI
             }
             if (state.Stage != MatchResultStage.Retry && state.Reward == null)
             {
-                CompletePresentation(state.Stage);
+                CompletePresentation();
                 return;
             }
 
@@ -193,16 +191,9 @@ namespace Game.UI
             view.PrimaryButton.onClick.AddListener(() => retry());
             if (UIFocusUtility.IsTop(this)) view.PrimaryButton.Select();
         }
-        private void CompletePresentation(MatchResultStage stage)
+        private void CompletePresentation()
         {
             Close();
-            if (stage == MatchResultStage.ReturnToCampaign || stage == MatchResultStage.ReturnToMenu)
-            {
-                exiting = true;
-                Game.Setup.MatchStateInventory.EndMatch(turns);
-                SceneManager.LoadScene(stage == MatchResultStage.ReturnToCampaign ? SceneNames.Campaign : SceneNames.MainMenu);
-                return;
-            }
             var callback = resumedOnClosed;
             resumedOnClosed = null;
             callback?.Invoke();

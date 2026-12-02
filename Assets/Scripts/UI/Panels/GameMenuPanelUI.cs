@@ -31,7 +31,10 @@ namespace Game.UI
         // spectator may open the menu at any moment outside a battle.
         private bool ObserverMatch => turnController != null && turnController.IsAiObserverMatch;
         private bool HumanTurn => turnController != null && turnController.CurrentPlayer != null && turnController.CurrentPlayer.IsHuman;
-        private bool MenuAvailable => !UIFocusUtility.HasOverlay && !BattleActive && (ObserverMatch || HumanTurn);
+        private bool CanOpenOutsideHumanTurn => turnController != null
+            && (ObserverMatch || turnController.IsPostMatchInspection
+                || (GameSession.HasHuman && !GameSession.Players.Exists(player => player != null && player.IsHuman && !player.IsEliminated)));
+        private bool MenuAvailable => !UIFocusUtility.HasOverlay && !BattleActive && (CanOpenOutsideHumanTurn || HumanTurn);
         // The whole panel (menu/help buttons, play-pause, utility) sits over the battle screen,
         // so it is hidden for the duration of a battle.
         private CanvasGroup panelGroup;
@@ -69,24 +72,31 @@ namespace Game.UI
             if (optionsPanel != null) optionsPanel.Closed += OnOptionsClosed;
             if (saveSlots != null) saveSlots.Closed += OnSlotsClosed;
             if (battleScreen != null) battleScreen.VisibilityChanged += RefreshBattleAvailability;
+            UIFocusUtility.BlockingChanged += RefreshMenuButtons;
             RefreshBattleAvailability();
         }
         private void RefreshBattleAvailability()
         {
             if (saveButton != null) saveButton.interactable = turnController != null && turnController.CanSaveMatch(out _);
             if (loadButton != null) loadButton.interactable = turnController != null && turnController.SaveConfiguration != null;
-            bool closeForTurn = BattleActive || (!ObserverMatch && !HumanTurn);
+            bool closeForTurn = BattleActive || (!CanOpenOutsideHumanTurn && !HumanTurn);
             if (IsShowing && closeForTurn) ContinueGame();
             SetPanelHidden(BattleActive);
+            RefreshMenuButtons();
+        }
+
+        private void RefreshMenuButtons()
+        {
+            bool available = MenuAvailable;
             if (helpButton != null)
             {
                 helpButton.gameObject.SetActive(!IsShowing);
-                helpButton.interactable = MenuAvailable;
+                helpButton.interactable = available;
             }
             if (gearButton != null)
             {
                 gearButton.gameObject.SetActive(!IsShowing);
-                gearButton.interactable = MenuAvailable;
+                gearButton.interactable = available;
             }
         }
         private void SetPanelHidden(bool hidden)
@@ -201,6 +211,7 @@ namespace Game.UI
         }
         private void OnDisable()
         {
+            UIFocusUtility.BlockingChanged -= RefreshMenuButtons;
             ContinueGame();
             SetPanelHidden(false);
             if (gearButton != null) gearButton.onClick.RemoveListener(OpenMenu);

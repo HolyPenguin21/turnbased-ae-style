@@ -197,8 +197,13 @@ MatchAborted       { AbortReason Reason; string Text; }
 ### 3.10 Итог — `ResultMessages.cs`
 ```csharp
 PlayerEliminated { string PlayerId; int Round; }
-MatchFinished    { string WinnerPlayerId /*null = ничья*/; int Round; }
+MatchFinished    { string MatchId; string WinnerPlayerId /*null = ничья*/; int Round; FinalSnapshotDto Snapshot; }
+struct FinalSnapshotDto { string PerspectivePlayerId; string SchemaHash; byte[] Sha256; byte[] SaveBytes; }
 ```
+
+`MatchFinished` — сообщение хоста с итогом и неизменяемым финальным снимком в одном кадре. Поле `Sha256` —
+32 байта хеша несжатого `SaveBytes`. Лимиты, сжатие и чанки те же, что для канона. У финального снимка нет
+`CanonSeq`, аренды и права действовать.
 
 ## 4. Тест на весь каталог
 `Assets/Editor/Tests/Net/NetMessageCatalogTests.cs`: для **каждого** зарегистрированного типа — экземпляр с

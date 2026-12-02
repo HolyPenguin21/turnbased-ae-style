@@ -100,6 +100,7 @@ namespace Game.Turns
             bool seated = false;
             long generation = GameSession.Generation;
             yield return WaitForOpenHint(generation);
+            if (_gameOver || !GameSession.IsCurrent(generation)) yield break;
             ShowHandoffCurtain(owner, reason, () =>
             {
                 popupPanel?.Hide();
