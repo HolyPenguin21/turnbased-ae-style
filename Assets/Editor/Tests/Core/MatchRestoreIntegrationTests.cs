@@ -186,6 +186,30 @@ namespace Game.EditorTests
             finally { VisionSystem.VisibilityChanged -= vision; StealthSystem.ChallengeRoller = challenge; }
         }
 
+        // S10b (RestoreOrderTests.OnRestoreCompletedAfterMarkRunning): the authority hears of the restore only after the
+        // match is complete and running, with the prepared phase; offline the phase changes nothing.
+        [Test]
+        public void OnRestoreCompletedAfterMarkRunning()
+        {
+            var source = Capture();
+            Assert.That(GameSession.TryPrepareRestore(source, config, out string error, SnapshotPhase.AwaitingConfirmation, mayAct: false),
+                Is.True, error);
+            Assert.That(GameSession.PendingResumePhase, Is.EqualTo(SnapshotPhase.AwaitingConfirmation));
+            Assert.That(GameSession.PendingResumeMayAct, Is.False);
+            var setup = PrepareScene(source, out _, out var turns, out _);
+            var authority = new RecordingTurnAuthority();
+            turns.TurnAuthority = authority;
+            Assert.That(RestoreThroughSceneOwner(setup), Is.True);
+            Assert.That(authority.StageAtCompletion, Is.EqualTo(MatchSessionStage.Running));
+            Assert.That(authority.PendingAtCompletion, Is.False);
+            Assert.That(authority.CompletedPhase, Is.EqualTo(SnapshotPhase.AwaitingConfirmation));
+            Assert.That(authority.Failures, Is.Empty);
+            Assert.That(turns.TurnConfirmed, Is.True, "offline the resume ignores the online phase and right");
+            Assert.That(GameSession.PendingResumePhase, Is.EqualTo(SnapshotPhase.Settled), "cleared with the pending restore");
+            Assert.That(GameSession.PendingResumeMayAct, Is.True);
+            MatchStateInventory.EndMatch(turns);
+        }
+
         [Test]
         public void PrevalidationRejectsDetachedSourceWithoutReplacingTheOutgoingMatch()
         {
