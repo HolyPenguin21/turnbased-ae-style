@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Security.Cryptography;
 using Game.Core;
 using Game.Map;
 using Game.Net;
@@ -54,25 +53,34 @@ namespace Game.Multiplayer
         // host numbers canons (PublishCanon, S10b). VisionSystem.CurrentViewer is not changed.
         public static MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId)
         {
-            // The same scene owners as MatchSaveApplication.ForScene; the configuration is the turn controller's.
-            var turns = Object.FindAnyObjectByType<GameTurnController>();
-            if (turns == null) throw new InvalidOperationException("There is no match scene to capture.");
-            return Capture(phase, leaseHolderPlayerId, turns.SaveConfiguration, Object.FindAnyObjectByType<HexMap>(), turns,
-                Object.FindAnyObjectByType<HexSelectionController>());
+            // The scene owners of a slot save (MatchSaveApplication); the configuration is the turn controller's.
+            var turns = SceneTurns() ?? throw new InvalidOperationException("There is no match scene to capture.");
+            PlayerSetupData current = CurrentOf(turns);
+            return Pack(phase, leaseHolderPlayerId, current, MatchSaveApplication.CaptureScene(turns, phase, current));
         }
 
+        // Explicit owners: a world that is not the active scene (tests build one inactive).
         internal static MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId, GameConfig config,
             HexMap map, GameTurnController turns, HexSelectionController selection)
         {
-            PlayerSetupData current = turns?.CurrentPlayer ?? throw new InvalidOperationException("The match has no current player.");
-            byte[] bytes = MatchSaveCodec.Capture(config, map, turns, selection, phase, perspective: current);
-            return new MatchSnapshotEnvelope
+            PlayerSetupData current = CurrentOf(turns);
+            return Pack(phase, leaseHolderPlayerId, current,
+                MatchSaveCodec.Capture(config, map, turns, selection, phase, perspective: current));
+        }
+
+        private static PlayerSetupData CurrentOf(GameTurnController turns)
+        {
+            PlayerSetupData current = turns != null ? turns.CurrentPlayer : null;
+            return current ?? throw new InvalidOperationException("The match has no current player.");
+        }
+
+        private static MatchSnapshotEnvelope Pack(SnapshotPhase phase, string leaseHolderPlayerId, PlayerSetupData current, byte[] bytes) =>
+            new MatchSnapshotEnvelope
             {
                 MatchId = GameSession.MatchId, CanonSeq = 0, Phase = phase,
                 PerspectivePlayerId = current.PlayerId, LeaseHolderPlayerId = leaseHolderPlayerId,
-                SchemaHash = MatchSaveSchema.Hash, Sha256 = Sha256(bytes), SaveBytes = bytes,
+                SchemaHash = MatchSaveSchema.Hash, Sha256 = MatchSaveCodec.Sha256(bytes), SaveBytes = bytes,
             };
-        }
 
         // The checks of Protocol.md §5 in their order. Accepted: source is the decoded snapshot with the online roles
         // already set (OnlineControlMapper); nothing is applied. hostRollback = true only for the host's explicit return
@@ -80,8 +88,7 @@ namespace Game.Multiplayer
         // stays. Incoming snapshots always pass false.
         public static AcceptResult TryAccept(MatchSnapshotEnvelope e, MatchSaveValidation validation,
             out IMatchRestoreSource source, out string error, bool hostRollback = false) =>
-            TryAccept(e, validation, Object.FindAnyObjectByType<GameTurnController>()?.SaveConfiguration,
-                out source, out error, hostRollback);
+            TryAccept(e, validation, SceneConfiguration(), out source, out error, hostRollback);
 
         internal static AcceptResult TryAccept(MatchSnapshotEnvelope e, MatchSaveValidation validation, GameConfig config,
             out IMatchRestoreSource source, out string error, bool hostRollback = false)
@@ -95,7 +102,7 @@ namespace Game.Multiplayer
                 return Reject("The snapshot belongs to another match.", out error);
             // Strictly the current structure: the legacy readable hash is for offline files only (Protocol.md §2).
             if (e.SchemaHash != MatchSaveSchema.Hash) return Reject("The snapshot has another save structure.", out error);
-            if (e.SaveBytes == null || e.Sha256 == null || !Sha256(e.SaveBytes).SequenceEqual(e.Sha256))
+            if (e.SaveBytes == null || e.Sha256 == null || !MatchSaveCodec.Sha256(e.SaveBytes).SequenceEqual(e.Sha256))
                 return Reject("The snapshot checksum does not match.", out error);
             if (config == null) return Reject("No game configuration to read the snapshot.", out error);
             IMatchRestoreSource decoded;
@@ -108,9 +115,12 @@ namespace Game.Multiplayer
             return AcceptResult.Accepted;   // LastAppliedCanonSeq moves only after the restore completes (S10b)
         }
 
-        internal static byte[] Sha256(byte[] bytes)
+        private static GameTurnController SceneTurns() => Object.FindAnyObjectByType<GameTurnController>();
+
+        private static GameConfig SceneConfiguration()
         {
-            using (var sha = SHA256.Create()) return sha.ComputeHash(bytes);
+            var turns = SceneTurns();
+            return turns != null ? turns.SaveConfiguration : null;
         }
 
         private static AcceptResult Reject(string reason, out string error)

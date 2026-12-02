@@ -151,10 +151,13 @@ namespace Game.Saves
                 throw new ArgumentException("Invalid match save header or payload checksum.");
             return envelope;
         }
-        internal static string Sha256(string value)
+        // Lowercase hex sha256 of the UTF-8 text (save payloads, build and password hashes).
+        internal static string Sha256(string value) =>
+            BitConverter.ToString(Sha256(Utf8.GetBytes(value))).Replace("-", "").ToLowerInvariant();
+        // The raw 32-byte sha256 (online snapshot envelopes, map layout hash).
+        internal static byte[] Sha256(byte[] bytes)
         {
-            using (var hash = SHA256.Create())
-                return BitConverter.ToString(hash.ComputeHash(Utf8.GetBytes(value))).Replace("-", "").ToLowerInvariant();
+            using (var hash = SHA256.Create()) return hash.ComputeHash(bytes);
         }
 
         // "Round N · <current human>" (+ " · Hotseat" with several humans).

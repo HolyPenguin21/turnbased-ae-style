@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using Game.Core;
 using Game.Map;
+using Game.Players;
 using Game.Setup;
 using Game.Turns;
 using UnityEngine;
@@ -22,9 +23,14 @@ namespace Game.Saves
             this.navigate=navigate ?? throw new ArgumentNullException(nameof(navigate));
         }
         internal static MatchSaveApplication ForScene(GameConfig config,GameTurnController turns,Action<string> navigate) =>
-            new MatchSaveApplication(Path.Combine(ProfileStorage.Root,"Matches"),config,
-                UnityEngine.Object.FindAnyObjectByType<HexMap>(),turns,UnityEngine.Object.FindAnyObjectByType<HexSelectionController>(),navigate);
-        internal static bool HasSavedMatches() => new MatchSaveStore(Path.Combine(ProfileStorage.Root,"Matches")).Slots().Length>0;
+            new MatchSaveApplication(SlotDirectory,config,SceneMap(),turns,SceneSelection(),navigate);
+        // An online snapshot of the running scene (S10a): the owners of a slot save, the given phase and saved perspective.
+        internal static byte[] CaptureScene(GameTurnController turns,SnapshotPhase phase,PlayerSetupData perspective) =>
+            MatchSaveCodec.Capture(turns!=null?turns.SaveConfiguration:null,SceneMap(),turns,SceneSelection(),phase,perspective);
+        private static HexMap SceneMap()=>UnityEngine.Object.FindAnyObjectByType<HexMap>();
+        private static HexSelectionController SceneSelection()=>UnityEngine.Object.FindAnyObjectByType<HexSelectionController>();
+        internal static bool HasSavedMatches() => new MatchSaveStore(SlotDirectory).Slots().Length>0;
+        private static string SlotDirectory => Path.Combine(ProfileStorage.Root,"Matches");
         public IReadOnlyList<MatchSaveSlot> ListSlots()
         {
             var slots=new List<MatchSaveSlot>();
