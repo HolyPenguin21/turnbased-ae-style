@@ -27,6 +27,7 @@ namespace Game.Multiplayer
         public const string WaitingForHostText = "Waiting for the host…";
         public const string MismatchText = "Map generation mismatch";
         public const string LeftText = "A player left before the match started.";
+        public const string HostLeftText = "The host left the match.";
 
         private readonly HostSession host;          // null on a client
         private readonly ClientSession client;      // null on the host
@@ -67,6 +68,7 @@ namespace Game.Multiplayer
                 client.Subscribe<PlacementTurn>(OnTurn);
                 client.Subscribe<PlacementDone>(OnDone);
                 client.Subscribe<MatchAborted>(OnAborted);
+                client.HostLeft += OnHostLeft;   // the room went idle at MatchStart; S11c answers it in the match
             }
         }
 
@@ -127,9 +129,9 @@ namespace Game.Multiplayer
         public void OnPlacementsFinished()
         {
             finished = true;
+            Unsubscribe();
             if (host != null)
             {
-                host.MemberLeft -= OnMemberLeft;
                 HidePopup();
                 return;
             }
@@ -209,6 +211,12 @@ namespace Game.Multiplayer
             Abort(string.IsNullOrEmpty(msg.Text) ? "The host stopped the match." : msg.Text, tellOthers: false);
         }
 
+        private void OnHostLeft()
+        {
+            if (!IsActive) return;
+            Abort(HostLeftText, tellOthers: false);
+        }
+
         private void RunWhenReady(Action action)
         {
             if (!IsActive) return;
@@ -226,13 +234,19 @@ namespace Game.Multiplayer
                 host.Broadcast(new MatchAborted { Reason = AbortReason.Error, Text = reason });
             if (setup == null) { pendingAbort = reason; return; }   // this scene is still loading: OnSetupReady ends it
             finished = true;
-            if (host != null) host.MemberLeft -= OnMemberLeft;
-            else if (client.State == ClientState.Connected)
+            Unsubscribe();
+            if (client != null && client.State == ClientState.Connected)
                 client.Send(new Disconnect { Reason = DisconnectReason.Normal, Text = "Left" });
             HidePopup();
             setup.AbortLaunch(reason);
             MultiplayerServices.EndSession();
             MultiplayerServices.Platform?.Lobbies.Leave();
+        }
+
+        private void Unsubscribe()
+        {
+            if (host != null) host.MemberLeft -= OnMemberLeft;
+            else client.HostLeft -= OnHostLeft;
         }
 
         private void ShowPopup(PlayerSetupData player, string text)
