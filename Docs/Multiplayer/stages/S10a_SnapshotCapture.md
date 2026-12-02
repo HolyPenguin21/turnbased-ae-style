@@ -11,7 +11,7 @@
 ## 1. Прочитать перед началом
 | Файл | Что |
 |---|---|
-| `Saves/MatchSaveCodec.cs` | `Capture` (68–96: самопроверка `Decode`), `Decode`, `ValidateData` (152–191: `CurrentViewerId == current`, «living < 2») |
+| `Saves/MatchSaveCodec.cs` | `Capture` (75–105: самопроверка `Decode`), `Decode` (107–126), `ValidateData` (163–221: `CurrentViewerId == current` 186–188, «living < 2» 201–203) |
 | `Saves/MatchPresentationCodec.cs:16–40` | `Capture`: `CurrentViewerId = vision.CurrentViewerId` |
 | `Saves/MatchFileRestoreSource.cs` | конструктор вызывает `ValidateData` |
 | `Setup/MatchSaveEligibility.cs` | `MatchSaveConditions`, `UnavailableReason` |
@@ -78,6 +78,14 @@ namespace Game.Multiplayer
 }
 ```
 
+### Уточнения плана (ответ владельца 2026-12-02, до начала шагов)
+- **Settled запрещает и `AwaitingConfirmation`:** существующий `MatchRestorePreparationTests.SavePolicyAllowsSettledTurnButRejectsEachPendingOperation`
+  переворачивает каждое bool-поле `MatchSaveConditions` от готового состояния и ждёт запрета для `Settled`. Новое поле
+  `AwaitingConfirmation` тоже должно его давать: `phase == Settled && (!TurnConfirmed || AwaitingConfirmation)` → та же причина
+  «Confirm your turn…». В игре флаги взаимоисключающие (`Phase == Ready` против `Phase == AwaitingConfirmation`), офлайн не
+  меняется; тест не трогается.
+- Номера строк §1 (`MatchSaveCodec`) сверены с master 6f8dd708.
+
 ## 4. Шаги
 1. **`MatchSaveConditions.AwaitingConfirmation`** — в `ReadSaveConditions`:
    `AwaitingConfirmation = Phase == StrategicTurnPhase.AwaitingConfirmation && !TurnConfirmed && !_turnConfirmationInProgress`.
@@ -88,9 +96,10 @@ namespace Game.Multiplayer
    ```
    Стало:
    ```csharp
-   if (phase == SnapshotPhase.Settled && !state.TurnConfirmed) return "Confirm your turn and wait for its opening actions.";
+   if (phase == SnapshotPhase.Settled && (!state.TurnConfirmed || state.AwaitingConfirmation)) return "Confirm your turn and wait for its opening actions.";
    if (phase == SnapshotPhase.AwaitingConfirmation && !state.AwaitingConfirmation) return "The turn has not reached its start.";
    ```
+   (`|| state.AwaitingConfirmation` — ответ владельца 2026-12-02, см. «Уточнения плана».)
    Все остальные запреты (`GameOver`, `Restoring`, `Combat`, `Moving`, `Production`, `BlockingDecision`, `CardOperation`) — те же для обеих фаз.
 3. **`CanSaveMatch(out string reason, SnapshotPhase phase = Settled)`** и **`CaptureTurnState(SnapshotPhase phase = Settled)`** —
    протащить параметр в `UnavailableReason`. `CaptureTurnState` строит тот же `GameTurnState` (форма та же).
