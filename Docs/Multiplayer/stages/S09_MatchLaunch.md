@@ -120,6 +120,49 @@ public static bool TryPrepareOnlineMatch(List<PlayerSetupData> roster, IProgress
 - **Мелкое (без вопроса):** `CommitNewLaunch` очищает `SelectedMapSize/Biome/Weather` — лаунчер ставит их **после**
   `TryPrepareOnlineMatch` (как `CampaignMatchBridge`); номера строк §1 поправлены.
 
+### Уточнения реализации (S09, 2026-12-02) — дополняют контракт, не меняют его
+- **Возвраты лаунчера:** `bool StartAsHost(LobbyState, GameConfig, out string error)` — `false`: ничего не отправлено, комната
+  как была; `true`: `MatchStart` ушёл, `error` задан, только если собственный старт хоста не удался после рассылки
+  (`MatchAborted` всем, сессия закрыта). `bool OnMatchStart(MatchStart, GameConfig, out string error)` — клиент, который не
+  может начать, вежливо выходит (`Disconnect(Normal)`, сессия и лобби платформы закрыты), окно комнаты показывает причину.
+  Хост перед рассылкой читает свой `MatchStart` тем же `TryReadRoster`, что и клиенты.
+- **`LobbyRoomController.TryStart(Func<LobbyState, bool> launch)`** вместо `TryStart(out LobbyState)`: комната засыпает
+  только если запуск состоялся — отказ лаунчера до рассылки не замораживает комнату. Клиент: `MatchStart` → комната засыпает
+  → `MatchStarting`. Уснувшая комната не отвечает на `HostLeft`/`ConnectionLost`, не кикает `Lost`, не публикует состояние.
+- **Ростер:** порядок мест = порядок расстановки и ходов; хост — место 0 (`CanStart`), `Roster[0]` — игрок хоста (строка
+  ожидания у клиента). `TryBuildRoster`/`TryReadRoster`/`ToDtos` — internal (тесты). `SelectedDeckId` в DTO не заполняется
+  (хост не знает id колоды клиента): своя колода запоминается в коллекции по `deckId` из лоадаута (`RememberOwnDeck`),
+  неудача — только строка в логе. AI онлайн — `MatchLoadout = null`, `AiBlueprints` строит только хост.
+- **`TryPrepareOnlineMatch`:** проверяет id матча, непустые и уникальные `PlayerId`, колоду каждого человека его фракции;
+  игроков не копирует (`CopySetupDraft` не переносит `PlayerId`); `ProgressionContext` открывается, только если на машине
+  есть свой человек. Отказ ничего не фиксирует.
+- **`ISetupAuthority` сверх контракта:** кроме согласованного `OnSetupReady` — `OnPlacementDone` (хост рассылает
+  `PlacementDone` из `FinalizeAndAnnounce`, как требует шаг 5) и `OnPlacementsFinished` (клиент показывает ожидание: у
+  контроллера нет попапа). `OfflineSetupAuthority.OnLocalPlacementChosen` бросает исключение (офлайн его не вызывает).
+- **`CitadelSetupController`:** шаги из сети выполняются в `Guarded` (ошибка → `FailMatchLaunch` + главное меню, как шаги
+  `Start`); `AbortLaunch(reason)` для моста; `BeginHumanPlacement(player, options)` — гексы от хоста у клиента; на ходу
+  удалённого человека попап подтверждения скрыт; у клиента после расстановки выбор гексов (`HexSelectionController`)
+  остаётся выключенным — при `TurnNumber == 0` он принимал бы клики, а попап ожидания не модальный.
+- **`OnlineSetupAuthority`:** подтверждения принимаются только от пиров ростера и только для этого `MatchId`; ранние
+  сообщения клиента (до готовности сцены) ставятся в очередь; хост прерывает запуск, если клиент ушёл (`MemberLeft`) до
+  конца расстановки; клиент — по `HostLeft` (комната уже спит). Прерывание: хост — `MatchAborted(Error)` всем; у себя —
+  `FailMatchLaunch` («Could not start the match: …») → меню, `EndSession`, выход из лобби платформы. `Lost` — ожидание (S18b).
+- **`PlanEvents`:** офлайн пул — каталог как есть, вместе с пустыми строками: прежний код тоже передавал `null` в
+  `PickRandomDistinct` (`e != library`), и `CanPlaceEventAt(null)` их отбрасывает — поведение сохранено (тест с пустой
+  строкой каталога). Онлайн пул — без пустых строк и Библиотеки; запасной гекс для Библиотеки — только офлайн.
+- **Шаг 8:** клиент не вызывает `BeginGame` → `InitializeMatchPresentation` не выполняется: рука, панель ресурсов, меню игры
+  и кнопка конца хода не показываются. Новых путей скрытия не понадобилось.
+- **`MatchStateInventory`:** `MapGenerationRandomSource` и `CitadelSetupController` (`AuthorityOverride`) — `Wiring` без
+  `Reset`: оба задаются до сцены Game, а `ResetForNewMatch` идёт в её `Awake`.
+- **Сообщения:** лимиты при чтении — id ≤ 64, список гексов ≤ 64, хеш ≤ 64 байт, ростер ≤ `SlotCount`, колода ≤ 64 КБ.
+- **Тесты сверх §5:** `SetupMessagesTests` (3), `MapGenerationDeterminismTests.ClearMatchReturnsToUnitysStream`,
+  `TryPrepareOnlineMatchTests.ClientKeepsTheHostsAiDeckAndRefusesAForeignDeck`,
+  `OnlineRosterTests.EveryMachineReadsTheSameRosterWithItsOwnSeat`, `…HostWaitsForEveryMapAndStopsOnAMismatch`,
+  `LobbyRoomControllerTests.StartHandsTheSessionToTheMatch`, `…ClientRoomGoesIdleOnMatchStart`. Только в Unity (движок,
+  `AssetDatabase`, PlayerPrefs): `OnlineEventPlanTests`, `MapGenerationDeterminismTests.SameSeedSameLayout`,
+  `TryPrepareOnlineMatchTests`, `OnlineRosterTests`, новые `LobbyRoomControllerTests`. Ожидаемый план `OfflinePlanUnchanged`
+  записан прогоном в Unity на коде до шага 4 (1eeb2c62).
+
 ## 4. Шаги
 1. **Рефактор `GameSession` (отдельный коммит, офлайн то же):** `CommitNewLaunch` получает `matchId` (null → новый Guid).
 2. **`TryPrepareOnlineMatch`:** у людей уже есть `MatchLoadout` (из лобби, `LoadoutTransfer.TryRead`) и `PlayerId` от хоста —
@@ -237,9 +280,9 @@ public static bool TryPrepareOnlineMatch(List<PlayerSetupData> roster, IProgress
 У всех машин одинаковая карта; расстановка по очереди; клиент после расстановки ждёт канон («Waiting for the host…»).
 
 ## 7. Критерии приёмки
-- [ ] `grep -rn "UnityMapGenerationRandom.Shared" Assets/Scripts` — только внутри `MapGenerationRandomSource.cs` и `IMapGenerationRandom.cs`.
-- [ ] Тесты §5 зелёные; офлайн-план событий не изменился.
-- [ ] Клиент не вызывает `BeginGame`.
+- [x] `grep -rn "UnityMapGenerationRandom.Shared" Assets/Scripts` — только внутри `MapGenerationRandomSource.cs` и `IMapGenerationRandom.cs`.
+- [x] Тесты §5 зелёные; офлайн-план событий не изменился.
+- [x] Клиент не вызывает `BeginGame`.
 
 ## 8. Ручная проверка (владелец)
 Dev, 2 человека + 1 AI: одинаковая карта у обоих; A ставит цитадель — B видит «A is choosing…» и затем маркер; B ставит у
@@ -253,4 +296,4 @@ Dev, 2 человека + 1 AI: одинаковая карта у обоих; A
 Синхронизировать руки/доход сидом; менять офлайн-расстановку; удалять код Библиотеки.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] 8 - [ ] 9 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] 8 - [x] 9 - [x] тесты - [x] PROGRESS.md
