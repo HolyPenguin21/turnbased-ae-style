@@ -475,10 +475,13 @@ namespace Game.UI
 
         // Online in-place apply (S12): the outgoing world's cards leave the panel (an unowned placeholder), and the seat is
         // unbound so that the next Show (the restore's presentation) binds the restored local player's hand — the seat's
-        // player object is new while LocalSeat.Changed does not fire for it.
+        // player object is new while LocalSeat.Changed does not fire for it. The panel and the resource bar are hidden:
+        // Show enables them again, and their OnEnable binds the restored player's PlayerRoot, as in a loaded scene (the
+        // outgoing roots are destroyed).
         public void ResetForSnapshot()
         {
             CancelForExit();
+            Hide();
             BindSeat(null);
             _seatBound = false;
             _humanPlayer = null;

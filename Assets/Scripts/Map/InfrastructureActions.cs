@@ -563,8 +563,7 @@ namespace Game.Map
                 return;
             var marker = building.Visual.gameObject;
             building.Visual = null;
-            marker.SetActive(false);
-            UnityObjectLifetime.Destroy(marker);
+            UnityObjectLifetime.Remove(marker);
         }
 
         public static bool HasOwnHeroArmyAt(HexCoord hex, PlayerSetupData player)

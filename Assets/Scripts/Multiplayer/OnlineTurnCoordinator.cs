@@ -521,7 +521,7 @@ namespace Game.Multiplayer
             if (turns == null) { Debug.LogError("[MP] No turn controller to conclude the turn of " + ctx.PlayerId); return; }
             try
             {
-                // The restored world's player, not one from before the reload.
+                // The restored world's player, not one from before the restore.
                 PlayerSetupData player = NetMatchContext.FindPlayer(ctx.PlayerId);
                 if (turns.ConcludeRemoteTurn(player, ctx.Lease.EliminatedBefore)) turns.AdvanceAfterRemoteTurn();
             }

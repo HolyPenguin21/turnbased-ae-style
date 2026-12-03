@@ -31,6 +31,14 @@ namespace Game.Setup
             if (phase == SnapshotPhase.Settled && (!state.TurnConfirmed || state.AwaitingConfirmation))
                 return "Confirm your turn and wait for its opening actions.";
             if (phase == SnapshotPhase.AwaitingConfirmation && !state.AwaitingConfirmation) return "The turn has not reached its start.";
+            return WorkInProgress(state);
+        }
+
+        // Work under way in the scene that a save would cut in half: an encounter, a movement, a Research / Production
+        // challenge, an open decision, a card operation. Also the online in-place apply's rule (S12,
+        // MatchSnapshotApplier.BlockingReason): the scene's reset would cut it off the same way. null = none.
+        public static string WorkInProgress(MatchSaveConditions state)
+        {
             if (state.Combat) return "Finish the encounter before saving.";
             if (state.Moving) return "Wait for every army to finish moving.";
             if (state.Production) return "Finish the Research / Production challenge.";

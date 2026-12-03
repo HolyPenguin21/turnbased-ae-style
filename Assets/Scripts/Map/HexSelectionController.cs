@@ -212,20 +212,14 @@ namespace Game.Map
             CancelForExit();
             HidePathPreview();
             foreach (ArmyData army in ArmyRegistry.AllArmies().ToArray())
-                if (army.Controller != null) DestroyWorldMarker(army.Controller.gameObject);
+                if (army.Controller != null) UnityObjectLifetime.Remove(army.Controller.gameObject);
             foreach (BuildingData building in BuildingRegistry.AllBuildings().ToArray())
-                if (building.Visual != null) DestroyWorldMarker(building.Visual.gameObject);
+                if (building.Visual != null) UnityObjectLifetime.Remove(building.Visual.gameObject);
             DestroyRememberedVisuals();
             _rememberedVisualsChangedAt.Clear();
             BindGrowthPresentation();
         }
 
-        // Hidden at once (Destroy in Play Mode waits for the end of the frame, while the restore already builds).
-        private static void DestroyWorldMarker(GameObject marker)
-        {
-            marker.SetActive(false);
-            UnityObjectLifetime.Destroy(marker);
-        }
         private void OnDisable()
         {
             UnbindGrowthPresentation();

@@ -132,10 +132,7 @@ namespace Game.Map
             if (!_markersByHex.TryGetValue(hex, out EventMarkerVisual marker))
                 return;
             if (marker != null)
-            {
-                marker.gameObject.SetActive(false);
-                UnityObjectLifetime.Destroy(marker.gameObject);
-            }
+                UnityObjectLifetime.Remove(marker.gameObject);
             _markersByHex.Remove(hex);
         }
 

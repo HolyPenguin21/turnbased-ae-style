@@ -137,9 +137,7 @@ namespace Game.Multiplayer
         internal static void ApplyByReload(MatchSnapshotEnvelope e, bool mayAct, MatchSaveValidation validation,
             bool hostRollback, GameConfig config, Action loadScene)
         {
-            AcceptResult result = TryAccept(e, validation, config, out IMatchRestoreSource source, out string error, hostRollback);
-            if (result == AcceptResult.IgnoredDuplicate) return;
-            if (result == AcceptResult.Rejected) { OnRejected(e, error, hostRollback); return; }
+            if (!TryAcceptForApply(e, validation, config, hostRollback, out IMatchRestoreSource source)) return;
             BeginApply(e.CanonSeq);
             StartTiming(ByReload);
             PrepareAndReload(source, config, e.Phase, mayAct, validation, "canon " + e.CanonSeq, loadScene);
@@ -253,8 +251,18 @@ namespace Game.Multiplayer
             client.Send(new CanonRequest { LastKnownSeq = LastAppliedCanonSeq });
         }
 
+        // The checks at the start of every apply (in place and by reload): a duplicate is dropped quietly, a rejected
+        // envelope is handled (OnRejected). true: source is the accepted snapshot, nothing is applied yet.
+        internal static bool TryAcceptForApply(MatchSnapshotEnvelope e, MatchSaveValidation validation, GameConfig config,
+            bool hostRollback, out IMatchRestoreSource source)
+        {
+            AcceptResult result = TryAccept(e, validation, config, out source, out string error, hostRollback);
+            if (result == AcceptResult.Rejected) OnRejected(e, error, hostRollback);
+            return result == AcceptResult.Accepted;
+        }
+
         // An envelope that failed its checks: the handling of every apply (in place and by reload).
-        internal static void OnRejected(MatchSnapshotEnvelope e, string error, bool hostRollback)
+        private static void OnRejected(MatchSnapshotEnvelope e, string error, bool hostRollback)
         {
             if (hostRollback)
             {
@@ -272,7 +280,7 @@ namespace Game.Multiplayer
 
         // A failure after the envelope's checks goes to the authority; one that nobody takes over ends the match the way
         // a failed restore in the scene does.
-        internal static void ReportFailure(Exception error)
+        private static void ReportFailure(Exception error)
         {
             if (!MatchSceneAssembly.FailReconstructionOrHandOff(error, SceneTurns(), TurnAuthoritySlot.Current))
                 SceneLoadCurtain.LoadScene(SceneNames.MainMenu);
@@ -455,7 +463,7 @@ namespace Game.Multiplayer
             return error == null;
         }
 
-        internal static GameConfig SceneConfiguration()
+        private static GameConfig SceneConfiguration()
         {
             var turns = SceneTurns();
             return turns != null ? turns.SaveConfiguration : null;

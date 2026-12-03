@@ -75,13 +75,10 @@ namespace Game.Multiplayer
                 scene.Reload(e, mayAct, validation, hostRollback);
                 return;
             }
-            MatchSnapshotService.AcceptResult result = MatchSnapshotService.TryAccept(e, validation, scene.Config,
-                out IMatchRestoreSource source, out string error, hostRollback);
-            if (result == MatchSnapshotService.AcceptResult.IgnoredDuplicate) return;
-            if (result == MatchSnapshotService.AcceptResult.Rejected) { MatchSnapshotService.OnRejected(e, error, hostRollback); return; }
-            if (!SameMap(scene.Map, source.Map))
+            if (!MatchSnapshotService.TryAcceptForApply(e, validation, scene.Config, hostRollback, out IMatchRestoreSource source))
+                return;
+            if (!CanRestoreHere(scene, source, validation, "Canon " + e.CanonSeq))
             {
-                Debug.LogWarning("[MP] Canon " + e.CanonSeq + " has another map: applying it by reload");
                 scene.Reload(e, mayAct, validation, hostRollback);
                 return;
             }
@@ -103,9 +100,9 @@ namespace Game.Multiplayer
                 return;
             }
             if (!MatchSnapshotService.TryBeginFinal(m, scene.Config, out IMatchRestoreSource source)) return;
-            if (!SameMap(scene.Map, source.Map))
+            if (!CanRestoreHere(scene, source, MatchSaveValidation.FinalReview, "The final map"))
             {
-                Debug.LogWarning("[MP] The final map has another map: applying it by reload");
+                // TryBeginFinal began the apply; the reload begins it again (ApplyFinalByReload checks it anew).
                 scene.ReloadFinal(m);
                 return;
             }
@@ -123,19 +120,36 @@ namespace Game.Multiplayer
             return BlockingReason(scene.Turns.ReadSaveConditions(), scene.Turns.IsCombatPresentationActive);
         }
 
-        // The rule on the scene's own conditions: whatever the reset would cut off in the middle — a battle (or its
-        // screen), an army on its way, a decision or a card/production operation still open, a restore.
+        // The rule on the scene's own conditions: a restore under way, a battle's screen still up, or work the reset would
+        // cut off in the middle — the same list a save refuses (MatchSaveEligibility.WorkInProgress).
         internal static string BlockingReason(MatchSaveConditions c, bool combatShown)
         {
             if (c.Restoring) return "a restore is under way";
-            if (c.Combat || combatShown) return "a battle is under way";
-            if (c.Moving) return "an army is moving";
-            if (c.BlockingDecision) return "a decision is open";
-            if (c.CardOperation || c.Production) return "a card or production operation is open";
-            return null;
+            if (combatShown) return "a battle is shown";
+            return MatchSaveEligibility.WorkInProgress(c);
         }
 
-        // The terrain of the open scene is not rebuilt: the snapshot must have the same map (always so within a match).
+        // The checks of the decoded source that a reset could not undo, before the scene is touched: the same map (the
+        // terrain of the open scene is not rebuilt; always so within a match) and the restore's own validation
+        // (GameSession.ValidateRestore, which TryPrepareRestore repeats after the reset). false: the reload's way, whose
+        // preparation reports a source it cannot take to the turn authority, as for every reload.
+        private static bool CanRestoreHere(InPlaceApplyScene scene, IMatchRestoreSource source, MatchSaveValidation validation,
+            string what)
+        {
+            if (!SameMap(scene.Map, source.Map))
+            {
+                Debug.LogWarning("[MP] " + what + " has another map: applying it by reload");
+                return false;
+            }
+            try { GameSession.ValidateRestore(source, scene.Config, validation); }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MP] " + what + " cannot be restored here (" + ex.Message + "): applying it by reload");
+                return false;
+            }
+            return true;
+        }
+
         private static bool SameMap(HexMap map, HexMapLayout layout)
         {
             HexMapLayout current = map != null ? map.Layout : null;
@@ -152,6 +166,7 @@ namespace Game.Multiplayer
             MatchSnapshotService.StartTiming(InPlace);
             bool covered = Cover();
             MatchSnapshotService.EnterInPlace();
+            bool prepared = false;
             try
             {
                 Debug.Log("[MP] Applying " + what + " in place");
@@ -162,13 +177,10 @@ namespace Game.Multiplayer
                 MatchStateInventory.CancelWorldOperations();
                 if (!GameSession.TryPrepareRestore(source, scene.Config, out string error, phase, mayAct, validation))
                     throw new InvalidOperationException(error);
+                prepared = true;
                 GameSession.InitializeWorld(scene.Turns.gameObject.scene.handle.GetRawData());
                 foreach (PlayerRoot root in roots)
-                {
-                    if (root == null) continue;
-                    root.gameObject.SetActive(false);   // gone at once (Destroy in Play Mode waits for the frame's end)
-                    UnityObjectLifetime.Destroy(root.gameObject);
-                }
+                    if (root != null) UnityObjectLifetime.Remove(root.gameObject);
                 MatchSceneAssembly.ConfigureWorld(scene.Config, scene.Map);
                 // The picture is new, as after a load: the connection lines of the old one are gone (the coordinator
                 // shows them again over the restored world).
@@ -180,8 +192,15 @@ namespace Game.Multiplayer
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                Debug.LogWarning("[MP] The in-place apply of " + what + " failed: reloading the scene");
-                fallback();
+                // The restore completed (CompleteRestore consumed the source, MarkRunning ran) and the error came after it,
+                // from a listener of OnRestoreCompleted: the world is the snapshot's, reloading it would complete it twice.
+                if (prepared && !ReferenceEquals(GameSession.PendingRestore, source))
+                    Debug.LogWarning("[MP] An error after " + what + " was restored in place: the world stays");
+                else
+                {
+                    Debug.LogWarning("[MP] The in-place apply of " + what + " failed: reloading the scene");
+                    fallback();
+                }
             }
             finally
             {

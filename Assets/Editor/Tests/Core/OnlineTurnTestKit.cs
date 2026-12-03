@@ -44,11 +44,13 @@ namespace Game.EditorTests
             reason = SubmitReason;
             return SubmitResult;
         }
+        public Exception ThrowOnCompleted;                  // a listener's own error after the completed restore
         public void OnRestoreCompleted(SnapshotPhase phase)
         {
             StageAtCompletion = GameSession.Stage;
             PendingAtCompletion = GameSession.PendingRestore != null;
             CompletedPhase = phase;
+            if (ThrowOnCompleted != null) throw ThrowOnCompleted;
         }
         public bool OnRestoreFailed(Exception error) { Failures.Add(error); return TakesFailures; }
         public bool IsLeaseHolderClient => LeaseHolderClient;

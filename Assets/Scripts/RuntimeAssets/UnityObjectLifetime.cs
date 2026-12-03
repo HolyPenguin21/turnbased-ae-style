@@ -12,5 +12,14 @@ namespace Game.Core
             if (Application.isPlaying) Object.Destroy(value);
             else Object.DestroyImmediate(value);
         }
+
+        // A scene object that must be gone at once: hidden now (Destroy in Play Mode waits for the end of the frame, while
+        // the caller may already build its replacement), destroyed as above.
+        public static void Remove(GameObject value)
+        {
+            if (value == null) return;
+            value.SetActive(false);
+            Destroy(value);
+        }
     }
 }
