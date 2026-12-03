@@ -823,16 +823,15 @@ namespace Game.Multiplayer
         // map stays; only the session closes, and the game menu leaves the match.
         private void EndedByHost(string text)
         {
-            reconnecting = false;
             if (result != null)
             {
                 Debug.Log("[MP] The host is gone after the result: the final map stays (" + text + ")");
+                reconnecting = false;
                 MultiplayerServices.Shutdown();
                 return;
             }
             Debug.LogWarning("[MP] Leaving the match: " + text);
-            NetMatchContext.EndsWithSession = true;
-            MultiplayerServices.Shutdown();
+            LeaveSession();
             exitToMenu(text);
         }
 
@@ -912,11 +911,8 @@ namespace Game.Multiplayer
         {
             if (disposed) return;
             Debug.Log("[MP] Leaving the match through the menu");
-            reconnecting = false;
             host?.Broadcast(new MatchAborted { Reason = AbortReason.HostLeft, Text = OnlineSetupAuthority.HostLeftText });
-            MultiplayerServices.SendLeaving(client);
-            NetMatchContext.EndsWithSession = true;
-            MultiplayerServices.Shutdown();
+            LeaveSession();
         }
 
         // This machine leaves the match: the host tells everyone first. false: the caller (the scene, or the snapshot
@@ -925,10 +921,18 @@ namespace Game.Multiplayer
         {
             Debug.LogWarning("[MP] Match aborted: " + text);
             MultiplayerServices.BroadcastMatchError(host, text);
+            LeaveSession();
+            return false;
+        }
+
+        // The end of this machine's session (after the host told the others why): a client says goodbye while still
+        // connected, nothing is retried, and the next GameSession.ClearMatch ends the online match.
+        private void LeaveSession()
+        {
+            reconnecting = false;
             MultiplayerServices.SendLeaving(client);
             NetMatchContext.EndsWithSession = true;
             MultiplayerServices.Shutdown();
-            return false;
         }
     }
 }
