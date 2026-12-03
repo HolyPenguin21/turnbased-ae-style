@@ -137,8 +137,7 @@ namespace Game.EditorTests
         [Test] public void FailedRestoreDropsTheLease()
         {
             Lease("L1", 5);
-            LogAssert.Expect(LogType.Exception, new Regex("lease world broke"));
-            Assert.That(coordinator.OnRestoreFailed(new InvalidOperationException("lease world broke")), Is.True);
+            Assert.That(OnlineTurnTestKit.FailRestore(coordinator, "lease world broke"), Is.True);
             Assert.That(coordinator.ClientLease, Is.Null);
             Assert.That(coordinator.TrySubmitLocalTurn(b, out _), Is.False);
         }

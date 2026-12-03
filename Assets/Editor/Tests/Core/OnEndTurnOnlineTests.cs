@@ -43,10 +43,7 @@ namespace Game.EditorTests
         {
             GameTurnController turns = BareController("end turn online test");
             go = turns.gameObject;
-            var state = new GameTurnState { Round = 2, PlayerOrder = new[] { "b", "a" }, CurrentPlayerIndex = 1,
-                Completed = new[] { new PlayerTurnCount { PlayerId = "a", CompletedTurns = 1 }, new PlayerTurnCount { PlayerId = "b", CompletedTurns = 2 } },
-                GreetingsShown = new[] { "a", "b" }, PendingMessages = Array.Empty<PlayerTurnMessages>() };
-            turns.ResumeGame(state, SnapshotPhase.Settled, mayAct: true);
+            turns.ResumeGame(TurnState(new[] { "b", "a" }, 1), SnapshotPhase.Settled, mayAct: true);
             Assert.That(turns.Phase, Is.EqualTo(StrategicTurnPhase.Ready));
             turns.TurnAuthority = authority;
             return turns;

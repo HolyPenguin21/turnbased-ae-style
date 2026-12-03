@@ -36,11 +36,7 @@ namespace Game.EditorTests
             MultiplayerServices.Shutdown();
         }
 
-        private bool Fail(string text)
-        {
-            LogAssert.Expect(LogType.Exception, new Regex(text));
-            return coordinator.OnRestoreFailed(new InvalidOperationException(text));
-        }
+        private bool Fail(string text) => OnlineTurnTestKit.FailRestore(coordinator, text);
 
         [Test] public void RequestsCanonThenAborts()
         {

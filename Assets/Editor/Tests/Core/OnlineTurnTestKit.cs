@@ -118,6 +118,14 @@ namespace Game.EditorTests
             SchemaHash = new string('a', 64), Sha256 = new byte[32], SaveBytes = new byte[] { 1, 2, 3 },
         };
 
+        // A restore failure as the scene reports it (the coordinator logs the exception; the test expects that log).
+        public static bool FailRestore(OnlineTurnCoordinator coordinator, string text)
+        {
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Exception,
+                new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(text)));
+            return coordinator.OnRestoreFailed(new InvalidOperationException(text));
+        }
+
         // The same, as the turn of a given player in a given phase.
         public static MatchSnapshotEnvelope Envelope(long seq, string current, SnapshotPhase phase)
         {

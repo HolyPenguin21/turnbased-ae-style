@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Game.Core;
 using Game.Map;
 using Game.Multiplayer;
@@ -11,7 +10,6 @@ using Game.Players;
 using Game.Turns;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 using static Game.EditorTests.TurnTestKit;
 
 namespace Game.EditorTests
@@ -118,8 +116,7 @@ namespace Game.EditorTests
 
         private bool Fail(string text)
         {
-            LogAssert.Expect(LogType.Exception, new Regex(text));
-            bool taken = coordinator.OnRestoreFailed(new InvalidOperationException(text));
+            bool taken = OnlineTurnTestKit.FailRestore(coordinator, text);
             kit.Pump();
             return taken;
         }
@@ -129,13 +126,7 @@ namespace Game.EditorTests
         {
             GameTurnController turns = BareController(name);
             objects.Add(turns.gameObject);
-            var state = new GameTurnState
-            {
-                Round = 2, PlayerOrder = new[] { "a", "b" }, CurrentPlayerIndex = 1,
-                Completed = new[] { new PlayerTurnCount { PlayerId = "a", CompletedTurns = 2 }, new PlayerTurnCount { PlayerId = "b", CompletedTurns = 1 } },
-                GreetingsShown = new[] { "a", "b" }, PendingMessages = Array.Empty<PlayerTurnMessages>(),
-            };
-            turns.ResumeGame(state, SnapshotPhase.Settled, mayAct: false);
+            turns.ResumeGame(TurnState(new[] { "a", "b" }, 1), SnapshotPhase.Settled, mayAct: false);
             Assert.That(turns.Phase, Is.EqualTo(StrategicTurnPhase.ExternalTurn));
             turns.TurnAuthority = coordinator;
             coordinator.Attach(turns);
