@@ -478,7 +478,7 @@ namespace Game.Turns
             {
                 // The match ended here, or the holder itself fell: no new commands; the turn goes to the host as soon as
                 // it settles (a launched blast completes first). The holder keeps its view and does not enter Finished.
-                if (player == CurrentPlayer || LivingCount() <= 1)
+                if (player == CurrentPlayer || Survivors().Count <= 1)
                 {
                     CloseCommands();
                     TurnAuthority.RequestAutoSubmit(final: true);
@@ -492,7 +492,9 @@ namespace Game.Turns
         // The elimination in the world: the flag, the facilities, the prisoners (StrategicTurnEffects.Eliminate).
         private bool ApplyElimination(PlayerSetupData player) => StrategicTurnEffects.Eliminate(player, hexSelectionController);
 
-        private int LivingCount() => GameSession.Players?.Count(p => !p.IsEliminated) ?? 0;
+        // The participants still in the match (empty before a match).
+        private List<PlayerSetupData> Survivors() =>
+            GameSession.Players?.FindAll(p => !p.IsEliminated) ?? new List<PlayerSetupData>();
 
         // The announcement of an elimination already in the world: the online hook (the host tells everyone), and while
         // the match goes on the offline reward rule and the defeat hint. The end of the match is TryFinishAfterEliminations.
@@ -501,11 +503,9 @@ namespace Game.Turns
             long generation = GameSession.Generation;
             _lastEliminated = player;
             TurnAuthority?.OnPlayerEliminated(player);
-            var players = GameSession.Players;
-            var survivors = players?.FindAll(p => !p.IsEliminated);
-            if (survivors != null && survivors.Count <= 1) return;
+            if (Survivors().Count <= 1) return;
             if (GameSession.CampaignContext == null)
-                PublishOutcome(_accountOutcome.OnEliminated(GameSession.MatchId, player, players));
+                PublishOutcome(_accountOutcome.OnEliminated(GameSession.MatchId, player, GameSession.Players));
             if (GameSession.IsCurrent(generation))
                 ShowSpawnHint($"{player.Nickname}'s citadel has fallen - {player.Nickname} is defeated.");
         }
@@ -513,9 +513,9 @@ namespace Game.Turns
         // One or no participant left: the match ends through the shared finished entry.
         private void TryFinishAfterEliminations()
         {
-            if (_gameOver) return;
-            var survivors = GameSession.Players?.FindAll(p => !p.IsEliminated);
-            if (survivors == null || survivors.Count > 1) return;
+            if (_gameOver || GameSession.Players == null) return;
+            var survivors = Survivors();
+            if (survivors.Count > 1) return;
             Game.Ai.AiMatchStats.RecordGameOver(survivors.Count == 1 ? survivors[0] : null);
             EnterFinished(_lastEliminated, survivors);
         }

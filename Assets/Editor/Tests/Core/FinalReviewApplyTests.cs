@@ -57,6 +57,8 @@ namespace Game.EditorTests
             Assert.That(authority.CompletedPhase, Is.EqualTo(SnapshotPhase.Settled), "the restore completed");
             Assert.That(authority.Failures, Is.Empty);
             Assert.That(turns.IsMatchFinished, Is.True);
+            Assert.That(GameSession.FinalResult.HasValue, Is.True, "movement, aviation and battles see the end (FinalResult)");
+            Assert.That(GameSession.FinalResult.Value.Draw, Is.False);
             Assert.That(turns.CurrentPlayer, Is.Null);
             Assert.That(starts, Is.Zero, "no turn starts");
             Assert.That(authority.TurnsStarted, Is.Empty, "no turn, no AI, no lease");

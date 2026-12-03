@@ -1,6 +1,7 @@
 #if UNITY_INCLUDE_TESTS
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Game.Campaign;
 using Game.Core;
 using Game.Map;
@@ -158,6 +159,21 @@ namespace Game.EditorTests
             MatchId = MatchId, CanonSeq = seq, Phase = SnapshotPhase.AwaitingConfirmation, PerspectivePlayerId = "a",
             SchemaHash = new string('a', 64), Sha256 = new byte[32], SaveBytes = new byte[] { 1, 2, 3 },
         };
+
+        // Everything the host sends a client about the turns and the match goes into the list (Of<T> reads one type).
+        public static void Record(ClientSession client, List<INetMessage> into)
+        {
+            client.Subscribe<LeaseGranted>((m, from) => into.Add(m));
+            client.Subscribe<TurnAccepted>((m, from) => into.Add(m));
+            client.Subscribe<TurnRejected>((m, from) => into.Add(m));
+            client.Subscribe<CanonUpdate>((m, from) => into.Add(m));
+            client.Subscribe<TurnStarted>((m, from) => into.Add(m));
+            client.Subscribe<MatchAborted>((m, from) => into.Add(m));
+            client.Subscribe<PlayerEliminated>((m, from) => into.Add(m));
+            client.Subscribe<MatchFinished>((m, from) => into.Add(m));
+        }
+
+        public static List<T> Of<T>(List<INetMessage> messages) => messages.OfType<T>().ToList();
 
         // A restore failure as the scene reports it (the coordinator logs the exception; the test expects that log).
         public static bool FailRestore(OnlineTurnCoordinator coordinator, string text)

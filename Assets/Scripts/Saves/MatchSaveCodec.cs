@@ -191,9 +191,7 @@ namespace Game.Saves
             foreach (var player in graph.Players)
                 if (!data.world.players.Single(p => p.id == player.PlayerId).hasEconomy)
                     throw new ArgumentException("A match participant is missing its saved economy.");
-            PlayerSetupData current = null;
-            if (validation == MatchSaveValidation.FinalReview) data.turn.ValidateFinished(graph.Players);
-            else current = data.turn.ValidateHumanTurn(graph.Players, validation);
+            PlayerSetupData current = data.turn.ValidateTurn(graph.Players, validation);   // null: FinalReview
             // The weather was last advanced by this very round's start; anything else is not the
             // state of this turn.
             if (data.world.weather == null || data.world.weather.lastRound != data.turn.Round)

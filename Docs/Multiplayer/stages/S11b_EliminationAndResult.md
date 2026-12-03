@@ -118,6 +118,15 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
   `FinalTurnReconnectTests.FailedFinalMapIsRetried`; в `FinalTurnEndToEndTests` снимки — заглушки, поэтому вместо
   `TryAccept(LastPublished, Settled)` проверяется, что `LastPublished` — тот же канон начала хода (снятый в `Settled`).
   Общие `PrepareScene`/`RestoreThroughSceneOwner` перенесены в `NativeMatchTestWorld` (refactor-коммит, две копии убраны).
+- **Перепроверка (2026-12-03).** Ошибок поведения не найдено; дубли сведены без смены поведения:
+  `GameTurnState.ValidateTurn` (развилка режима для кодека и `GameSession.ValidateRestore`), `Survivors()` в контроллере,
+  `PresentRestoredWorld`/`OnlineViewer` (офлайн, онлайн и финальное восстановление — старая копия офлайн/онлайн тоже),
+  `MatchSnapshotService.TryDecode`/`PrepareAndReload`/`RequireSceneTurns` (канон и финальная карта),
+  `OnlineTurnCoordinator.HandInValidation`; в тестах — `TurnFlowGlobals`, `TurnTestKit.SetMatchId/Eliminate/LateUpdate`,
+  `OnlineTurnTestKit.Record/Of` (старые копии в хотсит-, движенческих и S11a-тестах тоже). Документы: Protocol §3.4 п. 6 и
+  §3.9 (выбывший арендатор, `FinalReview`, отправка итога с устойчивой границы), S20 шаг 1 (отключение наград — в
+  `PublishOutcome`). Известное ограничение: если захват автосдачи бросает (ошибка кода — `CanSaveMatch` уже прошёл),
+  запрос снимается с `LogError`, ход ждёт; таймер хода (S18a) и замена на AI (S18b) закроют такой случай.
 
 ## 4. Шаги
 1. **Разделить применение и объявление выбывания.** Офлайн вызовы идут подряд; хост после приёма клиентского

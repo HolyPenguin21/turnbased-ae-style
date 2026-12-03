@@ -102,8 +102,7 @@ namespace Game.EditorTests
             var aiHand = new AiHandData(null, ai.Faction, 0); aiHand.SetCurrentTurn(6);
             aiHand.AddCard(new CardData(faction.cards[0])); AiHandRegistry.RegisterRestored(ai, aiHand);
             GameSession.Players = new List<PlayerSetupData> { human, ai };
-            typeof(GameSession).GetField("<MatchId>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic)
-                .SetValue(null, "native-file-match");
+            TurnTestKit.SetMatchId("native-file-match");
             typeof(GameSession).GetField("<RewardsEligible>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic)
                 .SetValue(null, true);
             var startingDeck = new SavedDeck { deckId = "profile-deck", name = "Before save", faction = human.Faction,

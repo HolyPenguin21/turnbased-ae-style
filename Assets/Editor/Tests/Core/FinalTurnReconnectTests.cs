@@ -1,10 +1,8 @@
 #if UNITY_INCLUDE_TESTS
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Game.Core;
-using Game.Map;
 using Game.Multiplayer;
 using Game.Net;
 using Game.Players;
@@ -13,6 +11,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using static Game.EditorTests.TurnTestKit;
+using static Game.EditorTests.OnlineTurnTestKit;
 
 namespace Game.EditorTests
 {
@@ -21,7 +20,6 @@ namespace Game.EditorTests
     // only after a failed apply. Loopback sessions, fake snapshots; the host's controller is real (engine-bound: Unity only).
     public sealed class FinalTurnReconnectTests
     {
-        private const BindingFlags InstanceMethod = BindingFlags.NonPublic | BindingFlags.Instance;
         private static readonly NetPeerId HolderPeer = new NetPeerId(2);
         private static readonly NetPeerId ReturningPeer = new NetPeerId(3);
 
@@ -29,9 +27,7 @@ namespace Game.EditorTests
         private ClientSession holder, returning;
         private FakeMatchSnapshots snapshots;
         private OnlineTurnCoordinator coordinator;
-        private List<PlayerSetupData> previousPlayers;
-        private Game.Campaign.CompletedMatchResult? previousResult;
-        private bool previousReveal;
+        private TurnFlowGlobals globals;
         private readonly List<GameObject> objects = new List<GameObject>();
         private readonly List<INetMessage> toHolder = new List<INetMessage>();
         private readonly List<INetMessage> toReturning = new List<INetMessage>();
@@ -42,12 +38,7 @@ namespace Game.EditorTests
         [SetUp] public void SetUp()
         {
             NetMatchContext.End();
-            previousPlayers = GameSession.Players;
-            previousResult = GameSession.FinalResult;
-            previousReveal = VisionSystem.ShowFinishedMatch;
-            typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, null);
-            VisionSystem.ShowFinishedMatch = false;
-            LocalSeat.Reset();
+            globals = TurnFlowGlobals.Save();
             a = Human("a"); b = Human("b"); c = Human("c");
             a.Control = PlayerControl.LocalHuman; b.Control = PlayerControl.RemoteHuman; c.Control = PlayerControl.RemoteHuman;
             c.IsEliminated = true;   // fell earlier; still connected, watching
@@ -70,24 +61,7 @@ namespace Game.EditorTests
             coordinator = null;
             NetMatchContext.End();
             MultiplayerServices.Shutdown();
-            GameSession.Players = previousPlayers;
-            LocalSeat.Reset();
-            VisionSystem.CurrentViewer = null;
-            typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, previousResult);
-            VisionSystem.ShowFinishedMatch = previousReveal;
-        }
-
-        private static List<T> Of<T>(List<INetMessage> messages) => messages.OfType<T>().ToList();
-
-        private static void Record(ClientSession session, List<INetMessage> into)
-        {
-            session.Subscribe<LeaseGranted>((m, from) => into.Add(m));
-            session.Subscribe<TurnAccepted>((m, from) => into.Add(m));
-            session.Subscribe<TurnRejected>((m, from) => into.Add(m));
-            session.Subscribe<CanonUpdate>((m, from) => into.Add(m));
-            session.Subscribe<TurnStarted>((m, from) => into.Add(m));
-            session.Subscribe<PlayerEliminated>((m, from) => into.Add(m));
-            session.Subscribe<MatchFinished>((m, from) => into.Add(m));
+            globals.Restore();
         }
 
         // ---- Host ----
@@ -146,7 +120,7 @@ namespace Game.EditorTests
             TurnSubmitted m = Final(coordinator.Journal.Active);
             Send(holder, m);
             coordinator.OnRestoreCompleted(SnapshotPhase.Settled);
-            typeof(GameTurnController).GetMethod("LateUpdate", InstanceMethod).Invoke(turns, null);
+            LateUpdate(turns);
             kit.Pump();
             Assert.That(coordinator.Finished, Is.Not.Null);
             Assert.That(Of<MatchFinished>(toReturning).Count, Is.EqualTo(1), "the eliminated get the result too");
