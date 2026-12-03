@@ -1,26 +1,42 @@
 #if UNITY_INCLUDE_TESTS
 using System;
 using System.Collections.Generic;
+using Game.Campaign;
 using Game.Core;
+using Game.Map;
 using Game.Multiplayer;
 using Game.Players;
+using Game.Saves;
+using Game.Setup;
 using Game.Turns;
 
 namespace Game.EditorTests
 {
     // S10b: a turn authority that only records what it is told (shared by the resume, restore and lifetime tests).
+    // S11a: it also records turn starts and answers End Turn as told.
     internal sealed class RecordingTurnAuthority : ITurnAuthority
     {
         public readonly List<GameTurnController> Attached = new List<GameTurnController>();
         public readonly List<GameTurnController> Detached = new List<GameTurnController>();
         public readonly List<Exception> Failures = new List<Exception>();
+        public readonly List<PlayerSetupData> TurnsStarted = new List<PlayerSetupData>();
         public bool TakesFailures;
+        public bool SubmitResult;                            // TrySubmitLocalTurn's answer
+        public string SubmitReason;
+        public int Submissions;
         public int Notes;                                    // state of its own that must outlive a controller swap
         public MatchSessionStage? StageAtCompletion;
         public bool PendingAtCompletion;
         public SnapshotPhase? CompletedPhase;
 
         public void OnHumanTurnStarting(PlayerSetupData player) { }
+        public void OnTurnStarted(PlayerSetupData player) => TurnsStarted.Add(player);
+        public bool TrySubmitLocalTurn(PlayerSetupData player, out string reason)
+        {
+            Submissions++;
+            reason = SubmitReason;
+            return SubmitResult;
+        }
         public void OnRestoreCompleted(SnapshotPhase phase)
         {
             StageAtCompletion = GameSession.Stage;
@@ -30,6 +46,65 @@ namespace Game.EditorTests
         public bool OnRestoreFailed(Exception error) { Failures.Add(error); return TakesFailures; }
         public void Attach(GameTurnController turns) => Attached.Add(turns);
         public void Detach(GameTurnController turns) => Detached.Add(turns);
+    }
+
+    // S11a: the coordinator's snapshots without a scene. Apply and RestoreHostCanon only record unless TracksApply is set;
+    // then they behave like the scene reload as far as the canon numbers go: an incoming snapshot passes the S10a
+    // duplicate filter (CanonSeq <= LastAppliedCanonSeq → ignored, no restore) and starts an apply (BeginApply, S10b);
+    // the host's rollback skips the filter. The test ends the restore by calling OnRestoreCompleted / OnRestoreFailed.
+    internal sealed class FakeMatchSnapshots : IMatchSnapshots
+    {
+        private readonly Action<MatchSnapshotEnvelope, bool> onApply;
+        public readonly List<MatchSnapshotEnvelope> Applied = new List<MatchSnapshotEnvelope>();
+        public readonly List<MatchSnapshotEnvelope> HostRestores = new List<MatchSnapshotEnvelope>();
+        public readonly List<MatchSnapshotEnvelope> IgnoredDuplicates = new List<MatchSnapshotEnvelope>();
+        public bool TracksApply;
+        // The decoded world of an envelope; null = the envelope fails its checks.
+        public Func<MatchSnapshotEnvelope, IMatchRestoreSource> Decode = e => null;
+        public Func<SnapshotPhase, string, MatchSnapshotEnvelope> CaptureWith =
+            (phase, holder) => throw new InvalidOperationException("No capture in this test.");
+
+        public FakeMatchSnapshots(Action<MatchSnapshotEnvelope, bool> onApply = null) => this.onApply = onApply;
+
+        public MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId) => CaptureWith(phase, leaseHolderPlayerId);
+
+        public MatchSnapshotService.AcceptResult Check(MatchSnapshotEnvelope e, MatchSaveValidation validation,
+            out IMatchRestoreSource source, out string error)
+        {
+            source = Decode(e);
+            error = source == null ? "fake: unreadable" : null;
+            return source == null ? MatchSnapshotService.AcceptResult.Rejected : MatchSnapshotService.AcceptResult.Accepted;
+        }
+
+        public void Apply(MatchSnapshotEnvelope e, bool mayAct, MatchSaveValidation validation)
+        {
+            if (TracksApply && e.CanonSeq <= MatchSnapshotService.LastAppliedCanonSeq) { IgnoredDuplicates.Add(e); return; }
+            Applied.Add(e);
+            onApply?.Invoke(e, mayAct);
+            if (TracksApply) MatchSnapshotService.BeginApply(e.CanonSeq);
+        }
+
+        public void RestoreHostCanon(MatchSnapshotEnvelope e)
+        {
+            HostRestores.Add(e);
+            if (TracksApply) MatchSnapshotService.BeginApply(e.CanonSeq);
+        }
+    }
+
+    // A decoded snapshot for the lease checks: only what TurnLeaseRules and the lease grant read.
+    internal sealed class StubRestoreSource : IMatchRestoreSource
+    {
+        public string MatchId { get; set; }
+        public bool RewardsEligible => false;
+        public IReadOnlyList<PlayerSetupData> Players { get; set; }
+        public CampaignMatchContext CampaignContext => null;
+        public HexMapLayout Map { get; set; } = new HexMapLayout();
+        public GameTurnState Turn { get; set; }
+        public MatchIdentityState Identity => null;
+        public void Validate(GameConfig config) => throw new NotSupportedException();
+        public void RestoreWorld(HexMap map) => throw new NotSupportedException();
+        public void RestoreKnowledge() => throw new NotSupportedException();
+        public void RestorePresentation(HexSelectionController selection) => throw new NotSupportedException();
     }
 
     internal static class OnlineTurnTestKit
@@ -42,6 +117,23 @@ namespace Game.EditorTests
             MatchId = MatchId, CanonSeq = seq, Phase = SnapshotPhase.AwaitingConfirmation, PerspectivePlayerId = "a",
             SchemaHash = new string('a', 64), Sha256 = new byte[32], SaveBytes = new byte[] { 1, 2, 3 },
         };
+
+        // A restore failure as the scene reports it (the coordinator logs the exception; the test expects that log).
+        public static bool FailRestore(OnlineTurnCoordinator coordinator, string text)
+        {
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Exception,
+                new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(text)));
+            return coordinator.OnRestoreFailed(new InvalidOperationException(text));
+        }
+
+        // The same, as the turn of a given player in a given phase.
+        public static MatchSnapshotEnvelope Envelope(long seq, string current, SnapshotPhase phase)
+        {
+            MatchSnapshotEnvelope e = Envelope(seq);
+            e.PerspectivePlayerId = current;
+            e.Phase = phase;
+            return e;
+        }
     }
 }
 #endif

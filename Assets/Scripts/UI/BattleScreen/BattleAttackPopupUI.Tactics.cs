@@ -54,7 +54,7 @@ namespace Game.UI
 
         private void PrepareTacticPresentation(PlayerSetupData owner)
         {
-            if (owner?.IsHuman != true || _automateHumanSides || panelRoot == null) return;
+            if (!PlayerControlRules.IsDecidedHere(owner) || _automateHumanSides || panelRoot == null) return;
             _tacticTurnController = FindAnyObjectByType<GameTurnController>(FindObjectsInactive.Include);
             if (_tacticInfoPopup != null)
             {
@@ -122,7 +122,7 @@ namespace Game.UI
                 return "Wait for your challenge turn; the defender acts first.";
             var owner = (_kind == ChallengeKind.ResearchProduction ? _rpHero
                 : _defenderTurnActive ? _defender : _attacker)?.Owner;
-            if (_automateHumanSides || owner?.IsHuman != true)
+            if (_automateHumanSides || !PlayerControlRules.IsDecidedHere(owner))
                 return "Wait for your turn in this challenge.";
             if (_kind == ChallengeKind.ResearchProduction)
                 return _rpTactics == null ? "No active challenge." : _rpTactics.TacticUnavailableReason(card);
@@ -207,8 +207,8 @@ namespace Game.UI
             && !TacticDragInProgress
             && (_mapHand != null ? _mapHand.TutorialTacticInputReady
                 : _tacticHand != null && _tacticHand.TutorialInputReady)
-            && (_kind == ChallengeKind.ResearchProduction ? _rpHero
-                : _defenderTurnActive ? _defender : _attacker)?.Owner?.IsHuman == true;
+            && PlayerControlRules.IsDecidedHere((_kind == ChallengeKind.ResearchProduction ? _rpHero
+                : _defenderTurnActive ? _defender : _attacker)?.Owner);
 
         private void OfferTacticTutorials()
         {

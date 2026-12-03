@@ -152,14 +152,14 @@ namespace Game.UI
         private bool _tacticsCritical;
         private bool HasInteractiveParticipant => _localArmy != null && !_fastResolve;
         // R7: a side a person controls in this battle (fast resolve automates every side).
-        private bool IsInteractiveSide(ArmyData army) => army?.Owner != null && army.Owner.IsHuman && !_fastResolve;
+        private bool IsInteractiveSide(ArmyData army) => PlayerControlRules.IsDecidedHere(army?.Owner) && !_fastResolve;
         // Human-vs-human (owner decision D3: open, one screen): the second human side, which
         // arranges and answers the round-start prompt right after the first one.
         private ArmyData _secondLocalArmy;
         private bool _secondSideArranged;
         private bool IsHumanVsHuman => _secondLocalArmy != null;
-        private bool IsHumanAction(UnitData unit) => !_fastResolve && unit?.Owner != null && unit.Owner.IsHuman;
-        private bool IsAutomatedSide(ArmyData army) => army?.Owner != null && (_fastResolve || !army.Owner.IsHuman);
+        private bool IsHumanAction(UnitData unit) => !_fastResolve && PlayerControlRules.IsDecidedHere(unit?.Owner);
+        private bool IsAutomatedSide(ArmyData army) => army?.Owner != null && (_fastResolve || !PlayerControlRules.IsDecidedHere(army.Owner));
         // The hex this whole battle is happening on — captured once from Show's own `hex`
         // parameter (previously never stored at all, despite being passed in) rather than
         // re-derived from _attacker.Hex/_defender.Hex wherever it's needed later: a retreat
@@ -348,7 +348,7 @@ namespace Game.UI
 
         private bool ShouldSuppressPresentation(ArmyData first, ArmyData second)
         {
-            if (first?.Owner?.IsHuman == true || second?.Owner?.IsHuman == true
+            if (PlayerControlRules.IsDecidedHere(first?.Owner) || PlayerControlRules.IsDecidedHere(second?.Owner)
                 || !GameSession.HasHuman
                 || hexSelectionController == null || !hexSelectionController.isActiveAndEnabled)
                 return false;
@@ -357,7 +357,7 @@ namespace Game.UI
             // A chained AI-vs-AI fight that follows the human's own battle on the human's turn stays
             // visible: map input is blocked only while the battle presentation is showing.
             PlayerSetupData current = _turnController != null ? _turnController.CurrentPlayer : null;
-            return current == null || !current.IsHuman;
+            return !PlayerControlRules.IsDecidedHere(current);
         }
 
         private void TakeMapChrome(bool hideCardHand)
@@ -459,8 +459,8 @@ namespace Game.UI
             _tacticsCritical = TacticBattleContext.IsCritical(hex, attacker, defender);
             var tacticHand = battleHand;
             // The acting human's hand; a human-vs-human fight rebinds it on every turn change.
-            tacticHand?.Bind((attacker?.Owner?.IsHuman == true ? attacker.Owner
-                : defender?.Owner?.IsHuman == true ? defender.Owner : null)?.Tactics);
+            tacticHand?.Bind((PlayerControlRules.IsDecidedHere(attacker?.Owner) ? attacker.Owner
+                : PlayerControlRules.IsDecidedHere(defender?.Owner) ? defender.Owner : null)?.Tactics);
             int battleSeed;
             unchecked
             {
@@ -545,14 +545,14 @@ namespace Game.UI
             _currentActingUnit = null;
             _arranging = false;
             _arrangeInteractive = false;
-            if (_attacker?.Owner != null && _attacker.Owner.IsHuman)
+            if (PlayerControlRules.IsDecidedHere(_attacker?.Owner))
             {
                 SetLocalSide(_attacker);
                 // Both sides human and interactive: the defender arranges after the attacker.
                 if (IsInteractiveSide(_attacker) && IsInteractiveSide(_defender) && _defender.Owner != _attacker.Owner)
                     _secondLocalArmy = _defender;
             }
-            else if (_defender?.Owner != null && _defender.Owner.IsHuman)
+            else if (PlayerControlRules.IsDecidedHere(_defender?.Owner))
             {
                 SetLocalSide(_defender);
             }
@@ -884,7 +884,7 @@ namespace Game.UI
             }
             _currentActingUnit = current;
             // Human-vs-human: the tactic hand and interactive rows follow the acting side.
-            if (IsHumanVsHuman && current?.Owner != null && current.Owner.IsHuman)
+            if (IsHumanVsHuman && PlayerControlRules.IsDecidedHere(current?.Owner))
             {
                 ArmyData actingSide = current.Owner == _attacker?.Owner ? _attacker : _defender;
                 if (actingSide != _localArmy) SetLocalSide(actingSide);

@@ -26,7 +26,7 @@ namespace Game.EditorTests
             client = kit.Join(2);
             NetMatchContext.Begin(OnlineTurnTestKit.MatchId, "b", null, isHost: false);
             applied.Clear();
-            coordinator = new OnlineTurnCoordinator(null, client, (e, mayAct) => applied.Add(e.CanonSeq));
+            coordinator = new OnlineTurnCoordinator(null, client, new FakeMatchSnapshots((e, mayAct) => applied.Add(e.CanonSeq)));
             NetMatchContext.UseTurnCoordinator(coordinator);
         }
 
@@ -36,11 +36,7 @@ namespace Game.EditorTests
             MultiplayerServices.Shutdown();
         }
 
-        private bool Fail(string text)
-        {
-            LogAssert.Expect(LogType.Exception, new Regex(text));
-            return coordinator.OnRestoreFailed(new InvalidOperationException(text));
-        }
+        private bool Fail(string text) => OnlineTurnTestKit.FailRestore(coordinator, text);
 
         [Test] public void RequestsCanonThenAborts()
         {

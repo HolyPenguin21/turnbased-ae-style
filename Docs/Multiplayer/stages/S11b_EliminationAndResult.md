@@ -116,7 +116,7 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    `if (turns.CanSaveMatch(out _))` → как `TrySubmitLocalTurn`, но `Capture(..., validation: final ? FinalTurnSubmission : Settled)`
    и `TurnSubmitted.Final = final`. Ход блокируется (`Phase = ExternalTurn`) так же, как при End Turn.
    `IsLeaseHolderClient => !NetMatchContext.IsHost && myLease != null`.
-5. **Приём финальной сдачи на хосте.** В `AcceptSubmission`: `Decode(..., m.Final ? FinalTurnSubmission : Settled)`;
+5. **Приём финальной сдачи на хосте.** В `AcceptSubmission`: проверка `snapshots.Check` (= `TryAccept`, S11a) с режимом `m.Final ? FinalTurnSubmission : Settled` (переменная `validation`);
    `TurnLeaseRules.Validate` дополнительно: `m.Final` допустим, только если в каноне начала хода живых было ≥ 2
    (`lease.EliminatedBefore.Length <= players - 2`), в снимке осталось 0/1 живых, никто из выбывших не вернулся,
    а действующий участник совпадает с арендатором; иначе `StateMismatch`. Победителя хост выводит из мира.

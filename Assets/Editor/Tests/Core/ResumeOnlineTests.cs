@@ -45,10 +45,7 @@ namespace Game.EditorTests
         }
 
         // Round 2, order b → a; index 0 = b (remote), 1 = a (local).
-        private static GameTurnState State(int currentIndex) => new GameTurnState { Round = 2, PlayerOrder = new[] { "b", "a" },
-            CurrentPlayerIndex = currentIndex,
-            Completed = new[] { new PlayerTurnCount { PlayerId = "a", CompletedTurns = 1 }, new PlayerTurnCount { PlayerId = "b", CompletedTurns = 1 } },
-            GreetingsShown = new[] { "a", "b" }, PendingMessages = Array.Empty<PlayerTurnMessages>() };
+        private static GameTurnState State(int currentIndex) => TurnState(new[] { "b", "a" }, currentIndex);
 
         [Test] public void SpectatorWhenNoRight()
         {

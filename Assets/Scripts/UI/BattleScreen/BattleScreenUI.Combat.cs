@@ -367,9 +367,9 @@ namespace Game.UI
                 TakeMapChrome(hideCardHand: false);
 
             _localArmy = null;
-            if (hunterArmy.Owner != null && hunterArmy.Owner.IsHuman)
+            if (PlayerControlRules.IsDecidedHere(hunterArmy.Owner))
                 _localArmy = hunterArmy;
-            else if (targetArmy.Owner != null && targetArmy.Owner.IsHuman)
+            else if (PlayerControlRules.IsDecidedHere(targetArmy.Owner))
                 _localArmy = targetArmy;
 
             // STEALTH-COMBAT-01: reveal is now the committed-encounter coordinator's job, run by

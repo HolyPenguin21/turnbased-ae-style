@@ -375,7 +375,7 @@ namespace Game.UI
         private bool IsAutoCloseResultEnabled => autoCloseResultToggle != null && autoCloseResultToggle.isOn;
 
         private bool _automateHumanSides;
-        private static bool IsHumanSide(UnitData unit) => unit != null && unit.Owner != null && unit.Owner.IsHuman;
+        private static bool IsHumanSide(UnitData unit) => unit != null && Game.Players.PlayerControlRules.IsDecidedHere(unit.Owner);
 
         // Neither current side needs to actually look at anything here before it happens — an
         // AI-vs-AI or AI-vs-neutral encounter (no human on either side), same population this
