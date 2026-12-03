@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using Game.Core;
 using Game.Map;
@@ -9,6 +10,7 @@ using Game.Setup;
 using Game.Turns;
 using Game.UI;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 using Object = UnityEngine.Object;
 
 namespace Game.Multiplayer
@@ -52,6 +54,8 @@ namespace Game.Multiplayer
         private static long pendingSeq;       // the canon being applied; 0 = none
         private static long lastRejectedSeq;  // the last incoming canon that failed its checks (asked for once)
         private static bool finalPending;     // the finished match's map is being applied (S11b; it has no canon number)
+        private static long applyStartedAt;   // Stopwatch timestamp of the apply in progress (development builds' log)
+        private static string applyPath;      // how it is applied: "by-reload" (S12 adds "in-place")
 
         // The last canon this machine applied; 0 = none yet. Set after a completed restore (EndApply), cleared with the
         // session (NetMatchContext.End).
@@ -106,6 +110,7 @@ namespace Game.Multiplayer
             if (result == AcceptResult.IgnoredDuplicate) return;
             if (result == AcceptResult.Rejected) { OnRejected(e, error, hostRollback); return; }
             BeginApply(e.CanonSeq);
+            StartTiming(ByReload);
             PrepareAndReload(source, config, e.Phase, mayAct, validation, "canon " + e.CanonSeq);
         }
 
@@ -153,6 +158,7 @@ namespace Game.Multiplayer
             pendingSeq = 0;
             finalPending = false;
             NetMatchContext.EndsWithSession = true;
+            LogTiming(success);
             if (!success || seq == 0) return;
             LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, seq);
             // The restore is complete: a listener's error is its own and must not read as a failed restore (this runs
@@ -172,8 +178,31 @@ namespace Game.Multiplayer
             pendingSeq = 0;
             lastRejectedSeq = 0;
             finalPending = false;
+            applyStartedAt = 0;
+            applyPath = null;
             LastPublished = null;
             LastAppliedCanonSeq = 0;
+        }
+
+        internal const string ByReload = "by-reload";
+
+        // The time from the receipt of a snapshot to the end of its restore, in development builds only (S12 step 1):
+        // [MP] apply-by-reload <ms>. The apply that ends first is measured; a fallback restarts the clock.
+        internal static void StartTiming(string path)
+        {
+            applyStartedAt = Stopwatch.GetTimestamp();
+            applyPath = path;
+        }
+
+        private static void LogTiming(bool success)
+        {
+            long started = applyStartedAt;
+            string path = applyPath;
+            applyStartedAt = 0;
+            applyPath = null;
+            if (started == 0 || !Debug.isDebugBuild) return;
+            long ms = (Stopwatch.GetTimestamp() - started) * 1000 / Stopwatch.Frequency;
+            Debug.Log("[MP] apply-" + path + " " + ms + (success ? "" : " (failed)"));
         }
 
         // A client asks the host for its last canon (the host answers only when it has a newer one). The one sender of
@@ -350,6 +379,7 @@ namespace Game.Multiplayer
                 ReportFailure(new InvalidOperationException(error));   // the scene is not loaded
                 return;
             }
+            StartTiming(ByReload);
             PrepareAndReload(source, config, SnapshotPhase.Settled, mayAct: false, MatchSaveValidation.FinalReview, "the final map");
         }
 
