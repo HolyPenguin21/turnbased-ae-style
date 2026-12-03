@@ -89,7 +89,8 @@ Dev-платформа (`Assets/Scripts/Net/Dev/`, этап S03) заменяе�
 - Смена хода онлайн (S12): снимок применяется в открытой сцене — `[MP] Applying canon <n> in place`, в development-сборке
   `[MP] apply-in-place <мс>`; занятая сцена (бой, движение, открытое решение) или сбой после сброса — перезагрузка:
   `[MP] Canon <n> by reload: <причина>` / `[MP] The in-place apply of canon <n> failed: reloading the scene`, затем
-  `[MP] Applying canon <n> by reloading the scene` и `[MP] apply-by-reload <мс>`. После каждого применения —
+  `[MP] Applying canon <n> by reloading the scene` и `[MP] apply-by-reload <мс>`. Первый канон клиента после расстановки всегда
+  идёт перезагрузкой (`by reload: the match is not running`): матч у клиента ещё не запущен. После каждого применения —
   `[MP] coordinator <hash> attached to <controller hash>` (на месте хеш контроллера тот же, после перезагрузки новый);
   у хоста — `[MP] Canon <n> published: turn of <ник>`.
 - Всегда перезагрузкой (сравнение, поддержка): `PlayerPrefs` `mp.debug.reloadApply` = `1`.

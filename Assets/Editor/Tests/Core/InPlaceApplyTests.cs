@@ -108,6 +108,22 @@ namespace Game.EditorTests
             Assert.That(HexEventRegistry.FindAt(Home)?.Skipped, Is.True, "the skipped event");
         }
 
+        // An error after the completed restore (a listener of OnRestoreCompleted) is not a failed restore: the world is the
+        // snapshot's, a reload would restore and complete it a second time.
+        [Test] public void ErrorAfterTheCompletedRestoreKeepsTheWorld()
+        {
+            MatchSnapshotEnvelope e = RunningHostMatch();
+            authority.ThrowOnCompleted = new InvalidOperationException("listener after the restore");
+            LogAssert.Expect(LogType.Exception, new Regex("listener after the restore"));
+            MatchSnapshotApplier.ApplyInPlace(e, false, MatchSaveValidation.Settled, true, OpenScene());
+
+            Assert.That(loads, Is.Zero, "no reload");
+            Assert.That(GameSession.PendingRestore, Is.Null, "nothing prepared again");
+            Assert.That(GameSession.Stage, Is.EqualTo(MatchSessionStage.Running));
+            Assert.That(outgoingTurns.CurrentPlayer.PlayerId, Is.EqualTo("human"));
+            AssertCompleted();
+        }
+
         // A failure after the reset falls back to the reload, which decodes the envelope again (a source is consumed
         // once) with the same mode and the same right to act.
         [Test] public void FallbackRedecodes()

@@ -353,11 +353,13 @@ namespace Game.Turns
             HideTurnPresentation();
         }
 
-        // The turn's own state and work: no current player, no pending finish, no coroutine, no camera glide.
+        // The turn's own state and work: no current player, no pending finish, no AI activity line, no coroutine, no
+        // camera glide.
         private void StopTurn()
         {
             _presentFinishedMatch = null;
             _finishedMatchNotice = null;
+            _otherTurnActivity = null;
             TurnConfirmed = false;
             CurrentPlayer = null;
             StopAllCoroutines();
