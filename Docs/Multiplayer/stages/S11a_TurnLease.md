@@ -135,6 +135,24 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
   таймер — S18a). После сдачи клиент вызывает `TurnStateChanged` (панели закрываются на ожидание).
 - **Сброс `ClientLease`/`PendingSubmission`/`HostRestore`/`Journal`** — только `Dispose` (из `NetMatchContext.End`); тестам
   доступны `internal`-свойства.
+- **Перепроверка после этапа (2026-12-03):**
+  - `OnRestoreCompleted` хоста идёт внутри восстановления сцены (`MatchRestoreCoordinator.RestorePending`): исключение там
+    уходит в `OnRestoreFailed` → без контекста `Abort`. Конец принятого хода и начало следующего
+    (`ConcludeRemoteTurn`/`AdvanceAfterRemoteTurn`) вынесены в `ConcludeAndAdvance`: ошибка следующего хода логируется, как
+    офлайн, ход остаётся принятым, `Completed`/`Close` записываются всегда (как защита слушателей `CanonApplied` в S10b;
+    тест `TurnSubmissionIdempotencyTests.ErrorAfterAcceptanceDoesNotAbort`);
+  - адрес игрока — `NetMatchContext.PeerOf(string playerId)` (новая перегрузка; `PeerOf(player)` вызывает её); локальная
+    копия координатора `PeerOf(FindPlayer(id))` удалена;
+  - старый дубль S09: `OnlineSetupAuthority.IsLocal` и две проверки `IsLocalHuman` в ней — через `PlayerControlRules.IsDecidedHere`;
+  - тестовые помощники: `TurnTestKit.TurnState`, `OnlineTurnTestKit.FailRestore`, `HostController` в
+    `TurnSubmissionIdempotencyTests` (refactor 36c970de и перепроверка);
+  - проверено без изменений: все оставшиеся `IsHuman` в бою/авиации — «О» по таблице шага 1; End Turn у хоста во время
+    чужого хода выключен (`TurnConfirmed = false` в `BeginPlayerTurn`); повторный показ «чужого хода» после боя
+    (`_otherTurnActivity`) касается только AI/нейтралов; порядок сообщений хоста — канон/аренда раньше `TurnStarted`,
+    `TurnAccepted` раньше начала следующего хода; `Validate` повторяет часть проверок `TryAccept` и раннего отсева
+    сознательно — это чистый контракт §4.7 со своими тестами;
+  - известная цена: сданный ход декодируется дважды (`Check`, затем `ApplyByReload`), канон аренды — один раз после
+    захвата; путь применения меняет S12.
 
 ## 4. Шаги
 1. **`PlayerControlRules` и классификация развилок.** Заменить на `IsDecidedHere` **только** строки категории «Д»
