@@ -89,7 +89,6 @@ namespace Game.Multiplayer
         public const string ClientRestoreFailedText = "Could not load the match state";
         public const string ApplyFailedText = "The host could not apply the turn";
         public const string FinalFailedText = "Could not load the final map of the match";
-        public const string HostStoppedText = "The host stopped the match.";
         public const string ReconnectingText = "Connection lost — reconnecting…";
         public const string HolderLostText = "Connection lost — waiting";
         public const long ReconnectIntervalMs = 5000;
@@ -136,6 +135,7 @@ namespace Game.Multiplayer
         private bool reconnecting;              // the connection dropped: Reconnect every ReconnectIntervalMs (S11c)
         private long reconnectAtMs;
         private bool reconnectNoticeShown;
+        private string endingText;              // the host ended the match: leave once no scene load runs (S11c)
 
         public OnlineTurnCoordinator() : this(MultiplayerServices.Host, MultiplayerServices.Client) { }
 
@@ -210,6 +210,7 @@ namespace Game.Multiplayer
         public void Tick(long nowMs)
         {
             this.nowMs = nowMs;
+            TryEnd();
             TryReconnect();
             TryAutoSubmit();
         }
@@ -239,6 +240,7 @@ namespace Game.Multiplayer
         public void OnTurnStarted(PlayerSetupData player)
         {
             if (disposed || host == null) return;
+            waitingNoticeFor = null;   // the new turn's own picture replaced the line about a dropped holder
             LeaseRecord lease = journal.Active;
             int round = turns != null ? turns.TurnNumber : 0;
             host.Broadcast(new TurnStarted
@@ -336,6 +338,8 @@ namespace Game.Multiplayer
             if (resultState == ResultState.Waiting) { turns?.CloseCommands(); StartResult(); return; }
             ApplyDeferred();
             if (!MatchSnapshotService.IsApplying && myLease == null) ShowStartedTurn();
+            // The connection dropped while this world was loading: its line goes over the new picture.
+            if (!MatchSnapshotService.IsApplying) ShowReconnectNotice();
         }
 
         public bool OnRestoreFailed(Exception error)
@@ -385,6 +389,7 @@ namespace Game.Multiplayer
             }
             disposed = true;
             reconnecting = false;
+            endingText = null;
             deferred = null;
             turns = null;
             hostRestore = null;
@@ -585,7 +590,7 @@ namespace Game.Multiplayer
             PlayerSetupData player = NetMatchContext.PlayerOf(peer);
             if (lease == null || player == null || lease.PlayerId != player.PlayerId) return;
             Debug.LogWarning("[MP] Lease holder " + player.PlayerId + " lost: waiting for the return");
-            if (turns != null && turns.ShowConnectionNotice(player, HolderLostText)) waitingNoticeFor = player.PlayerId;
+            if (turns != null && turns.ShowConnectionNotice(HolderLostText)) waitingNoticeFor = player.PlayerId;
         }
 
         // A member is back with its Hello.resume (Protocol.md §3.9). After the end only the result goes again (S11b).
@@ -694,7 +699,8 @@ namespace Game.Multiplayer
 
         private void Receive(Incoming next)
         {
-            if (result != null) return;   // the match is over here: a late canon or lease is ignored (S11b)
+            // The match is over here (S11b) or ends (S11c): a late canon or lease is ignored.
+            if (result != null || endingText != null) return;
             startedSinceCanon = null;
             if (MatchSnapshotService.IsApplying)
             {
@@ -816,31 +822,42 @@ namespace Game.Multiplayer
         {
             if (disposed || msg == null || msg.Reason == AbortReason.HostLeft || LaunchHandlesSession) return;   // OnHostLeft
             Debug.Log("[MP] The host aborted the match: " + msg.Text);
-            EndedByHost(string.IsNullOrEmpty(msg.Text) ? HostStoppedText : msg.Text);
+            EndedByHost(string.IsNullOrEmpty(msg.Text) ? OnlineSetupAuthority.HostStoppedText : msg.Text);
         }
 
         // Before the result: back to the menu with the reason. After it (the header taken, Protocol.md §3.10) the final
         // map stays; only the session closes, and the game menu leaves the match.
         private void EndedByHost(string text)
         {
+            reconnecting = false;
             if (result != null)
             {
                 Debug.Log("[MP] The host is gone after the result: the final map stays (" + text + ")");
-                reconnecting = false;
                 MultiplayerServices.Shutdown();
                 return;
             }
+            if (endingText != null) return;
             Debug.LogWarning("[MP] Leaving the match: " + text);
+            endingText = text;
+            TryEnd();
+        }
+
+        // A reload for a canon may be under way (the curtain takes one scene request at a time and would drop the
+        // menu's): the exit waits for that load and runs on the next Tick. The session stays open until then so that
+        // Tick keeps coming; nothing is taken from it meanwhile.
+        private void TryEnd()
+        {
+            if (disposed || endingText == null || SceneLoadCurtain.IsLoading) return;
+            string text = endingText;
+            endingText = null;
             LeaveSession();
             exitToMenu(text);
         }
 
-        // The scene's way out: the match is cleared (NetMatchContext.End with it) and the menu shows the reason, as it shows
-        // a failed launch (GameSession.SetupError).
+        // The scene's way out: the match is cleared (NetMatchContext.End with it), the menu shows the reason.
         private void ExitToMenu(string text)
         {
-            MatchStateInventory.EndMatch(turns);
-            GameSession.SetupError = text;
+            MatchSceneAssembly.EndWithMessage(text, turns);
             SceneLoadCurtain.LoadScene(SceneNames.MainMenu);
         }
 
@@ -850,12 +867,17 @@ namespace Game.Multiplayer
         // failed and still needs the host's repeat.
         private void OnConnectionLost()
         {
-            if (disposed || LaunchHandlesSession || (result != null && resultState != ResultState.Failed)) return;
+            if (disposed || LaunchHandlesSession || endingText != null || (result != null && resultState != ResultState.Failed)) return;
             if (!reconnecting) Debug.LogWarning("[MP] Connection lost — reconnecting");
             reconnecting = true;
             reconnectAtMs = nowMs + ReconnectIntervalMs;
-            if (!reconnectNoticeShown && turns != null)
-                reconnectNoticeShown = turns.ShowConnectionNotice(NetMatchContext.LocalPlayer, ReconnectingText);
+            ShowReconnectNotice();
+        }
+
+        private void ShowReconnectNotice()
+        {
+            if (reconnecting && !reconnectNoticeShown && turns != null)
+                reconnectNoticeShown = turns.ShowConnectionNotice(ReconnectingText);
         }
 
         private void TryReconnect()
