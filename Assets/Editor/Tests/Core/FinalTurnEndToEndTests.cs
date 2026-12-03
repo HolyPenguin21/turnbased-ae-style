@@ -32,6 +32,7 @@ namespace Game.EditorTests
         private OnlineTurnCoordinator hostCoordinator, clientCoordinator;
         private List<PlayerSetupData> previousPlayers, hostPlayers, clientPlayers;
         private Game.Campaign.CompletedMatchResult? previousResult;
+        private string previousMatchId;
         private bool previousReveal;
         private readonly List<GameObject> objects = new List<GameObject>();
         private readonly List<INetMessage> toClient = new List<INetMessage>();
@@ -44,8 +45,10 @@ namespace Game.EditorTests
             previousPlayers = GameSession.Players;
             previousResult = GameSession.FinalResult;
             previousReveal = VisionSystem.ShowFinishedMatch;
+            previousMatchId = GameSession.MatchId;
             typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, null);
             VisionSystem.ShowFinishedMatch = false;
+            SetMatchId(OnlineTurnTestKit.MatchId);   // a running match: the client's capture checks it (HasMatch)
             hostPlayers = Players(local: "a");
             clientPlayers = Players(local: "b");
             kit = new SessionTestKit();
@@ -85,7 +88,11 @@ namespace Game.EditorTests
             VisionSystem.CurrentViewer = null;
             typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, previousResult);
             VisionSystem.ShowFinishedMatch = previousReveal;
+            SetMatchId(previousMatchId);
         }
+
+        private static void SetMatchId(string id) => typeof(GameSession)
+            .GetField("<MatchId>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, id);
 
         private static List<PlayerSetupData> Players(string local)
         {
