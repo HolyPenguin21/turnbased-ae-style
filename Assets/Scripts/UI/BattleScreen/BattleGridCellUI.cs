@@ -84,6 +84,7 @@ namespace Game.UI
         private Canvas _rootCanvas;
         private RectTransform _ghost;
         private bool _hasBinding;
+        private Color? _artColorBeforeDamageFlash;
         private (Sprite Art, string Name, CardDefinition Equipment, CardDefinition Mutator, bool IsHero) _face;
         private HashSet<string> _abilities;
         private bool _isAviation;
@@ -116,6 +117,7 @@ namespace Game.UI
             var face = (unit?.Art, unit?.Name, unit?.Equipment, unit?.Mutator, unit?.IsHero == true);
             if (occupantChanged)
             {
+                SetDamageFlash(0f);
                 ClearDrag();
                 if (Unit != null)
                 {
@@ -132,7 +134,25 @@ namespace Game.UI
             RefreshSkillsText(unit, occupantChanged);
             RefreshCombatStats();
             RefreshInteraction(draggable, acting, move, attack);
+            if (unit != null && _screen != null)
+                SetDamageFlash(_screen.DamageFlashStrengthFor(unit));
             _hasBinding = true;
+        }
+
+        internal void SetDamageFlash(float strength)
+        {
+            if (artImage == null) return;
+            if (strength > 0f)
+            {
+                if (!artImage.isActiveAndEnabled) return;
+                _artColorBeforeDamageFlash ??= artImage.color;
+                artImage.color = BattleScreenUI.DamageFlashColor(_artColorBeforeDamageFlash.Value, strength);
+            }
+            else if (_artColorBeforeDamageFlash is Color original)
+            {
+                artImage.color = original;
+                _artColorBeforeDamageFlash = null;
+            }
         }
 
         private void BindFace(UnitData unit)
@@ -341,6 +361,7 @@ namespace Game.UI
 
         private void OnDisable()
         {
+            SetDamageFlash(0f);
             ClearDrag();
             RestoreMovePose();
             RevertEquipmentPreview();
