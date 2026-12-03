@@ -92,6 +92,9 @@ namespace Game.UI
 
         private void Awake()
         {
+            // The match's panel is part of the Game scene: an offline match hides it (S11c). Not by
+            // MultiplayerServices.IsInitialized: the services stay up after the lobby browser was left (S05).
+            if (gameObject.scene.name == Game.Core.SceneNames.Game && !NetMatchContext.IsOnline) gameObject.SetActive(false);
             group = GetComponent<CanvasGroup>();
             if (sendButton != null) sendButton.onClick.AddListener(SendFromField);
             if (muteButton != null) muteButton.onClick.AddListener(() => SetMenuPeerMuted(true));

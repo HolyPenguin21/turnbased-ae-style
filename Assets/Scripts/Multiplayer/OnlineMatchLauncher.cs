@@ -4,11 +4,13 @@ using Game.Cards;
 using Game.Core;
 using Game.Map;
 using Game.Net;
+using Game.Net.Chat;
 using Game.Players;
 using Game.Setup;
 using Game.Terrain;
 using Game.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Game.Multiplayer
 {
@@ -66,6 +68,8 @@ namespace Game.Multiplayer
             if (Prepare(message, config, isHost, out error))
             {
                 Debug.Log(StartLog + message.MatchId + (isHost ? " (host)" : " (client)"));
+                SceneManager.sceneLoaded -= BindMatchChat;
+                SceneManager.sceneLoaded += BindMatchChat;
                 SceneLoadCurtain.LoadScene(SceneNames.Game, config.PickLoadingScreenImage());
                 return true;
             }
@@ -78,6 +82,19 @@ namespace Game.Multiplayer
                 MultiplayerServices.EndSessionAndLeaveLobby();
             }
             return false;
+        }
+
+        // Every load of the Game scene in an online match (the first one and each reload for a canon, S11c): the scene's
+        // chat panel shows the match channel. The chat lives with the session, so a reload brings its lines back.
+        private static void BindMatchChat(Scene scene, LoadSceneMode mode)
+        {
+            if (!NetMatchContext.IsOnline || scene.name != SceneNames.Game) return;
+            ChatService chat = ChatBridge.Service;
+            if (chat == null) return;
+            ChatPanelUI panel = UnityEngine.Object.FindFirstObjectByType<ChatPanelUI>();
+            if (panel == null) { Debug.Log("[MP] No chat panel in the Game scene"); return; }
+            if (chat.Channel != ChatChannel.Match) chat.SetChannel(ChatChannel.Match);   // a new channel starts empty
+            panel.Bind(chat, peer => NetMatchContext.PlayerOf(peer)?.ColorIndex);
         }
 
         private static bool Prepare(MatchStart message, GameConfig config, bool isHost, out string error)
