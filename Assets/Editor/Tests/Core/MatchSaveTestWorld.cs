@@ -171,6 +171,14 @@ namespace Game.EditorTests
             return MatchSaveCodec.Capture(config, oldMap, oldTurns, oldSelection);
         }
 
+        // The outgoing match as it stands once finished (S11b): the shared finished entry has run (_gameOver) and the
+        // finished view has no current player (PresentFinishedMatch). Who fell is the test's.
+        protected void FinishOutgoingMatch()
+        {
+            Set(outgoingTurns, "_gameOver", true);
+            typeof(GameTurnController).GetProperty(nameof(GameTurnController.CurrentPlayer)).SetValue(outgoingTurns, null);
+        }
+
         protected static GameTurnState SavedTurn() => new GameTurnState { Round = 7, PlayerOrder = new[] { "ai", "human" }, CurrentPlayerIndex = 1,
             Completed = new[] { new PlayerTurnCount { PlayerId = "ai", CompletedTurns = 7 }, new PlayerTurnCount { PlayerId = "human", CompletedTurns = 6 } },
             GreetingsShown = new[] { "human" }, PendingMessages = Array.Empty<PlayerTurnMessages>() };
