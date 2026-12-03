@@ -86,12 +86,19 @@ Dev-платформа (`Assets/Scripts/Net/Dev/`, этап S03) заменяе�
   `ProjectSettings`). Несколько экземпляров пишут в один и тот же файл, поэтому каждому задавайте свой `-logFile`
   (примеры выше) — тогда лог лежит по указанному пути.
 - Редактор: `Editor.log` в `%LOCALAPPDATA%\Unity\Editor\`.
-- Смена хода онлайн (S10b): при каждой перезагрузке ради канона — `[MP] Applying canon <n> by reloading the scene` и
-  `[MP] coordinator <hash> attached to <controller hash>` (хеш координатора один на матч, хеш контроллера каждый раз новый);
+- Смена хода онлайн (S12): снимок применяется в открытой сцене — `[MP] Applying canon <n> in place`, в development-сборке
+  `[MP] apply-in-place <мс>`; занятая сцена (бой, движение, открытое решение) или сбой после сброса — перезагрузка:
+  `[MP] Canon <n> by reload: <причина>` / `[MP] The in-place apply of canon <n> failed: reloading the scene`, затем
+  `[MP] Applying canon <n> by reloading the scene` и `[MP] apply-by-reload <мс>`. После каждого применения —
+  `[MP] coordinator <hash> attached to <controller hash>` (на месте хеш контроллера тот же, после перезагрузки новый);
   у хоста — `[MP] Canon <n> published: turn of <ник>`.
+- Всегда перезагрузкой (сравнение, поддержка): `PlayerPrefs` `mp.debug.reloadApply` = `1`.
+- Проверка применения на месте (редактор, Play Mode, онлайн, в свой ход): меню `Tools/Multiplayer/Verify In-Place Apply` —
+  в лог `RESULT: PASS/FAIL`, равенство payload до/после и число объектов и подписчиков за 50 повторов.
 - Отладочная ошибка восстановления (только development-сборка и редактор): `PlayerPrefs` `mp.debug.failNextRestore` = `1` —
-  следующее восстановление один раз бросает исключение и ключ сбрасывается; у клиента в логе `[MP] CanonRequest (failed
-  restore), last applied <n>`, следующий канон применяется (S10b §8). Отклонённый входящий канон даёт
+  следующее восстановление один раз бросает исключение и ключ сбрасывается. На месте (S12) это сбой после сброса: снимок
+  применяется перезагрузкой, матч продолжается. С `mp.debug.reloadApply` = `1` — как в S10b: у клиента в логе
+  `[MP] CanonRequest (failed restore), last applied <n>`, следующий канон применяется (S10b §8). Отклонённый входящий канон даёт
   `[MP] CanonRequest (rejected canon), …` (один раз на номер).
 
 ## 7. Если не соединяется
