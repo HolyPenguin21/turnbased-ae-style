@@ -137,6 +137,18 @@ namespace Game.Multiplayer
             ShowPopup(NetMatchContext.FindPlayer(hostPlayerId), WaitingForHostText);
         }
 
+        // Also after OnPlacementsFinished: a host whose first turn fails still stops the clients waiting for its canon
+        // (their turn coordinators answer MatchAborted). Not once this launch ended (GameSession.ClearMatch cleared the
+        // override). Before OnSetupReady (map generation) the controller comes from the caller.
+        public bool TryAbortLaunch(CitadelSetupController setup, Exception error)
+        {
+            if (setup == null || error == null || !ReferenceEquals(CitadelSetupController.AuthorityOverride, this))
+                return false;
+            if (this.setup == null) this.setup = setup;
+            Abort(error.Message, tellOthers: true, error);
+            return true;
+        }
+
         // --- host ---------------------------------------------------------------------------------------------------
 
         private void OnAck(MatchStartAck msg, NetPeerId from)
@@ -224,17 +236,17 @@ namespace Game.Multiplayer
 
         // --- both ---------------------------------------------------------------------------------------------------
 
-        // The launch ends for this machine (and, from the host, for everyone): back to the menu with the reason; the
-        // session and the platform lobby are closed.
-        private void Abort(string reason, bool tellOthers)
+        // The launch ends for this machine (and, from the host, for everyone): the session and the platform lobby are
+        // closed, then this machine goes back to the menu with the reason (or its own error), also if closing failed.
+        private void Abort(string reason, bool tellOthers, Exception error = null)
         {
             if (tellOthers && pendingAbort == null) MultiplayerServices.BroadcastMatchError(host, reason);
             if (setup == null) { pendingAbort = reason; return; }   // this scene is still loading: OnSetupReady ends it
             finished = true;
             Unsubscribe();
             HidePopup();
-            setup.AbortLaunch(reason);
-            MultiplayerServices.EndSessionAndLeaveLobby(client);
+            try { MultiplayerServices.EndSessionAndLeaveLobby(client); }
+            finally { setup.AbortLaunch(error ?? new InvalidOperationException(reason)); }
         }
 
         private void Unsubscribe()

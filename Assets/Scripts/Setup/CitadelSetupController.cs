@@ -202,8 +202,7 @@ namespace Game.Setup
             }
             catch (System.Exception ex)
             {
-                FailMatchLaunch(ex);
-                UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
+                FailLaunchStep(ex);
                 yield break;
             }
 
@@ -222,11 +221,15 @@ namespace Game.Setup
         private void Guarded(System.Action step)
         {
             try { step(); }
-            catch (System.Exception ex)
-            {
-                FailMatchLaunch(ex);
-                UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
-            }
+            catch (System.Exception ex) { FailLaunchStep(ex); }
+        }
+
+        // Every failed launch step ends here. Online the authority stops the launch for everyone first (the host tells
+        // the others, the session and the platform lobby close) and ends it here through AbortLaunch; offline this
+        // machine alone goes back to the menu with the error.
+        private void FailLaunchStep(System.Exception error)
+        {
+            if (!setupAuthority.TryAbortLaunch(this, error)) AbortLaunch(error);
         }
 
         // Black hold, then zoom onto the map centre and pan to the first human's region while
@@ -536,11 +539,12 @@ namespace Game.Setup
             return true;
         }
 
-        // The online launch cannot go on (another machine's map differs, a player left, the host aborted).
-        internal void AbortLaunch(string reason)
+        // The launch cannot go on (a step failed; online also: another machine's map differs, a player left, the host
+        // aborted): the match ends, the menu shows the error.
+        internal void AbortLaunch(System.Exception error)
         {
             _canPlace = false;
-            FailMatchLaunch(new System.InvalidOperationException(reason));
+            FailMatchLaunch(error);
             UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
         }
 
@@ -703,21 +707,13 @@ namespace Game.Setup
                 if (setupAuthority.DecidesPlacements) FinalizeAndAnnounce(player, _placedHex.Value);
                 else setupAuthority.OnLocalPlacementChosen(player, _placedHex.Value);
             }
-            catch (System.Exception ex)
-            {
-                FailMatchLaunch(ex);
-                UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
-            }
+            catch (System.Exception ex) { FailLaunchStep(ex); }
         }
 
         private void FinishAllPlacements()
         {
             try { CompleteNewMatchAssembly(); ScreenWearOverlay.Reveal(); }
-            catch (System.Exception ex)
-            {
-                FailMatchLaunch(ex);
-                UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainMenu);
-            }
+            catch (System.Exception ex) { FailLaunchStep(ex); }
         }
         private void CompleteNewMatchAssembly()
         {
