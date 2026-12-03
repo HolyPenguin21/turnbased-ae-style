@@ -42,6 +42,8 @@ namespace Game.EditorTests
             Assert.That(NetMatchContext.MatchId, Is.EqualTo("m1"));
             Assert.That(NetMatchContext.LocalPlayer, Is.SameAs(b));
             Assert.That(NetMatchContext.PeerOf(a), Is.EqualTo(new NetPeerId(11)));
+            Assert.That(NetMatchContext.PeerOf("b"), Is.EqualTo(new NetPeerId(22)), "by id (S11a)");
+            Assert.That(NetMatchContext.PeerOf((string)null), Is.EqualTo(NetPeerId.None));
             Assert.That(NetMatchContext.PlayerOf(new NetPeerId(22)), Is.SameAs(b));
             Assert.That(NetMatchContext.PlayerOf(new NetPeerId(99)), Is.Null);
             Assert.That(NetMatchContext.PeerOf(Player("x", PlayerControl.Ai)), Is.EqualTo(NetPeerId.None));
