@@ -91,6 +91,34 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
   арендатора. Такая сдача каноном тоже не становится (`AcceptedCanonSeq = 0`): снимок с выбывшим текущим отклонила бы
   проверка `Settled` у вернувшегося; матч продолжается обычным `AdvanceAfterRemoteTurn`.
 
+### Уточнения реализации (S11b, 2026-12-03) — дополняют контракт, не меняют его
+- **Итог — с устойчивой границы, не из восстановления.** `OnMatchFinished` вызывает `PresentFinishedMatch` (следующий
+  `LateUpdate` после `EnterFinished`), а не `ConcludeAndAdvance` внутри `OnRestoreCompleted`: финальную карту можно снять
+  только с остановленного мира (взрыв и бой завершены, `CurrentPlayer == null`). Внутри восстановления остаются только
+  `ConcludeRemoteTurn` и рассылка `PlayerEliminated` (в `try/catch` `ConcludeAndAdvance`). Ошибка захвата финальной карты
+  логируется, `MatchFinished` не отправляется (`LastPublished` вместо неё — никогда).
+- **Общая точка завершения.** `EliminatePlayer` = `ApplyElimination` → (клиент-арендатор: `CloseCommands` +
+  `RequestAutoSubmit(final: true)`, если матч кончился у него или выбыл он сам) | `ConcludeElimination` →
+  `TryFinishAfterEliminations` → `EnterFinished`. `EnterFinished` — единственный вход в `Finished` (офлайн, хост, финальная
+  карта клиента через `ResumeFinished`). Офлайн-награды онлайн не публикуются (`PublishOutcome` при `LocalSeat.IsOnline`),
+  онлайн-награды — S20.
+- `IsLeaseHolderClient` = координатор клиента (`client != null`) с активной арендой — то же, что `!IsHost && myLease != null`.
+- `TurnLeaseRules` для `Final`: в каноне начала ≥ 2 живых, никто из `EliminatedBefore` не ожил, и либо ≤ 1 живой, либо выбыл
+  сам арендатор; иначе `StateMismatch`. Отправитель и действующий участник проверяются как для обычной сдачи.
+- После `Final`-восстановления у хоста `LastAppliedCanonSeq` = пропущенный зарезервированный номер (`EndApply`), `LastPublished`
+  — канон начала хода; приёмов после конца матча нет (`MatchOver`), так что это ни на что не влияет.
+- `TryAcceptFinal` дополнительно сверяет участников финальной карты с `GameSession.Players`.
+- Клиент принимает первый корректный `MatchFinished` (id = `matchId` + SHA-256 карты): аренда, сдача, отложенный канон и
+  автосдача сбрасываются, команды закрываются; применение после текущего (`Waiting`). Повтор того же id — ничего, кроме
+  повтора после ошибки применения; другой id — `LogError` и игнор. Ошибка применения: команды закрыты, `CanonRequest`
+  (в пределах `MaxClientFailures`, затем подсказка `FinalFailedText`).
+- Выход хоста после финала: обработчика обрыва в матче до S11c нет — клиент сохраняет карту (`FinalReviewExitTests`).
+- Тесты §5: `FinalRejectsWrongActor` — на настоящем снимке (`FinalSubmissionValidationTests`) и в `TurnLeaseRulesTests`;
+  `SchemaHashUnchanged` вызывает закреплённый `MatchSaveSchemaHashUnchangedTest`; повтор после ошибки применения —
+  `FinalTurnReconnectTests.FailedFinalMapIsRetried`; в `FinalTurnEndToEndTests` снимки — заглушки, поэтому вместо
+  `TryAccept(LastPublished, Settled)` проверяется, что `LastPublished` — тот же канон начала хода (снятый в `Settled`).
+  Общие `PrepareScene`/`RestoreThroughSceneOwner` перенесены в `NativeMatchTestWorld` (refactor-коммит, две копии убраны).
+
 ## 4. Шаги
 1. **Разделить применение и объявление выбывания.** Офлайн вызовы идут подряд; хост после приёма клиентского
    снимка вызывает только `ConcludeElimination`. Арендатор применяет `StrategicTurnEffects.Eliminate`. Если матч на
@@ -215,11 +243,11 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
 Все люди получают итог хоста и одну финальную карту с полностью открытой видимостью и просмотром армий/построек. Выход — через меню.
 
 ## 7. Критерии приёмки
-- [ ] Офлайн-сейв законченного матча по-прежнему невозможен (тест `SettledRejectsOneSurvivor`).
-- [ ] `FinalTurnSubmission` используется только в `RequestAutoSubmit(final:true)` и приёме этой отправки (поиск).
-- [ ] `CommitCanon` в обработчике принятия хода стоит под условием `!ctx.Msg.Final` (поиск `CommitCanon(`).
-- [ ] Финальный снимок применяется до раскрытия карты. Применение, итог и награда защищены от повторов.
-- [ ] Тесты §5 зелёные; хотсит-тесты зелёные.
+- [x] Офлайн-сейв законченного матча по-прежнему невозможен (тест `SettledRejectsOneSurvivor`).
+- [x] `FinalTurnSubmission` используется только в `RequestAutoSubmit(final:true)` и приёме этой отправки (поиск).
+- [x] `CommitCanon` в обработчике принятия хода стоит под условием `!ctx.Msg.Final` (поиск `CommitCanon(`).
+- [x] Финальный снимок применяется до раскрытия карты. Применение, итог и награда защищены от повторов.
+- [x] Тесты §5 зелёные; хотсит-тесты зелёные.
 
 ## 8. Ручная проверка (владелец)
 Dev, хост A + клиент B (+ AI, если нужен третий): B уничтожает последнюю вражескую стартовую цитадель ракетой/бомбой в свой ход →
@@ -236,4 +264,4 @@ Dev, хост A + клиент B (+ AI, если нужен третий): B у�
 делать финальный снимок каноном (`CommitCanon`/`LastPublished`) или рассылать его `CanonUpdate`.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] тесты - [x] PROGRESS.md
