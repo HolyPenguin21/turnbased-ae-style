@@ -122,8 +122,11 @@ namespace Game.EditorTests
             snapshots = new WorldSnapshots
             {
                 Config = config, Scene = () => Scene(afterReset),
-                CaptureFinalWith = perspective => MatchSnapshotService.CaptureFinal(
-                    GameSession.Players.Single(p => p.PlayerId == perspective), config, shownMap, shownTurns, shownSelection),
+                // The final map's own capture is FinalReviewApplyTests' (the restored test markers are not authored content).
+                CaptureFinalWith = perspective => new FinalSnapshotDto
+                {
+                    PerspectivePlayerId = perspective, SchemaHash = new string('a', 64), Sha256 = new byte[32], SaveBytes = new byte[] { 7 },
+                },
             };
             host = new OnlineTurnCoordinator(kit.Host, null, snapshots);
             NetMatchContext.UseTurnCoordinator(host);

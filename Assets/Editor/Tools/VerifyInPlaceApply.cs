@@ -15,7 +15,8 @@ namespace Game.EditorTools
     // S12 §4 step 6, in a running online match (Play Mode): the open world is captured, applied in place and captured
     // again; the save payloads (without savedUtc and summary) must be equal. Then RepeatCount more applies, one per frame
     // (Destroy in Play Mode takes effect at the end of a frame): the scene's objects and the subscribers of the world events
-    // must not grow. Everything goes to the log.
+    // must not grow. Everything goes to the log. Run it on this machine's own turn: a snapshot is captured with the
+    // acting player's perspective, and another player's turn is not confirmed here.
     internal static class VerifyInPlaceApply
     {
         private const string MenuPath = "Tools/Multiplayer/Verify In-Place Apply";
