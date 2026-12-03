@@ -144,9 +144,11 @@ namespace Game.Multiplayer
             finally { CloseSession(); }
         }
 
-        // This machine leaves the launch or the match but keeps the platform: the session closes, the platform lobby is left.
-        internal static void EndSessionAndLeaveLobby()
+        // This machine leaves the launch but keeps the platform: a client says goodbye (leaving, while still connected),
+        // the session closes, the platform lobby is left.
+        internal static void EndSessionAndLeaveLobby(ClientSession leaving = null)
         {
+            SendLeaving(leaving);
             EndSession();
             platform?.Lobbies.Leave();
         }

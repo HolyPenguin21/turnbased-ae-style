@@ -79,11 +79,7 @@ namespace Game.Multiplayer
             Debug.LogWarning("[MP] The match cannot start here: " + error);
             NetMatchContext.End();
             GameSession.ClearMatch();
-            if (!isHost)
-            {
-                MultiplayerServices.SendLeaving(MultiplayerServices.Client);
-                MultiplayerServices.EndSessionAndLeaveLobby();
-            }
+            if (!isHost) MultiplayerServices.EndSessionAndLeaveLobby(MultiplayerServices.Client);
             return false;
         }
 

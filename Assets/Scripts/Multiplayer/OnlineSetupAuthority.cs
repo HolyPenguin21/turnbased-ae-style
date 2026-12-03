@@ -232,10 +232,9 @@ namespace Game.Multiplayer
             if (setup == null) { pendingAbort = reason; return; }   // this scene is still loading: OnSetupReady ends it
             finished = true;
             Unsubscribe();
-            MultiplayerServices.SendLeaving(client);
             HidePopup();
             setup.AbortLaunch(reason);
-            MultiplayerServices.EndSessionAndLeaveLobby();
+            MultiplayerServices.EndSessionAndLeaveLobby(client);
         }
 
         private void Unsubscribe()
