@@ -240,6 +240,7 @@ namespace Game.Multiplayer
         public void OnTurnStarted(PlayerSetupData player)
         {
             if (disposed || host == null) return;
+            waitingNoticeFor = null;   // the new turn's own picture replaced the line about a dropped holder
             LeaseRecord lease = journal.Active;
             int round = turns != null ? turns.TurnNumber : 0;
             host.Broadcast(new TurnStarted
@@ -603,7 +604,7 @@ namespace Game.Multiplayer
             LeaseRecord lease = journal.Active;
             bool isHolder = lease != null && player != null && lease.PlayerId == player.PlayerId;
             Debug.Log("[MP] " + (player?.PlayerId ?? peer.ToString()) + " returned" + (isHolder ? " (lease holder)" : ""));
-            if (player != null && waitingNoticeFor == player.PlayerId)
+            if (isHolder && waitingNoticeFor == player.PlayerId)
             {
                 waitingNoticeFor = null;
                 turns?.ShowOtherTurn(player, GameTurnController.WaitingForTurnText);
