@@ -67,6 +67,24 @@
 - Шаг 5: отладочные виды AI онлайн уже выключены (`watchAi = !online && …` в `BeginPlayerTurn` — рука AI и ресурсы
   только при `watchAi`; награда `PublishOutcome` онлайн выходит раньше `debugWatchAiTurns`); правок не потребовалось.
 - Номера строк в этом файле не указаны — сдвигов нет.
+- **Перепроверка (2026-12-03, после слияния, по команде владельца).** Исправлено:
+  - уход хоста / `MatchAborted` во время перезагрузки ради канона: `SceneLoadCurtain.LoadScene` берёт один запрос за
+    раз и молча отбрасывал переход в меню (клиент попадал в пустую сцену `Game` с текстом «No prepared match»). Выход
+    теперь ждёт конца загрузки (`TryEnd` на `Tick`), сессию до этого не закрывает, каноны и переподключение не берёт
+    (`ReconnectInterimTests.EndDuringASceneLoadWaitsForIt`);
+  - строка обрыва у наблюдателя называла его самого («Current turn: <я>»): `ShowConnectionNotice(text)` подписывает
+    текущий ход; обрыв во время перезагрузки показывает строку после неё (`OnRestoreCompleted`);
+  - хост: арендатор отвалился после сдачи, ход ушёл дальше — его возврат перерисовывал попап нового хода старой
+    строкой «Waiting for the turn»; строка сбрасывается в начале каждого хода и восстанавливается только у
+    действующего арендатора (UI, без теста).
+  - Дубли: `OnlineSetupAuthority.HostStoppedText` (одна формулировка), `MatchSceneAssembly.EndWithMessage` (провал
+    запуска/восстановления и конец от хоста), `MultiplayerServices.EndSessionAndLeaveLobby(leaving)` — прощание клиента
+    внутри (лаунчер, `OnlineSetupAuthority.Abort`; refactor без смены поведения).
+  - Проверено без правок: попап чужого хода не модален (`SetModal(null)`) — Enter открывает чат в Overlay; лобби и
+    комната отписываются от событий сессии при старте матча; транспорты доставляют отправленное до закрытия (Dev ждёт
+    `DisposeWaitMs`, Steam — linger), поэтому `MatchFinished`/`MatchAborted` хоста доходят до `Shutdown`;
+    `SetAiObserverMenuHold`: онлайн `_aiObserverMatch` всегда false (есть локальный человек) — условие этапа только
+    страховка.
 
 ## 4. Шаги
 1. **Чат в матче.** После загрузки сцены Game в онлайне: найти `ChatPanelUI` в сцене (`FindFirstObjectByType<ChatPanelUI>()`,
