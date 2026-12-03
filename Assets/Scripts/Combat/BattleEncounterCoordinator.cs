@@ -191,7 +191,7 @@ namespace Game.Combat
                 if (army?.Owner != null && army.Owner.IsHuman && Game.Players.LocalSeat.Is(army.Owner))
                     return army.Owner;
             foreach (ArmyData army in participants)
-                if (army?.Owner != null && army.Owner.IsHuman)
+                if (PlayerControlRules.IsDecidedHere(army?.Owner))
                     return army.Owner;
             return null;
         }

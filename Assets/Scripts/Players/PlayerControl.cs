@@ -9,4 +9,12 @@ namespace Game.Players
         LocalHuman = 1,
         RemoteHuman = 2,
     }
+
+    public static class PlayerControlRules
+    {
+        // A person at THIS machine decides for the owner (single player, every hotseat human, the local online player).
+        // RemoteHuman is decided elsewhere (until S13b/S15b/S17b by the AI policy); AI by its policy. Offline it is
+        // exactly IsHuman (there is no RemoteHuman). Rules that ask "is this a person" keep reading IsHuman.
+        public static bool IsDecidedHere(PlayerSetupData owner) => owner != null && owner.IsLocalHuman;
+    }
 }

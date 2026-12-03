@@ -159,7 +159,7 @@ namespace Game.Aviation
                 || !AntiAirState.CanReact(reaction.AaUnit, airArmy.Id)
                 || !StealthSystem.HasAnyTargetableMember(airArmy, reaction.AaOwner)) yield break;
             HexCoord airHex = airArmy.Controller != null ? airArmy.Controller.CurrentHex : airArmy.Hex;
-            bool fire = !(reaction.AaUnit.Owner != null && !reaction.AaUnit.Owner.IsHuman
+            bool fire = !(reaction.AaUnit.Owner != null && !PlayerControlRules.IsDecidedHere(reaction.AaUnit.Owner)
                 && ExplosionAttack.TargetLimit(reaction.AaUnit.Abilities) > 0
                 && ExplosionAttack.ExpectedNetValue(reaction.AaUnit,
                     ExplosionAttack.KnownTargets(airHex, reaction.AaUnit.Owner, airArmy)) <= 0);
@@ -229,7 +229,7 @@ namespace Game.Aviation
                     if (ExplosionAttack.TargetLimit(aircraft.Abilities) > 0)
                     {
                         if (policy.MinimumSurvivors > 0 || !CanExplosionStrikeAt(airArmy, hex)) continue;
-                        if (airArmy.Owner != null && !airArmy.Owner.IsHuman
+                        if (airArmy.Owner != null && !PlayerControlRules.IsDecidedHere(airArmy.Owner)
                             && ExplosionAttack.ExpectedNetValue(aircraft,
                                 ExplosionAttack.KnownTargets(hex, airArmy.Owner, airArmy)) <= 0) continue;
                         aircraft.HasAirAttackedThisTurn = true;

@@ -96,7 +96,7 @@ namespace Game.UI
                 _onAiThought.Invoke(_defender, attackerFavored ? AiThoughtCategory.BadRoll : AiThoughtCategory.GoodRoll, _attacker?.Name);
         }
 
-        private bool IsAiSide(UnitData unit) => unit?.Owner != null && (_automateHumanSides || !unit.Owner.IsHuman);
+        private bool IsAiSide(UnitData unit) => unit?.Owner != null && (_automateHumanSides || !Game.Players.PlayerControlRules.IsDecidedHere(unit.Owner));
 
         // Whether a Spend button should ever be interactable for `hero` — needs both a hero AND
         // Fate to spend from a human's own hand (an AI side spends automatically instead, see
@@ -335,8 +335,8 @@ namespace Game.UI
                 () => this != null && IsShowing && _awaitingHumanDecision && !_humanSpent && !_humanDeclined
                     && _defenderTurnActive == defender && !TacticInputBlocked && !RunsAutomatically && !TacticDragInProgress
                     && (_kind == ChallengeKind.ResearchProduction
-                        ? _rpHero?.Owner?.IsHuman == true && CanSpendResearchProductionFate()
-                        : (defender ? _defender : _attacker)?.Owner?.IsHuman == true
+                        ? Game.Players.PlayerControlRules.IsDecidedHere(_rpHero?.Owner) && CanSpendResearchProductionFate()
+                        : Game.Players.PlayerControlRules.IsDecidedHere((defender ? _defender : _attacker)?.Owner)
                             && _challengeSession?.CanSpend(defender) == true)
                     && row != null && row.TutorialSpendButton != null && row.TutorialSpendButton.IsInteractable());
         }
