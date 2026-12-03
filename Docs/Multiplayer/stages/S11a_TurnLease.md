@@ -98,10 +98,17 @@ internal bool ConcludeRemoteTurn(PlayerSetupData player, IReadOnlyCollection<str
 internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
 ```
 
+### Уточнения плана (ответы владельца 2026-12-03, до начала шагов)
+- **Шаг 1:** повторный поиск нашёл две развилки вне таблицы — `Map/ArmyMovementOperation.Effects.cs:112` (`mandatoryExplore`:
+  AI обязан исследовать событие) и `Map/HumanVisualMemory.cs:42` (`Tracks`: память последнего виденного у людей). Обе —
+  правила «человек ли это», категория «О», не трогаются; добавлены в таблицу. Номера строк таблицы сверены с master db6f01af.
+- **Шаг 3:** `OnTurnStarted` вызывается после выдачи аренды (в ветке человека — после `OnHumanTurnStarting`), иначе
+  `TurnStarted.LeaseId` был бы всегда пустым.
+
 ## 4. Шаги
 1. **`PlayerControlRules` и классификация развилок.** Заменить на `IsDecidedHere` **только** строки категории «Д»
    (решение/интерактивность/автоматизация стороны). Строки «О» не трогать.
-   | Файл:строка (2026-11-30) | Код | Кат. | Действие |
+   | Файл:строка (сверено 2026-12-03, master db6f01af) | Код | Кат. | Действие |
    |---|---|---|---|
    | `UI/BattleScreen/BattleAttackPopupUI.cs:378` | `IsHumanSide(unit) => … unit.Owner.IsHuman` | Д | `PlayerControlRules.IsDecidedHere(unit.Owner)` |
    | `BattleAttackPopupUI.Duel.cs:99` | `IsAiSide … !unit.Owner.IsHuman` | Д | `!IsDecidedHere(unit.Owner)` |
@@ -115,12 +122,13 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
    | `BattleScreenUI.Combat.cs:370, 372` | охота: чья сторона локальная | Д | `IsDecidedHere(...)` |
    | `Combat/BattleChallengeSession.cs:146` | `ChooseAiTactic` возвращает null для человека | Д | `IsDecidedHere(...)` → для Remote AI выбирает тактику |
    | `Combat/BattleEncounterCoordinator.cs:191, 194` | `ResolveHumanObserver` | Д | первый — `LocalSeat.Is(...)` как есть; второй `IsHuman` → `IsDecidedHere` |
-   | `Aviation/AviationCombatOperation.cs:161, 230` | эвристики AI для не-человека | Д | `!IsDecidedHere(...)` |
-   | `Aviation/AviationCombatPresenter.cs:126` | попап ПВО для человека | — | уже ведётся роутером (S05); не трогать |
+   | `Aviation/AviationCombatOperation.cs:162, 232` | эвристики AI для не-человека | Д | `!IsDecidedHere(...)` |
+   | `Aviation/AviationCombatPresenter.cs:129` | попап ПВО для человека | — | уже ведётся роутером (S05); не трогать |
    | `BattleScreenUI.Combat.cs:174`, `BattleScreenUI.cs:1034` | фразы/мысли AI | О | не трогать |
-   | `BattleScreenUI.Combat.cs:636`, `BattleScreenUI.cs:1157`, `Map/HexSelectionController.Movement.cs:307, 344`, `Factory.cs:167`, `Events.cs:136, 406, 441, 529` | попапы ходящего (свой ход) | О | не трогать |
+   | `BattleScreenUI.Combat.cs:636`, `BattleScreenUI.cs:1157`, `Map/HexSelectionController.Movement.cs:309, 346`, `Factory.cs:175`, `Events.cs:136, 406, 441, 529` | попапы ходящего (свой ход) | О | не трогать |
    | `Map/HexSelectionController.Events.cs:101, 243`, `Combat/BattleEncounterCoordinator.cs:115`, `Aviation/AviationTurnLifecycle.cs:28` | правила «человек ли это» | О | не трогать |
-   | `Map/HexSelectionController.cs:515, 629, 911, 1023, 1076`, `BuildingInspection.cs:28` | сиденье/экран | О | не трогать |
+   | `Map/HexSelectionController.cs:533, 647, 926, 1038, 1091`, `BuildingInspection.cs:28` | сиденье/экран | О | не трогать |
+   | `Map/ArmyMovementOperation.Effects.cs:112` (`mandatoryExplore`), `Map/HumanVisualMemory.cs:42` (`Tracks`) | правила «человек ли это» (обязательное исследование события AI; память последнего виденного) | О | не трогать (ответ владельца 2026-12-03) |
    Перед правкой — повторный поиск `IsHuman` в этих папках; новая строка вне таблицы → стоп.
 2. **Зритель в онлайне.** В `BeginPlayerTurn`:
    Было:
@@ -142,8 +150,10 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
    { Phase = StrategicTurnPhase.ExternalTurn; popupPanel?.ShowForOther(player, "Waiting for the turn…"); }
    else PresentHumanTurnStart(player);
    ```
-   В начало `BeginPlayerTurn` (после выбора игрока, до развилки) — `TurnAuthority?.OnTurnStarted(player)`; для нейтрального
-   хода (`index >= count`) — `TurnAuthority?.OnTurnStarted(null)`.
+   `TurnAuthority?.OnTurnStarted(player)` — **после выдачи аренды** (ответ владельца 2026-12-03: `TurnStarted` несёт
+   `leaseId`, а аренда выдаётся в `OnHumanTurnStarting`): в ветке человека сразу после `OnHumanTurnStarting`, в ветке AI — в её
+   начале; для нейтрального хода (`index >= count`) — `TurnAuthority?.OnTurnStarted(null)`. Арендатор получает `LeaseGranted`
+   раньше `TurnStarted` и свой `TurnStarted` пропускает.
 4. **End Turn клиента.** В `OnEndTurnClicked` после всех guard (S00), перед `AdvanceToNextPlayer()`:
    ```csharp
    if (TurnAuthority != null && TurnAuthority.TrySubmitLocalTurn(CurrentPlayer, out string reason))
