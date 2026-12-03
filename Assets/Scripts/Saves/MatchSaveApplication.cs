@@ -28,8 +28,8 @@ namespace Game.Saves
         internal static byte[] CaptureScene(GameTurnController turns,SnapshotPhase phase,PlayerSetupData perspective,
             MatchSaveValidation validation=MatchSaveValidation.Settled) =>
             MatchSaveCodec.Capture(turns!=null?turns.SaveConfiguration:null,SceneMap(),turns,SceneSelection(),phase,perspective,validation);
-        private static HexMap SceneMap()=>UnityEngine.Object.FindAnyObjectByType<HexMap>();
-        private static HexSelectionController SceneSelection()=>UnityEngine.Object.FindAnyObjectByType<HexSelectionController>();
+        internal static HexMap SceneMap()=>UnityEngine.Object.FindAnyObjectByType<HexMap>();
+        internal static HexSelectionController SceneSelection()=>UnityEngine.Object.FindAnyObjectByType<HexSelectionController>();
         internal static bool HasSavedMatches() => new MatchSaveStore(SlotDirectory).Slots().Length>0;
         private static string SlotDirectory => Path.Combine(ProfileStorage.Root,"Matches");
         public IReadOnlyList<MatchSaveSlot> ListSlots()

@@ -51,7 +51,7 @@ namespace Game.UI
     //   - BattleScreenUI.Combat.cs: attack resolution, battle-end/chain-battle handling.
     //   - BattleScreenUI.Retreat.cs: retreat-destination resolution.
     //   - BattleScreenUI.Grid.cs: grid rendering, cell click/drag handling.
-    public partial class BattleScreenUI : MonoBehaviour
+    public partial class BattleScreenUI : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         [SerializeField] private GameObject panelRoot;
         [SerializeField] private GameConfig gameConfig;
@@ -1179,6 +1179,8 @@ namespace Game.UI
         {
             _onClosed=null;_screenHandoffPending=false;_pendingRetreatContacts.Clear();ResetBattlePanel();StopAllCoroutines();
         }
+        // Online in-place apply (S12; never during a battle — MatchSnapshotApplier.CanApplyInPlace).
+        public void ResetForSnapshot() => CancelForExit();
         internal void CloseForMatchEnd()
         {
             _onClosed = null;

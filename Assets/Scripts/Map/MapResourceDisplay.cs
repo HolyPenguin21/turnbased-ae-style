@@ -15,7 +15,7 @@ namespace Game.Map
     // GameObject as HexMap, so it survives for the whole game (unlike HexMapGenerator, which
     // self-destructs after generating).
     [RequireComponent(typeof(HexMap))]
-    public class MapResourceDisplay : MonoBehaviour
+    public class MapResourceDisplay : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         [SerializeField] private GameConfig gameConfig;
         // Only wired for the VisionSystem.VisibilityChanged/TurnStateChanged subscriptions below
@@ -112,6 +112,14 @@ namespace Game.Map
             ResourceYields yields = HexResourceBonusRegistry.EffectiveYield(entry, coord);
             if (yields.HasAnyYield)
                 SpawnIconsAt(coord, yields);
+        }
+
+        // Online in-place apply (S12): every icon of the outgoing world goes; RefreshAll after the restore draws the
+        // incoming world's yields.
+        public void ResetForSnapshot()
+        {
+            foreach (HexCoord hex in new List<HexCoord>(_iconsByHex.Keys))
+                ClearHex(hex);
         }
 
         private void ClearHex(HexCoord coord)

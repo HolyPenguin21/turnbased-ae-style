@@ -12,7 +12,7 @@ namespace Game.Map
     // the moment its reward is actually claimed (see HexEventRegistry.EventConsumed). Lives on
     // the same GameObject as HexMap/MapResourceDisplay so it survives for the whole game.
     [RequireComponent(typeof(HexMap))]
-    public class MapEventDisplay : MonoBehaviour
+    public class MapEventDisplay : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         [SerializeField] private GameConfig gameConfig;
         // Only wired for the TurnStateChanged subscription below — mirrors MapResourceDisplay's
@@ -71,6 +71,14 @@ namespace Game.Map
             foreach (HexCoord hex in desired)
                 OnEventSkipped(hex);
             RefreshVisibility();
+        }
+
+        // Online in-place apply (S12): every marker of the outgoing world goes; RefreshAll after the restore shows the
+        // incoming world's.
+        public void ResetForSnapshot()
+        {
+            foreach (HexCoord hex in new List<HexCoord>(_markersByHex.Keys))
+                OnEventConsumed(hex);
         }
 
         // Same "remembered once seen" exception the resource row already has (see

@@ -254,6 +254,25 @@ namespace Game.EditorTests
             Assert.That(exits, Is.EqualTo(new[] { OnlineTurnCoordinator.HostRestoreFailedText }));
         }
 
+        // S12: an in-place apply is a synchronous call on the scene; an exit that ran inside it (an answer heard during
+        // the restore) would leave a half-built world under the menu. The exit waits for the apply as for a load.
+        [Test] public void EndDuringAnInPlaceApplyWaitsForIt()
+        {
+            ClientOnly();
+            MatchSnapshotService.EnterInPlace();
+            try
+            {
+                Assert.That(MatchSnapshotService.IsApplyingInPlace, Is.True);
+                MultiplayerServices.BroadcastMatchError(kit.Host, OnlineTurnCoordinator.HostRestoreFailedText);
+                kit.Pump();
+                client.Tick(10);
+                Assert.That(exits, Is.Empty, "not while the snapshot is applied in place");
+            }
+            finally { MatchSnapshotService.LeaveInPlace(); }
+            client.Tick(20);
+            Assert.That(exits, Is.EqualTo(new[] { OnlineTurnCoordinator.HostRestoreFailedText }));
+        }
+
         [Test] public void LostConnectionKeepsTheMatch()
         {
             ClientOnly();

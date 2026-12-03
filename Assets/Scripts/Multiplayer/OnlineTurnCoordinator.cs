@@ -28,7 +28,7 @@ namespace Game.Multiplayer
     }
 
     // The snapshots the coordinator takes, checks and applies. The match's is the scene (MatchSnapshotService: capture
-    // in the active scene, apply by reloading it); tests record instead.
+    // in the active scene, apply in it or by reloading it, S12); tests record instead.
     internal interface IMatchSnapshots
     {
         // validation: Settled, or FinalTurnSubmission for a lease holder's relaxed hand-in (S11b).
@@ -56,7 +56,7 @@ namespace Game.Multiplayer
             MatchSnapshotService.TryAccept(e, validation, out source, out error);
 
         public void Apply(MatchSnapshotEnvelope e, bool mayAct, MatchSaveValidation validation) =>
-            MatchSnapshotService.ApplyByReload(e, mayAct, validation);
+            MatchSnapshotService.Apply(e, mayAct, validation);
 
         public void RestoreHostCanon(MatchSnapshotEnvelope e) => MatchSnapshotService.RestoreHostCanon(e);
 
@@ -66,13 +66,15 @@ namespace Game.Multiplayer
         public MatchSnapshotService.AcceptResult CheckFinal(MatchFinished m, out string error) =>
             MatchSnapshotService.TryAcceptFinal(m, out _, out error);
 
-        public void ApplyFinal(MatchFinished m) => MatchSnapshotService.ApplyFinalByReload(m);
+        public void ApplyFinal(MatchFinished m) => MatchSnapshotService.ApplyFinal(m);
     }
 
     // The turn authority of one online match (Docs/Multiplayer, S10b, S11a). One instance per match, created by
-    // OnlineMatchLauncher before the Game scene and disposed only by NetMatchContext.End: every canon reloads the scene,
-    // and the coordinator outlives it, binding to each new GameTurnController (Attach/Detach). It keeps no player or
-    // scene objects between loads — only ids, the lease journal, the host's restore context and the client's lease.
+    // OnlineMatchLauncher before the Game scene and disposed only by NetMatchContext.End: a canon is applied in the open
+    // scene (S12; the same controller is attached again, its picture is new) or by reloading it, and the coordinator
+    // outlives every reload, binding to each new GameTurnController (Attach/Detach). It keeps no player or scene objects
+    // between applies — only ids, the lease journal, the host's restore context and the client's lease. An in-place apply
+    // may end (OnRestoreCompleted) inside the call that started it.
     // Host: publishes a canon at the start of its own human turn; grants a remote human's turn as a lease; accepts the
     // handed-in turn in one idempotent operation (Applying → restore → Accepted → the same AdvanceToNextPlayer → Completed);
     // regrants the lease after a refusal; answers CanonRequest; announces eliminations and keeps the one MatchFinished
@@ -193,7 +195,8 @@ namespace Game.Multiplayer
         public void Attach(GameTurnController controller)
         {
             turns = controller;
-            // A new scene shows its own picture: the connection lines of the old one are gone.
+            // A new scene (or the same one after an in-place apply) shows its own picture: the connection lines of the old
+            // one are gone.
             reconnectNoticeShown = false;
             waitingNoticeFor = null;
             if (Debug.isDebugBuild && controller != null)
@@ -843,11 +846,12 @@ namespace Game.Multiplayer
         }
 
         // A reload for a canon may be under way (the curtain takes one scene request at a time and would drop the
-        // menu's): the exit waits for that load and runs on the next Tick. The session stays open until then so that
-        // Tick keeps coming; nothing is taken from it meanwhile.
+        // menu's), or an in-place apply may be rebuilding the scene (S12: the menu's exit would clear the match under
+        // it): the exit waits for either and runs on the next Tick. The session stays open until then so that Tick keeps
+        // coming; nothing is taken from it meanwhile.
         private void TryEnd()
         {
-            if (disposed || endingText == null || SceneLoadCurtain.IsLoading) return;
+            if (disposed || endingText == null || SceneLoadCurtain.IsLoading || MatchSnapshotService.IsApplyingInPlace) return;
             string text = endingText;
             endingText = null;
             LeaveSession();

@@ -28,7 +28,7 @@ namespace Game.UI
     // extras are scrolled in/out with scrollLeftButton/scrollRightButton rather than shrinking
     // every card to fit. _cards holds EVERY card the player has, in hand order; _scrollOffset
     // is the index of the first one currently shown.
-    public partial class CardHandUI : MonoBehaviour
+    public partial class CardHandUI : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         [SerializeField] private RectTransform handContainer;
         [SerializeField] private CardUI cardPrefab;
@@ -472,6 +472,17 @@ namespace Game.UI
         // OnDestroy / the next ShowAiHandDebug instead.
         internal void CancelForExit()
         { CancelAttachMode();ResetTacticPresentation();StopAllCoroutines(); }
+
+        // Online in-place apply (S12): the outgoing world's cards leave the panel (an unowned placeholder), and the seat is
+        // unbound so that the next Show (the restore's presentation) binds the restored local player's hand — the seat's
+        // player object is new while LocalSeat.Changed does not fire for it.
+        public void ResetForSnapshot()
+        {
+            CancelForExit();
+            BindSeat(null);
+            _seatBound = false;
+            _humanPlayer = null;
+        }
         private void OnDisable()
         {
             _handEnabled = false;

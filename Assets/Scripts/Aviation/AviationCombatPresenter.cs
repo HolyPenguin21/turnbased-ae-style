@@ -14,7 +14,7 @@ namespace Game.Aviation
 {
     // Map/UI adapter for aviation combat. Ordinary ground contact and aviation share
     // ArmyController.MoveAlong's per-step resolution; this adapter only presents requests.
-    public class AviationCombatPresenter : MonoBehaviour
+    public class AviationCombatPresenter : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         public static event System.Action<ArmyData> OperationCompleted;
         [SerializeField] private BattleAttackPopupUI attackPopup;
@@ -37,6 +37,8 @@ namespace Game.Aviation
 
         public bool HasPendingOperation => _presentations.Count > 0;
         private void OnDisable() => CancelPendingOperations();
+        // Online in-place apply (S12).
+        public void ResetForSnapshot() => CancelPendingOperations();
         internal void CancelPendingOperations()
         {
             foreach (var presentation in new List<PresentationLifetime>(_presentations)) presentation.Cancel();
