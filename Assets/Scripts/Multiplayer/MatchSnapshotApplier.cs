@@ -75,10 +75,8 @@ namespace Game.Multiplayer
                 scene.Reload(e, mayAct, validation, hostRollback);
                 return;
             }
-            MatchSnapshotService.AcceptResult result = MatchSnapshotService.TryAccept(e, validation, scene.Config,
-                out IMatchRestoreSource source, out string error, hostRollback);
-            if (result == MatchSnapshotService.AcceptResult.IgnoredDuplicate) return;
-            if (result == MatchSnapshotService.AcceptResult.Rejected) { MatchSnapshotService.OnRejected(e, error, hostRollback); return; }
+            if (!MatchSnapshotService.TryAcceptForApply(e, validation, scene.Config, hostRollback, out IMatchRestoreSource source))
+                return;
             if (!SameMap(scene.Map, source.Map))
             {
                 Debug.LogWarning("[MP] Canon " + e.CanonSeq + " has another map: applying it by reload");
@@ -123,16 +121,13 @@ namespace Game.Multiplayer
             return BlockingReason(scene.Turns.ReadSaveConditions(), scene.Turns.IsCombatPresentationActive);
         }
 
-        // The rule on the scene's own conditions: whatever the reset would cut off in the middle — a battle (or its
-        // screen), an army on its way, a decision or a card/production operation still open, a restore.
+        // The rule on the scene's own conditions: a restore under way, a battle's screen still up, or work the reset would
+        // cut off in the middle — the same list a save refuses (MatchSaveEligibility.WorkInProgress).
         internal static string BlockingReason(MatchSaveConditions c, bool combatShown)
         {
             if (c.Restoring) return "a restore is under way";
-            if (c.Combat || combatShown) return "a battle is under way";
-            if (c.Moving) return "an army is moving";
-            if (c.BlockingDecision) return "a decision is open";
-            if (c.CardOperation || c.Production) return "a card or production operation is open";
-            return null;
+            if (combatShown) return "a battle is shown";
+            return MatchSaveEligibility.WorkInProgress(c);
         }
 
         // The terrain of the open scene is not rebuilt: the snapshot must have the same map (always so within a match).
@@ -164,11 +159,7 @@ namespace Game.Multiplayer
                     throw new InvalidOperationException(error);
                 GameSession.InitializeWorld(scene.Turns.gameObject.scene.handle.GetRawData());
                 foreach (PlayerRoot root in roots)
-                {
-                    if (root == null) continue;
-                    root.gameObject.SetActive(false);   // gone at once (Destroy in Play Mode waits for the frame's end)
-                    UnityObjectLifetime.Destroy(root.gameObject);
-                }
+                    if (root != null) UnityObjectLifetime.Remove(root.gameObject);
                 MatchSceneAssembly.ConfigureWorld(scene.Config, scene.Map);
                 // The picture is new, as after a load: the connection lines of the old one are gone (the coordinator
                 // shows them again over the restored world).

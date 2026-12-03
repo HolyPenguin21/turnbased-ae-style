@@ -720,7 +720,8 @@ namespace Game.Setup
             if (popupCanvas != null)
                 Destroy(popupCanvas);
 
-            // An online client takes no map input before the host's first canon (S10b reloads the scene with it);
+            // An online client takes no map input before the host's first canon (applied by reload: the client's match is
+            // not running yet, so not in place, S12);
             // at TurnNumber 0 the selector would otherwise accept clicks.
             if (hexSelectionController != null)
                 hexSelectionController.enabled = setupAuthority.StartsMatch;

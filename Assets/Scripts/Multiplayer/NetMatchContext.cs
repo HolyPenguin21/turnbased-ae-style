@@ -8,8 +8,8 @@ using Game.Turns;
 namespace Game.Multiplayer
 {
     // This machine's role in the running online match: host or client, which player is local, which network peer
-    // drives each human, and the match's turn coordinator. Lives with the network session, not with the scene: a reload
-    // for a canon keeps it, GameSession.ClearMatch ends it while EndsWithSession is set. Offline it stays empty.
+    // drives each human, and the match's turn coordinator. Lives with the network session, not with the scene: applying a
+    // canon (in place or by reload, S12) keeps it, GameSession.ClearMatch ends it while EndsWithSession is set. Offline it stays empty.
     public static class NetMatchContext
     {
         private static readonly Dictionary<string, NetPeerId> peersByPlayer =
@@ -20,14 +20,14 @@ namespace Game.Multiplayer
         public static string MatchId { get; private set; }
         public static string LocalPlayerId { get; private set; }
 
-        // Looked up in GameSession.Players each time: a scene reload replaces the player objects.
+        // Looked up in GameSession.Players each time: every restore of a snapshot replaces the player objects.
         public static PlayerSetupData LocalPlayer => FindPlayer(LocalPlayerId);
 
-        // False only while a scene reload for a canon must keep the online match (S10b); End resets it to true.
+        // False only while an applied canon must keep the online match (S10b; in place or by reload, S12); End resets it to true.
         public static bool EndsWithSession { get; set; } = true;
 
         // The one turn coordinator of the online match (S10b): OnlineMatchLauncher creates it before the Game scene
-        // (UseTurnCoordinator), End disposes it. Scene reloads for canons keep it.
+        // (UseTurnCoordinator), End disposes it. Applying canons keeps it.
         public static OnlineTurnCoordinator TurnCoordinator { get; private set; }
 
         // The match's coordinator becomes its turn authority too: the one place both are set (End clears both).
@@ -84,7 +84,7 @@ namespace Game.Multiplayer
             }
         }
 
-        // A player of the current session's world by id (a scene reload replaces the player objects).
+        // A player of the current session's world by id (every restore of a snapshot replaces the player objects).
         internal static PlayerSetupData FindPlayer(string playerId)
         {
             if (playerId == null || GameSession.Players == null) return null;

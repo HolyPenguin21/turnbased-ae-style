@@ -96,8 +96,7 @@ namespace Game.Map
             growthRevealAll = false;
             if (growthRoot == null)
                 return;
-            growthRoot.SetActive(false);
-            UnityObjectLifetime.Destroy(growthRoot);
+            UnityObjectLifetime.Remove(growthRoot);
             growthRoot = null;
         }
 
@@ -113,13 +112,9 @@ namespace Game.Map
             growthVisuals.Remove(entry);
             growthAnimations.Remove(visual);
             DestroyGrowthMesh(visual);
-            visual.Sprite.gameObject.SetActive(false);
-            UnityObjectLifetime.Destroy(visual.Sprite.gameObject);
+            UnityObjectLifetime.Remove(visual.Sprite.gameObject);
             if (visual.Cable != null)
-            {
-                visual.Cable.gameObject.SetActive(false);
-                UnityObjectLifetime.Destroy(visual.Cable.gameObject);
-            }
+                UnityObjectLifetime.Remove(visual.Cable.gameObject);
             if (growthVisuals.Count == 0)
                 Clear();
         }
