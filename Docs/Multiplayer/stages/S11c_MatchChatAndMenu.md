@@ -25,11 +25,48 @@
 | `Multiplayer/OnlineTurnCoordinator.cs` | подписки `ConnectionLost`/`MemberLost` (временное ожидание), `MatchAborted` у клиента (шаг 3) |
 | `Multiplayer/OnlineMatchLauncher.cs` | после загрузки сцены — `ChatPanelUI.Bind` (канал Match) |
 | `UI/Multiplayer/ChatPanelUI.cs` | `Awake`: в сцене `Game` вне онлайн-матча скрыть себя (шаг 1) |
+| `Net/Core/Session/ClientSession.cs` | `MatchAborted(HostLeft)` → `HostLeft`, как `Disconnect(HostLeft)` (шаг 3; ответ владельца 2026-12-03) |
+| `Turns/GameTurnController.cs` | место удержания (`SetAiObserverMenuHold`); строки обрыва поверх картинки хода: `ShowConnectionNotice`/`HideConnectionNotice`, `ShowOtherTurn(player, activity)`, `WaitingForTurnText` (шаг 4) |
+| тесты | `Core/ReconnectInterimTests.cs` (новый), `Core/FinalTurnReconnectTests.cs`, `Core/FinalReviewExitTests.cs`, `Net/SessionHeartbeatTests.cs` |
 ### Запрещено трогать
 Сцены (объект чата в HUD ставит владелец), логику хода.
 
 ## 3. Контракты
 Новых типов нет. Используются `ChatPanelUI.Bind/Unbind`, `ChatService.SetChannel(ChatChannel.Match)`.
+
+### Уточнения плана (ответы владельца 2026-12-03, до начала шагов)
+- **Подтверждение выхода онлайн** — двойное нажатие на самой кнопке Exit (как Overwrite в `MatchSaveSlotsUI`): первое
+  нажатие меняет надпись на «Leave match?», второе выходит; закрытие меню (Continue, Esc) сбрасывает. `ShowHandoff` не
+  используется: у него нет Cancel.
+- **Save/Load онлайн** — неактивны, без подсказки: у кнопок меню нет механизма подсказок. Тексты — константы
+  `GameMenuPanelUI.OnlineSaveHint`/`OnlineLoadHint` для будущей подсказки.
+- **`MatchAborted(HostLeft)`** обрабатывается в `ClientSession` (файл добавлен в §2).
+
+### Уточнения реализации (S11c, 2026-12-03) — дополняют план, не меняют его
+- Канал `Match` включается в `OnlineMatchLauncher.OnMatchStart` (до загрузки сцены), а `BindMatchChat`
+  (`SceneManager.sceneLoaded`, каждая загрузка `Game` онлайн, в том числе перезагрузка ради канона) только привязывает
+  панель: клиент может загрузить сцену позже первых строк матча от хоста, и смена канала при загрузке стёрла бы их
+  (найдено при перепроверке). Скрытие офлайн — по `gameObject.scene.name` (сцена самой панели), а не по активной сцене.
+- Клиентские обработчики уходят в меню через `OnlineTurnCoordinator.EndedByHost` → `LeaveSession` (общий для `Abort`,
+  выхода через меню и конца от хоста) → `GameSession.SetupError` = текст причины, `MatchStateInventory.EndMatch`, главное
+  меню. Во время расстановки (активный `OnlineSetupAuthority`) уход хоста и обрыв по-прежнему обрабатывает он (S09).
+- После принятого итога (`result != null`) уход хоста и `MatchAborted` любой причины оставляют финальную карту и
+  закрывают только сессию; обрыв связи после итога не запускает переподключение (кроме неудачного применения итога).
+- Строка обрыва не показывается поверх открытого решения (подтверждение «Your turn», подсказка): `ShowForOther` отменил
+  бы его. Тогда она только в логе. После возврата картинка восстанавливается: не-арендатор — «Current turn», арендатор
+  со сдачей — «Ending turn…», арендатор в ходе — попап скрыт; хост — снова «Waiting for the turn…».
+- Хост в `MemberReturned` после ветки «конец матча» проверяет `MatchOver` (как `OnCanonRequest`) и перевыдаёт ход
+  только вне восстановления (`RegrantWhenIdle`, общий с `OnCanonRequest`).
+- Отказ хоста принять возврат (`ClientState.Rejected`) останавливает попытки с ошибкой в логе; дальнейшее — S18b.
+- Ушедший через меню клиент (`MemberLeft`) освобождает место; если до него дойдёт ход, хост ждёт без таймера — до S18b.
+- §5 `ReturnAfterMatchFinished` — в `FinalTurnReconnectTests` (там уже есть завершение матча финальной сдачей; без копии
+  помощников). Добавлены тесты исправленных сбоев: `ReconnectInterimTests.AbortWithErrorSendsTheClientToTheMenuWithItsText`,
+  `…HostLeavingSendsTheClientToTheMenu`, `…NonHolderGetsCanonOnlyWhenBehind`, `…LostConnectionKeepsTheMatch`,
+  `FinalReviewExitTests.HostEndingTheMatchAfterTheFinalMapKeepsTheView`, `…LostConnectionAfterTheFinalMapKeepsTheView`,
+  `SessionHeartbeatTests.MatchAbortedHostLeftIsHostLeft`.
+- Шаг 5: отладочные виды AI онлайн уже выключены (`watchAi = !online && …` в `BeginPlayerTurn` — рука AI и ресурсы
+  только при `watchAi`; награда `PublishOutcome` онлайн выходит раньше `debugWatchAiTurns`); правок не потребовалось.
+- Номера строк в этом файле не указаны — сдвигов нет.
 
 ## 4. Шаги
 1. **Чат в матче.** После загрузки сцены Game в онлайне: найти `ChatPanelUI` в сцене (`FindFirstObjectByType<ChatPanelUI>()`,
@@ -115,8 +152,11 @@ UI-тестов нет.
 Чат работает в матче; меню не ломает онлайн; обрыв клиента — ожидание и переподключение без потери хода.
 
 ## 7. Критерии приёмки
-- [ ] Тесты §5 зелёные. - [ ] Офлайн-меню работает как раньше (сохранение, выход).
-- [ ] Офлайн-матч после захода в Multiplayer и возврата в меню — панели чата нет.
+- [x] Тесты §5 зелёные (Unity EditMode: `ReconnectInterimTests` 7/7, `FinalTurnReconnectTests` 10/10).
+- [x] Офлайн-меню работает как раньше (сохранение, выход): офлайн-ветки не изменены (`NetMatchContext.IsOnline` = false);
+  полный EditMode без новых падений. Ручная проверка — владелец.
+- [x] Офлайн-матч после захода в Multiplayer и возврата в меню — панели чата нет: скрытие по `!NetMatchContext.IsOnline`
+  (сбрасывается `NetMatchContext.End`), не по `MultiplayerServices.IsInitialized`. Ручная проверка — владелец.
 
 ## 8. Ручная проверка (владелец)
 Чат в матче в обе стороны, сворачивается в Overlay; Enter открывает чат (вне модальных окон); Save у клиента неактивна;
@@ -131,4 +171,4 @@ Exit клиента — остальные продолжают; Exit хоста
 Таймер, паузу с кнопками хоста, замену на AI (S18a/b).
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] тесты - [x] PROGRESS.md
