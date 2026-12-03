@@ -125,7 +125,7 @@ namespace Game.Multiplayer
    ```
    Поколение матча: `ResetForNewMatch` идёт через путь, который увеличивает `GameSession.Generation` (проверить; если нет —
    вызвать тот же метод, что `InitializeWorld` использует для `Generation++`), чтобы старые корутины с проверкой `IsCurrent` погасли.
-5. **`MatchSnapshotService`** по умолчанию вызывает `ApplyInPlace`; `PlayerPrefs "mp.debug.reloadApply" == 1` → всегда перезагрузка.
+5. **`MatchSnapshotService`** по умолчанию вызывает `ApplyInPlace` (координатор применяет снимки через `SceneMatchSnapshots.Apply`/`RestoreHostCanon` в `OnlineTurnCoordinator.cs`, S11a — переключать там же, через этот выбор); `PlayerPrefs "mp.debug.reloadApply" == 1` → всегда перезагрузка.
    `RestoreHostCanon(e)` (S10b) переключить на тот же выбор: `ApplyInPlace(e, mayAct: false, Settled, hostRollback: true)`
    (при `reloadApply` — `ApplyByReload(…, hostRollback: true)`). Флаг `hostRollback` проходит весь путь, включая откат на
    перезагрузку; входящие снимки вызывают оба метода без флага.

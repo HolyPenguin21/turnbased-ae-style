@@ -104,6 +104,37 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
   правила «человек ли это», категория «О», не трогаются; добавлены в таблицу. Номера строк таблицы сверены с master db6f01af.
 - **Шаг 3:** `OnTurnStarted` вызывается после выдачи аренды (в ветке человека — после `OnHumanTurnStarting`), иначе
   `TurnStarted.LeaseId` был бы всегда пустым.
+- **Шаг 6, проверка сдачи — `MatchSnapshotService.TryAccept`, а не голый `Decode`:** `ApplyByReload` начинает с `TryAccept`
+  (схема, sha256, `matchId` конверта), и его отказ для входящего снимка только пишет лог — `OnRestoreFailed` не наступает, сдача
+  навсегда осталась бы в `Applying`. Поэтому сдача проверяется тем же `TryAccept` (с режимом `validation`) **до** записи
+  `Applying`, а номер резервируется **перед** этой проверкой (после отсева устаревших/чужих отправок): фильтр дубликатов его
+  пропускает; при отказе номер пропускается (пропуски — норма, Protocol §5). `LastPublished` по-прежнему меняется только
+  в `OnRestoreCompleted`. Отказ `TryAccept` → `DecodeFailed`.
+
+### Уточнения реализации (S11a, 2026-12-03) — дополняют контракт, не меняют его
+- **`IsDecidedHere`** = `owner != null && owner.IsLocalHuman` (существующее свойство `PlayerSetupData`; правило с именем
+  понятия, без второй проверки `Control`).
+- **Снимки координатора — `internal interface IMatchSnapshots`** (`Capture`, `Check` = `TryAccept`, `Apply` = `ApplyByReload`,
+  `RestoreHostCanon`) в `OnlineTurnCoordinator.cs`; реализация матча `SceneMatchSnapshots` — единственное место, где
+  координатор доходит до `ApplyByReload`/`RestoreHostCanon`. Тесты подают `FakeMatchSnapshots` (`OnlineTurnTestKit.cs`:
+  фильтр дубликатов S10a и `BeginApply` S10b по флагу `TracksApply`). Прежний параметр-делегат применения (S10b) заменён им;
+  `ClientRestoreFailureTests` переведены на него. S12 переключает `SceneMatchSnapshots.Apply` на выбор «на месте / перезагрузкой».
+- **Данные аренды берутся из самого канона начала хода:** `GrantLease(playerId, e)` декодирует только что опубликованный `e`
+  (`Check`) и заполняет `Round`, `PlayerOrder`, `CurrentPlayerIndex`, `LayoutHash` (`OnlineSetupAuthority.LayoutHash`),
+  `EliminatedBefore` и **`PlayerIds`** (добавленное поле `LeaseRecord`: набор `PlayerId` канона начала для `Validate`).
+  `Validate` дополнительно сверяет `matchId` конверта (Protocol §3.4 п. 2). Повторная выдача — `LeaseRecord.Regranted(id, e2)`,
+  копия канона — `MatchSnapshotEnvelope.FromDto(e.ToDto())`.
+- **Отправка, пока аренда уже применяется** (другой `submissionId` той же аренды или идёт откат хоста) → `TurnRejected(WrongLease)`
+  без записи и без перевыдачи. `CanonRequest` арендатора во время восстановления хоста не перевыдаёт аренду: ответ придёт по
+  итогам этого восстановления.
+- **Клиент:** `LeaseGranted` применяется с `mayAct: true` и становится `myLease` в момент применения (отложенная — тоже);
+  применение обычного канона снимает `myLease` (право действовать — только с арендой). `TurnStarted` показывается
+  `GameTurnController.ShowOtherTurn` (новый `internal`), свой — пропускается; пришедший во время применения показывается после
+  `OnRestoreCompleted`, если следом не пришёл новый канон.
+- **Хост, ход удалённого:** ошибка захвата или декодирования канона аренды логируется, ход ждёт (как ошибка публикации S10b;
+  таймер — S18a). После сдачи клиент вызывает `TurnStateChanged` (панели закрываются на ожидание).
+- **Сброс `ClientLease`/`PendingSubmission`/`HostRestore`/`Journal`** — только `Dispose` (из `NetMatchContext.End`); тестам
+  доступны `internal`-свойства.
 
 ## 4. Шаги
 1. **`PlayerControlRules` и классификация развилок.** Заменить на `IsDecidedHere` **только** строки категории «Д»
@@ -305,12 +336,13 @@ internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
 Онлайн-матч хост + клиент + AI проходит раунды: ход клиента играется у клиента и принимается хостом; ход AI идёт на хосте.
 
 ## 7. Критерии приёмки
-- [ ] `grep -n "NotSupportedException" Assets/Scripts/Turns/GameTurnController.cs` — пусто.
-- [ ] Номер канона присваивает только `PublishCanon` (поиск присваиваний `CanonSeq`).
-- [ ] `TurnAccepted` отправляется только из обработчика `OnRestoreCompleted`.
-- [ ] Повторная выдача аренды — только `RegrantLease`; откат мира хоста — только `RestoreHostCanon` (поиск `ApplyByReload(` в
+- [x] `grep -n "NotSupportedException" Assets/Scripts/Turns/GameTurnController.cs` — пусто.
+- [x] Номер канона присваивает только `PublishCanon` (поиск присваиваний `CanonSeq`). Номер сданного хода резервируется
+  тем же `ReserveCanonSeq` до проверки (ответ владельца, «Уточнения плана»); других присваиваний нет.
+- [x] `TurnAccepted` отправляется только из обработчика `OnRestoreCompleted` (`CompleteHostRestore`).
+- [x] Повторная выдача аренды — только `RegrantLease`; откат мира хоста — только `RestoreHostCanon` (поиск `ApplyByReload(` в
   `OnlineTurnCoordinator`: только приём `CanonUpdate`/`LeaseGranted` у клиента и сданного хода у хоста).
-- [ ] Тесты §5 зелёные; регрессий нет.
+- [x] Тесты §5 зелёные; регрессий нет (Unity EditMode, см. PROGRESS).
 
 ## 8. Ручная проверка (владелец)
 Dev, хост A + клиент B + AI: ход A → B видит начало хода (канон). Ход AI → B видит «Current turn: AI». Ход B: «Your turn»,
@@ -328,4 +360,4 @@ Dev, хост A + клиент B + AI: ход A → B видит начало х
 откатывать мир хоста через `ApplyByReload` (только `RestoreHostCanon`); хранить объект игрока между восстановлениями.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] тесты - [x] PROGRESS.md
