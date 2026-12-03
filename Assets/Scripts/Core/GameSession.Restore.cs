@@ -17,20 +17,27 @@ namespace Game.Core
             PendingRestore != null && ReferenceEquals(resumeSource, PendingRestore) ? resumePhase : Game.Turns.SnapshotPhase.Settled;
         internal static bool PendingResumeMayAct =>
             PendingRestore == null || !ReferenceEquals(resumeSource, PendingRestore) || resumeMayAct;
+        // The validation mode of the prepared restore (S11b): FinalTurnSubmission resumes a turn whose acting human may be
+        // eliminated, FinalReview restores the finished match's map without a turn. Settled otherwise, as above.
+        internal static Game.Saves.MatchSaveValidation PendingResumeValidation =>
+            PendingRestore != null && ReferenceEquals(resumeSource, PendingRestore) ? resumeValidation : Game.Saves.MatchSaveValidation.Settled;
         private static IMatchRestoreSource resumeSource;
         private static Game.Turns.SnapshotPhase resumePhase;
         private static bool resumeMayAct = true;
+        private static Game.Saves.MatchSaveValidation resumeValidation;
 
         public static bool TryPrepareRestore(IMatchRestoreSource source, GameConfig config, out string error,
-            Game.Turns.SnapshotPhase phase = Game.Turns.SnapshotPhase.Settled, bool mayAct = true)
+            Game.Turns.SnapshotPhase phase = Game.Turns.SnapshotPhase.Settled, bool mayAct = true,
+            Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled)
         {
             try
             {
-                ValidateRestore(source, config);
+                ValidateRestore(source, config, validation);
                 CommitPreparedRestore(source);
                 resumeSource = source;
                 resumePhase = phase;
                 resumeMayAct = mayAct;
+                resumeValidation = validation;
                 error = null;
                 return true;
             }
@@ -59,7 +66,10 @@ namespace Game.Core
             Stage = MatchSessionStage.Prepared;
         }
 
-        internal static void ValidateRestore(IMatchRestoreSource source, GameConfig config)
+        // validation (S11b): the source was decoded in this mode. FinalTurnSubmission takes an eliminated acting human,
+        // FinalReview has no acting player; both may leave no living human (an AI won).
+        internal static void ValidateRestore(IMatchRestoreSource source, GameConfig config,
+            Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled)
         {
             if (source == null || config == null) throw new ArgumentException("Missing saved match or game configuration.");
             if (string.IsNullOrWhiteSpace(source.MatchId) || source.Map == null || source.Turn == null || source.Identity == null
@@ -68,11 +78,13 @@ namespace Game.Core
             // Hotseat saves carry several humans; the campaign is strictly one. Every human keeps
             // a hand (an eliminated one too); the settled turn belongs to a living human.
             var humans = source.Players.Where(p => p.IsHuman).ToArray();
+            bool settled = validation == Game.Saves.MatchSaveValidation.Settled;
             if (humans.Length == 0 || (source.CampaignContext != null && humans.Length != 1)
-                || humans.Any(h => h.Hand == null) || humans.All(h => h.IsEliminated))
+                || humans.Any(h => h.Hand == null) || (settled && humans.All(h => h.IsEliminated)))
                 throw new ArgumentException("A saved match requires a living human and the restored human hands.");
             source.Identity.Validate();
-            source.Turn.ValidateHumanTurn(source.Players);
+            if (validation == Game.Saves.MatchSaveValidation.FinalReview) source.Turn.ValidateFinished(source.Players);
+            else source.Turn.ValidateHumanTurn(source.Players, validation);
             if (source.CampaignContext != null && source.CampaignContext.MatchId != source.MatchId)
                 throw new ArgumentException("Campaign and match identities differ.");
             Game.Terrain.HexMapLayoutPlanner.Validate(source.Map, config.mapGeneration);

@@ -25,8 +25,9 @@ namespace Game.Saves
         internal static MatchSaveApplication ForScene(GameConfig config,GameTurnController turns,Action<string> navigate) =>
             new MatchSaveApplication(SlotDirectory,config,SceneMap(),turns,SceneSelection(),navigate);
         // An online snapshot of the running scene (S10a): the owners of a slot save, the given phase and saved perspective.
-        internal static byte[] CaptureScene(GameTurnController turns,SnapshotPhase phase,PlayerSetupData perspective) =>
-            MatchSaveCodec.Capture(turns!=null?turns.SaveConfiguration:null,SceneMap(),turns,SceneSelection(),phase,perspective);
+        internal static byte[] CaptureScene(GameTurnController turns,SnapshotPhase phase,PlayerSetupData perspective,
+            MatchSaveValidation validation=MatchSaveValidation.Settled) =>
+            MatchSaveCodec.Capture(turns!=null?turns.SaveConfiguration:null,SceneMap(),turns,SceneSelection(),phase,perspective,validation);
         private static HexMap SceneMap()=>UnityEngine.Object.FindAnyObjectByType<HexMap>();
         private static HexSelectionController SceneSelection()=>UnityEngine.Object.FindAnyObjectByType<HexSelectionController>();
         internal static bool HasSavedMatches() => new MatchSaveStore(SlotDirectory).Slots().Length>0;

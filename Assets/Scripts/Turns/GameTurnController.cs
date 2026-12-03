@@ -223,8 +223,8 @@ namespace Game.Turns
                     popupPanel.ShowForOther(CurrentPlayer, _otherTurnActivity);
             }
 
-            bool newInputBlocked = IsMapModalShowing || (popupPanel != null && popupPanel.IsShowing);
-            bool newCardDraggingBlocked = _gameOver || UIFocusUtility.Blocks(ModalBlock.Hand) || combatShowing
+            bool newInputBlocked = _commandsClosed || IsMapModalShowing || (popupPanel != null && popupPanel.IsShowing);
+            bool newCardDraggingBlocked = _gameOver || _commandsClosed || UIFocusUtility.Blocks(ModalBlock.Hand) || combatShowing
                 || (popupPanel != null && popupPanel.IsOtherTurnShowing);
 
             if (newInputBlocked != _inputBlocked)
@@ -305,6 +305,11 @@ namespace Game.Turns
 
         // Both structural destruction and the recapture deadline can end the match.
         private bool _gameOver;
+        // Online client (S11b): no new commands — the lease holder's turn waits for its automatic hand-in (the match ended
+        // or the holder fell at its machine), or the host's result has arrived. Reset by every resume.
+        private bool _commandsClosed;
+        // The last player whose elimination was concluded: the finish names its faction as the loser's.
+        private PlayerSetupData _lastEliminated;
         private Action _presentFinishedMatch;
         private string _finishedMatchNotice;
         private bool exiting;
@@ -371,6 +376,8 @@ namespace Game.Turns
         private readonly Game.Progression.MatchAccountOutcome _accountOutcome = new Game.Progression.MatchAccountOutcome();
         private void PublishOutcome(PlayerSetupData player, Game.Progression.MatchOutcome outcome)
         {
+            // Online rewards are not given until S20 (its own path for the host and the clients).
+            if (LocalSeat.IsOnline) return;
             if (player == null || !player.IsHuman || !GameSession.RewardsEligible || (debugWatchAiTurns && GameSession.CampaignContext == null)) return;
             var result = new ParticipantResult(GameSession.MatchId, player, outcome);
             bool recorded = GameSession.CampaignContext == null && !string.IsNullOrWhiteSpace(result.MatchId)
@@ -461,34 +468,82 @@ namespace Game.Turns
             EliminatePlayer(building.Owner);
         }
 
+        // Offline and at the online host: the elimination in the world, its announcement and the end of the match when
+        // one or no participant is left. An online lease holder (a client) applies only the world part (S11b): the host
+        // announces it after accepting the turn.
         private void EliminatePlayer(PlayerSetupData player)
         {
-            if (_gameOver || !StrategicTurnEffects.Eliminate(player, hexSelectionController)) return;
-
-            long generation = GameSession.Generation;
-            var players = GameSession.Players;
-            var survivors = players?.FindAll(p => !p.IsEliminated);
-            if (survivors == null || survivors.Count > 1)
+            if (_gameOver || !ApplyElimination(player)) return;
+            if (TurnAuthority != null && TurnAuthority.IsLeaseHolderClient)
             {
-                if (GameSession.CampaignContext == null)
-                    PublishOutcome(_accountOutcome.OnEliminated(GameSession.MatchId, player, players));
-                if (GameSession.IsCurrent(generation))
-                    ShowSpawnHint($"{player.Nickname}'s citadel has fallen - {player.Nickname} is defeated.");
+                // The match ended here, or the holder itself fell: no new commands; the turn goes to the host as soon as
+                // it settles (a launched blast completes first). The holder keeps its view and does not enter Finished.
+                if (player == CurrentPlayer || LivingCount() <= 1)
+                {
+                    CloseCommands();
+                    TurnAuthority.RequestAutoSubmit(final: true);
+                }
                 return;
             }
+            ConcludeElimination(player);
+            TryFinishAfterEliminations();
+        }
 
+        // The elimination in the world: the flag, the facilities, the prisoners (StrategicTurnEffects.Eliminate).
+        private bool ApplyElimination(PlayerSetupData player) => StrategicTurnEffects.Eliminate(player, hexSelectionController);
+
+        private int LivingCount() => GameSession.Players?.Count(p => !p.IsEliminated) ?? 0;
+
+        // The announcement of an elimination already in the world: the online hook (the host tells everyone), and while
+        // the match goes on the offline reward rule and the defeat hint. The end of the match is TryFinishAfterEliminations.
+        private void ConcludeElimination(PlayerSetupData player)
+        {
+            long generation = GameSession.Generation;
+            _lastEliminated = player;
+            TurnAuthority?.OnPlayerEliminated(player);
+            var players = GameSession.Players;
+            var survivors = players?.FindAll(p => !p.IsEliminated);
+            if (survivors != null && survivors.Count <= 1) return;
+            if (GameSession.CampaignContext == null)
+                PublishOutcome(_accountOutcome.OnEliminated(GameSession.MatchId, player, players));
+            if (GameSession.IsCurrent(generation))
+                ShowSpawnHint($"{player.Nickname}'s citadel has fallen - {player.Nickname} is defeated.");
+        }
+
+        // One or no participant left: the match ends through the shared finished entry.
+        private void TryFinishAfterEliminations()
+        {
+            if (_gameOver) return;
+            var survivors = GameSession.Players?.FindAll(p => !p.IsEliminated);
+            if (survivors == null || survivors.Count > 1) return;
+            Game.Ai.AiMatchStats.RecordGameOver(survivors.Count == 1 ? survivors[0] : null);
+            EnterFinished(_lastEliminated, survivors);
+        }
+
+        // The one entry into the finished match (offline, the online host, a client's final map S11b): actions stop now;
+        // destruction can arrive from inside a ground or aviation combat iterator, so its committed blast stays intact
+        // and the remaining actions are torn down outside that stack (LateUpdate → PresentFinishedMatch).
+        // eliminated: the last one concluded (null on a client's final map: the loser is not known there).
+        private void EnterFinished(PlayerSetupData eliminated, List<PlayerSetupData> survivors)
+        {
             _gameOver = true;
             Phase = StrategicTurnPhase.Finished;
             TurnConfirmed = false;
+            long generation = GameSession.Generation;
             PlayerSetupData winner = survivors.Count == 1 ? survivors[0] : null;
             var finalResult = new Game.Campaign.CompletedMatchResult(GameSession.MatchId,
-                winner?.Faction ?? Faction.None, player.Faction, winner == null);
+                winner?.Faction ?? Faction.None, eliminated?.Faction ?? Faction.None, winner == null);
             GameSession.CompleteMatch(finalResult);
-            Game.Ai.AiMatchStats.RecordGameOver(winner);
+            _presentFinishedMatch = () => PresentFinishedMatch(finalResult, eliminated, survivors, generation);
+        }
 
-            // Destruction can arrive from inside a ground or aviation combat iterator. Leave
-            // its committed blast intact and tear down the remaining actions outside that stack.
-            _presentFinishedMatch = () => PresentFinishedMatch(finalResult, player, survivors, generation);
+        // Online client (S11b): no new commands until the host's answer replaces this world.
+        internal void CloseCommands()
+        {
+            if (_commandsClosed) return;
+            _commandsClosed = true;
+            RecomputeBlockedState();
+            TurnStateChanged?.Invoke();
         }
 
         private void LateUpdate()
@@ -525,6 +580,9 @@ namespace Game.Turns
             _finishedMatchNotice = finalResult.Draw ? "Draw - no citadels remain." : $"{survivors[0].Nickname} wins!";
             RecomputeBlockedState();
             TurnStateChanged?.Invoke();
+            // Online the host's finished world becomes everyone's final map (S11b); offline and on a client: nothing.
+            TurnAuthority?.OnMatchFinished(finalResult.Draw ? null : survivors[0]);
+            if (!GameSession.IsCurrent(generation)) return;
 
             var campaignContext = GameSession.CampaignContext;
             bool campaignResult = campaignContext != null && RecordResult(
@@ -995,21 +1053,32 @@ namespace Game.Turns
             string reason = null;
             if (TurnAuthority != null && TurnAuthority.TrySubmitLocalTurn(CurrentPlayer, out reason))
             {
-                TurnConfirmed = false; Phase=StrategicTurnPhase.ExternalTurn; RefreshEndTurnInteractable();
-                TurnStateChanged?.Invoke();   // the hand and panels close for the wait (map input needs TurnConfirmed)
-                if (popupPanel != null) popupPanel.ShowForOther(CurrentPlayer, "Ending turn…");
+                ShowTurnHandedIn();
                 return;
             }
             if (reason != null) { if (popupPanel != null) popupPanel.ShowHint(reason); return; }
             AdvanceToNextPlayer();
         }
 
-        // The turn a remote human handed in, after the host restored its snapshot (S11a; S11b adds the eliminations
-        // that happened at the lease holder's machine). false: the match is over.
+        // Online client: the turn went to the host (End Turn, or the automatic hand-in of S11b); the controller waits for
+        // its answer. The hand and panels close for the wait (map input needs TurnConfirmed).
+        internal void ShowTurnHandedIn()
+        {
+            TurnConfirmed = false; Phase=StrategicTurnPhase.ExternalTurn; RefreshEndTurnInteractable();
+            TurnStateChanged?.Invoke();
+            if (popupPanel != null) popupPanel.ShowForOther(CurrentPlayer, "Ending turn…");
+        }
+
+        // The turn a remote human handed in, after the host restored its snapshot (S11a). The eliminations that happened at
+        // the lease holder's machine are already in the restored world: only their announcement runs here, then the end of
+        // the match if it came (S11b). false: the match is over.
         internal bool ConcludeRemoteTurn(PlayerSetupData player, IReadOnlyCollection<string> eliminatedBefore)
         {
             if (CurrentPlayer != player || Phase != StrategicTurnPhase.ExternalTurn)
                 throw new InvalidOperationException("Not the remote turn.");
+            foreach (var p in GameSession.Players)
+                if (p.IsEliminated && !eliminatedBefore.Contains(p.PlayerId)) ConcludeElimination(p);
+            TryFinishAfterEliminations();
             return !_gameOver;
         }
 

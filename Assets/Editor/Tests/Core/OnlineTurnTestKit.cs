@@ -5,6 +5,7 @@ using Game.Campaign;
 using Game.Core;
 using Game.Map;
 using Game.Multiplayer;
+using Game.Net;
 using Game.Players;
 using Game.Saves;
 using Game.Setup;
@@ -13,7 +14,8 @@ using Game.Turns;
 namespace Game.EditorTests
 {
     // S10b: a turn authority that only records what it is told (shared by the resume, restore and lifetime tests).
-    // S11a: it also records turn starts and answers End Turn as told.
+    // S11a: it also records turn starts and answers End Turn as told. S11b: eliminations, the end of the match, automatic
+    // hand-ins; IsLeaseHolderClient as told.
     internal sealed class RecordingTurnAuthority : ITurnAuthority
     {
         public readonly List<GameTurnController> Attached = new List<GameTurnController>();
@@ -28,6 +30,10 @@ namespace Game.EditorTests
         public MatchSessionStage? StageAtCompletion;
         public bool PendingAtCompletion;
         public SnapshotPhase? CompletedPhase;
+        public bool LeaseHolderClient;
+        public readonly List<bool> AutoSubmits = new List<bool>();
+        public readonly List<PlayerSetupData> Eliminated = new List<PlayerSetupData>();
+        public readonly List<PlayerSetupData> Winners = new List<PlayerSetupData>();   // one entry per OnMatchFinished
 
         public void OnHumanTurnStarting(PlayerSetupData player) { }
         public void OnTurnStarted(PlayerSetupData player) => TurnsStarted.Add(player);
@@ -44,6 +50,10 @@ namespace Game.EditorTests
             CompletedPhase = phase;
         }
         public bool OnRestoreFailed(Exception error) { Failures.Add(error); return TakesFailures; }
+        public bool IsLeaseHolderClient => LeaseHolderClient;
+        public void RequestAutoSubmit(bool final) => AutoSubmits.Add(final);
+        public void OnPlayerEliminated(PlayerSetupData player) => Eliminated.Add(player);
+        public void OnMatchFinished(PlayerSetupData winner) => Winners.Add(winner);
         public void Attach(GameTurnController turns) => Attached.Add(turns);
         public void Detach(GameTurnController turns) => Detached.Add(turns);
     }
@@ -52,6 +62,8 @@ namespace Game.EditorTests
     // then they behave like the scene reload as far as the canon numbers go: an incoming snapshot passes the S10a
     // duplicate filter (CanonSeq <= LastAppliedCanonSeq → ignored, no restore) and starts an apply (BeginApply, S10b);
     // the host's rollback skips the filter. The test ends the restore by calling OnRestoreCompleted / OnRestoreFailed.
+    // S11b: the final map — capture as told (CaptureFinalWith), checks as told (FinalValid), applies recorded (and started
+    // like the scene's ApplyFinalByReload when TracksApply is set).
     internal sealed class FakeMatchSnapshots : IMatchSnapshots
     {
         private readonly Action<MatchSnapshotEnvelope, bool> onApply;
@@ -63,10 +75,39 @@ namespace Game.EditorTests
         public Func<MatchSnapshotEnvelope, IMatchRestoreSource> Decode = e => null;
         public Func<SnapshotPhase, string, MatchSnapshotEnvelope> CaptureWith =
             (phase, holder) => throw new InvalidOperationException("No capture in this test.");
+        public readonly List<MatchSaveValidation> CaptureValidations = new List<MatchSaveValidation>();
+        public Func<string, FinalSnapshotDto> CaptureFinalWith =
+            perspective => throw new InvalidOperationException("No final capture in this test.");
+        public int FinalCaptures;
+        public Func<MatchFinished, bool> FinalValid = m => true;
+        public readonly List<MatchFinished> FinalsApplied = new List<MatchFinished>();
 
         public FakeMatchSnapshots(Action<MatchSnapshotEnvelope, bool> onApply = null) => this.onApply = onApply;
 
-        public MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId) => CaptureWith(phase, leaseHolderPlayerId);
+        public MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId, MatchSaveValidation validation)
+        {
+            CaptureValidations.Add(validation);
+            return CaptureWith(phase, leaseHolderPlayerId);
+        }
+
+        public FinalSnapshotDto CaptureFinal(string perspectivePlayerId)
+        {
+            FinalCaptures++;
+            return CaptureFinalWith(perspectivePlayerId);
+        }
+
+        public MatchSnapshotService.AcceptResult CheckFinal(MatchFinished m, out string error)
+        {
+            bool valid = FinalValid(m);
+            error = valid ? null : "fake: invalid result";
+            return valid ? MatchSnapshotService.AcceptResult.Accepted : MatchSnapshotService.AcceptResult.Rejected;
+        }
+
+        public void ApplyFinal(MatchFinished m)
+        {
+            FinalsApplied.Add(m);
+            if (TracksApply) MatchSnapshotService.BeginApplyFinal();
+        }
 
         public MatchSnapshotService.AcceptResult Check(MatchSnapshotEnvelope e, MatchSaveValidation validation,
             out IMatchRestoreSource source, out string error)

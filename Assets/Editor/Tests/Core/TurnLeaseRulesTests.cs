@@ -84,6 +84,56 @@ namespace Game.EditorTests
             Assert.That(Validate(), Is.EqualTo(LeaseRejectReason.WrongPerspective));
         }
 
+        // S11b: a Final hand-in is taken only when it needs the relaxed check — one or no participant left, or the holder
+        // itself fell — from a start canon with two or more living, and nobody eliminated before lives again.
+        [Test] public void FinalAcceptedWhenOneParticipantIsLeftOrTheHolderFell()
+        {
+            msg.Final = true;
+            decoded.Players[0].IsEliminated = true;
+            decoded.Players[2].IsEliminated = true;
+            Assert.That(Validate(), Is.Null, "b is the sole survivor");
+            SetUp();
+            msg.Final = true;
+            lease.PlayerIds = new[] { "a", "b", "c", "d" };
+            decoded.Players = new List<PlayerSetupData> { Player("a"), Player("b"), Player("c"), Player("d") };
+            decoded.Players[1].IsEliminated = true;
+            decoded.Players[2].IsEliminated = true;
+            Assert.That(Validate(), Is.Null, "the holder fell, a and d go on");
+        }
+
+        [Test] public void FinalRejectedWithoutReason()
+        {
+            var cases = new List<(string, Action)>
+            {
+                ("two still living", () => decoded.Players[2].IsEliminated = true),
+                ("eliminated before lives again", () => decoded.Players[0].IsEliminated = true),
+                ("start canon had one living", () =>
+                {
+                    lease.EliminatedBefore = new[] { "a", "c" };
+                    decoded.Players[0].IsEliminated = true;
+                    decoded.Players[2].IsEliminated = true;
+                }),
+            };
+            foreach ((string name, Action spoil) in cases)
+            {
+                SetUp();
+                msg.Final = true;
+                spoil();
+                Assert.That(Validate(), Is.EqualTo(LeaseRejectReason.StateMismatch), name);
+            }
+        }
+
+        // The relaxed check never relaxes who hands in: the sender and the acting participant are the lease's.
+        [Test] public void FinalRejectsWrongActor()
+        {
+            msg.Final = true;
+            decoded.Players[0].IsEliminated = true;
+            decoded.Players[2].IsEliminated = true;
+            Assert.That(Validate(new NetPeerId(3)), Is.EqualTo(LeaseRejectReason.WrongSender));
+            msg.Envelope = OnlineTurnTestKit.Envelope(0, "a", SnapshotPhase.Settled).ToDto();
+            Assert.That(Validate(), Is.EqualTo(LeaseRejectReason.WrongPerspective));
+        }
+
         // Every difference between the decoded snapshot and the start canon is a StateMismatch.
         [Test] public void StateMismatch()
         {

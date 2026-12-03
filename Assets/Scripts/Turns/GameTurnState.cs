@@ -34,31 +34,53 @@ namespace Game.Turns
             && CurrentPlayerIndex < PlayerOrder.Length ? PlayerOrder[CurrentPlayerIndex] : null;
 
         // Hotseat: the settled turn may belong to ANY living human, not one fixed player.
-        // Returns that human after the full structural validation.
-        public Game.Players.PlayerSetupData ValidateHumanTurn(IEnumerable<Game.Players.PlayerSetupData> players)
+        // Returns that human after the full structural validation. FinalTurnSubmission (online, S11b): the acting human
+        // may be eliminated — the lease holder lost on its own machine and hands its turn in. FinalReview has no acting
+        // player: ValidateFinished.
+        public Game.Players.PlayerSetupData ValidateHumanTurn(IEnumerable<Game.Players.PlayerSetupData> players,
+            Game.Saves.MatchSaveValidation validation = Game.Saves.MatchSaveValidation.Settled)
         {
+            if (validation == Game.Saves.MatchSaveValidation.FinalReview)
+                throw new ArgumentException("A finished match has no acting player.", nameof(validation));
             var list = players?.ToArray() ?? throw new ArgumentNullException(nameof(players));
             if (list.Any(p => p == null)) throw new ArgumentException("Invalid match player identities.");
             string currentId = CurrentPlayerId;
             var current = currentId == null ? null : list.FirstOrDefault(p => p.PlayerId == currentId);
-            if (current == null || !current.IsHuman || current.IsEliminated)
+            if (current == null || !current.IsHuman
+                || (current.IsEliminated && validation != Game.Saves.MatchSaveValidation.FinalTurnSubmission))
                 throw new ArgumentException("Saved turn is not a settled human turn.");
             Validate(list.Select(p => p.PlayerId), current.PlayerId);
             return current;
         }
 
+        // The finished match's map (FinalReview, S11b): the same structure, but nobody acts — the index only keeps the
+        // position the match ended on, and any participant (an AI, an eliminated one) may stand there.
+        public void ValidateFinished(IEnumerable<Game.Players.PlayerSetupData> players)
+        {
+            var list = players?.ToArray() ?? throw new ArgumentNullException(nameof(players));
+            if (list.Any(p => p == null)) throw new ArgumentException("Invalid match player identities.");
+            ValidatePosition(list.Select(p => p.PlayerId).ToArray(), null);
+        }
+
         public void Validate(IEnumerable<string> playerIds, string humanPlayerId)
         {
             var ids = playerIds?.ToArray() ?? throw new ArgumentNullException(nameof(playerIds));
-            if (ids.Length == 0 || ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct().Count() != ids.Length
-                || string.IsNullOrWhiteSpace(humanPlayerId) || !ids.Contains(humanPlayerId))
+            if (string.IsNullOrWhiteSpace(humanPlayerId) || !ids.Contains(humanPlayerId))
+                throw new ArgumentException("Invalid match player identities.");
+            ValidatePosition(ids, humanPlayerId);
+        }
+
+        // actingPlayerId null: no acting player (FinalReview).
+        private void ValidatePosition(string[] ids, string actingPlayerId)
+        {
+            if (ids.Length == 0 || ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct().Count() != ids.Length)
                 throw new ArgumentException("Invalid match player identities.");
             var known = new HashSet<string>(ids, StringComparer.Ordinal);
             if (Round < 1 || PlayerOrder == null || PlayerOrder.Length == 0
                 || PlayerOrder.Distinct().Count() != PlayerOrder.Length
                 || PlayerOrder.Any(id => id == null || !known.Contains(id))
                 || CurrentPlayerIndex < 0 || CurrentPlayerIndex >= PlayerOrder.Length
-                || PlayerOrder[CurrentPlayerIndex] != humanPlayerId)
+                || (actingPlayerId != null && PlayerOrder[CurrentPlayerIndex] != actingPlayerId))
                 throw new ArgumentException("Saved turn is not a settled human turn.");
             if (Completed == null || Completed.Length != ids.Length
                 || Completed.Any(c => c == null || c.PlayerId == null || !known.Contains(c.PlayerId) || c.CompletedTurns < 0)

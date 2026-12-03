@@ -73,17 +73,19 @@ namespace Game.Saves
         private static UTF8Encoding Utf8 => new UTF8Encoding(false, true);
 
         // Offline saves use the defaults. An online snapshot (S10a) passes its phase, the current player as the saved
-        // perspective (the live viewer is not changed) and the validation mode of its self-check.
+        // perspective (the live viewer is not changed) and the validation mode of its eligibility and self-check (S11b:
+        // FinalTurnSubmission for a lease holder's relaxed hand-in, FinalReview for the host's finished-match map with
+        // any participant as the perspective).
         internal static byte[] Capture(GameConfig config, HexMap map, GameTurnController turns, HexSelectionController selection,
             SnapshotPhase phase = SnapshotPhase.Settled, PlayerSetupData perspective = null,
             MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             if (config == null || map == null || turns == null || selection == null) throw new ArgumentException("Missing match capture owners.");
-            if (!turns.CanSaveMatch(out string reason, phase)) throw new InvalidOperationException(reason);
+            if (!turns.CanSaveMatch(out string reason, phase, validation)) throw new InvalidOperationException(reason);
             var world = new MatchWorldCapture(config, GameSession.Players);
             var ai = MatchAiCodec.Capture(p => { world.IncludePlayer(p); return p.PlayerId; }, world.IncludeArmy, world.IncludeUnit, world.IncludeCard);
             var presentation = MatchPresentationCodec.Capture(selection, config, world.IncludeArmy, world.IncludeUnit, world.IncludeCard, world.IncludePlayer, perspective);
-            var turn = turns.CaptureTurnState(phase);
+            var turn = turns.CaptureTurnState(phase, validation);
             map.Growth.EnsureStarted(GameSession.MatchId, turn.Round);
             var data = new MatchSaveDataWithGrowth
             {
@@ -104,7 +106,7 @@ namespace Game.Saves
             byte[] bytes = Utf8.GetBytes(MatchSaveJson.Serialize(envelope));
             // Exercise the real serializer and entire decoder before a slot can be replaced.
             Decode(bytes, config, validation);
-            if (!turns.CanSaveMatch(out reason, phase)) throw new InvalidOperationException(reason);
+            if (!turns.CanSaveMatch(out reason, phase, validation)) throw new InvalidOperationException(reason);
             return bytes;
         }
 
@@ -167,8 +169,10 @@ namespace Game.Saves
             return players != null && players.Count(p => p != null && p.IsHuman) > 1 ? text + " · Hotseat" : text;
         }
 
-        // validation: every existing caller is Settled; S11b adds the FinalTurnSubmission rule (one or no living
-        // participant left) to the living-participants check below.
+        // validation (S11b): Settled — a living human acts and at least two participants live (every save, load and canon).
+        // FinalTurnSubmission — the acting human may be eliminated and one or no participant may live (a lease holder's
+        // relaxed hand-in). FinalReview — the finished match's map: nobody acts, the saved perspective is any participant,
+        // at most one participant lives.
         internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig config, MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             if (data == null || config == null || !data.settledHumanTurn || string.IsNullOrWhiteSpace(data.matchId)
@@ -187,12 +191,15 @@ namespace Game.Saves
             foreach (var player in graph.Players)
                 if (!data.world.players.Single(p => p.id == player.PlayerId).hasEconomy)
                     throw new ArgumentException("A match participant is missing its saved economy.");
-            var current = data.turn.ValidateHumanTurn(graph.Players);
+            PlayerSetupData current = null;
+            if (validation == MatchSaveValidation.FinalReview) data.turn.ValidateFinished(graph.Players);
+            else current = data.turn.ValidateHumanTurn(graph.Players, validation);
             // The weather was last advanced by this very round's start; anything else is not the
             // state of this turn.
             if (data.world.weather == null || data.world.weather.lastRound != data.turn.Round)
                 throw new ArgumentException("The saved weather does not belong to the saved round.");
-            if (data.presentation.CurrentViewerId != current.PlayerId || data.presentation.Vision == null
+            string viewer = data.presentation.CurrentViewerId;
+            if ((current != null ? viewer != current.PlayerId : !graph.Players.Any(p => p.PlayerId == viewer)) || data.presentation.Vision == null
                 || humans.Any(h => !data.presentation.Vision.Any(v => v != null && v.PlayerId == h.PlayerId)))
                 throw new ArgumentException("The saved human perspective and vision are missing or mismatched.");
             foreach (var human in humans)
@@ -208,7 +215,9 @@ namespace Game.Saves
             // Eliminated slots can remain in this round's order. Every living participant
             // must still have a slot, and a finished match cannot claim a settled turn.
             var living = graph.Players.Where(p => !p.IsEliminated).ToArray();
-            if (living.Length < 2 || living.Any(p => !data.turn.PlayerOrder.Contains(p.PlayerId)))
+            bool finalTurn = validation == MatchSaveValidation.FinalTurnSubmission && living.Length <= 1;
+            bool tooMany = validation == MatchSaveValidation.FinalReview ? living.Length > 1 : !finalTurn && living.Length < 2;
+            if (tooMany || living.Any(p => !data.turn.PlayerOrder.Contains(p.PlayerId)))
                 throw new ArgumentException("The saved turn omits a living participant or the match has finished.");
             MatchAiCodec.Validate(data.ai, graph.Player, graph.Army, graph.Unit, graph.Card, config);
             ValidateHighWater(data.ai.HistoricalArmyIds, data.identity.ArmyHighWaterMark, 0);
