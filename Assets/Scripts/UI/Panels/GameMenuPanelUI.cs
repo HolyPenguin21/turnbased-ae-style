@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using Game.Core;
 using Game.Campaign;
+using Game.Multiplayer;
 using UnityEngine.SceneManagement;
 
 namespace Game.UI
@@ -12,6 +13,13 @@ namespace Game.UI
     [DefaultExecutionOrder(-10000)]
     public sealed class GameMenuPanelUI : MonoBehaviour
     {
+        // Online (S11c): no save until S19 (the host's MP saves) and no load of an offline slot (its world would become the
+        // match's canon). The menu has no hint for a disabled button; the texts wait for one.
+        public const string OnlineSaveHint = "Only the host saves an online match";
+        public const string OnlineLoadHint = "Leave the online match to load a save";
+        // Online Exit asks once more on the button itself (as Overwrite in the save slots); closing the menu forgets it.
+        public const string LeaveOnlineText = "Leave match?";
+
         [SerializeField] private GameObject blockingRoot;
         [SerializeField] private GameObject menuPanel;
         [SerializeField] private GameSettingsPanelUI optionsPanel;
@@ -27,6 +35,7 @@ namespace Game.UI
         [SerializeField] private Button exitButton;
         [SerializeField] private TMP_Text exitButtonText;
         private Game.Turns.GameTurnController turnController;
+        private bool leaveArmed;
         // An AI-only match has no human turn at all (also after its winner is announced): the
         // spectator may open the menu at any moment outside a battle.
         private bool ObserverMatch => turnController != null && turnController.IsAiObserverMatch;
@@ -77,8 +86,9 @@ namespace Game.UI
         }
         private void RefreshBattleAvailability()
         {
-            if (saveButton != null) saveButton.interactable = turnController != null && turnController.CanSaveMatch(out _);
-            if (loadButton != null) loadButton.interactable = turnController != null && turnController.SaveConfiguration != null;
+            bool online = NetMatchContext.IsOnline;
+            if (saveButton != null) saveButton.interactable = !online && turnController != null && turnController.CanSaveMatch(out _);
+            if (loadButton != null) loadButton.interactable = !online && turnController != null && turnController.SaveConfiguration != null;
             bool closeForTurn = BattleActive || (!CanOpenOutsideHumanTurn && !HumanTurn);
             if (IsShowing && closeForTurn) ContinueGame();
             SetPanelHidden(BattleActive);
@@ -131,6 +141,7 @@ namespace Game.UI
             BeginModal();
             blockingRoot.SetActive(true);
             menuPanel.SetActive(true);
+            leaveArmed = false;
             if (exitButtonText != null)
                 exitButtonText.text = CampaignMatchBridge.ReturnScene(GameSession.MatchId) == SceneNames.Campaign
                     ? "Campaign" : "Main Menu";
@@ -143,7 +154,7 @@ namespace Game.UI
         private void OpenLoad() => OpenSlots(false);
         private void OpenSlots(bool saving)
         {
-            if (!IsShowing || !UIFocusUtility.IsTop(this) || saveSlots == null || turnController == null) return;
+            if (!IsShowing || !UIFocusUtility.IsTop(this) || saveSlots == null || turnController == null || NetMatchContext.IsOnline) return;
             if (saveSlots.Show(turnController.SaveConfiguration, turnController, saving)) menuPanel.SetActive(false);
         }
         private void OnSlotsClosed()
@@ -176,6 +187,7 @@ namespace Game.UI
         {
             if (!IsShowing) return;
             IsShowing = false;
+            leaveArmed = false;
             if (turnController != null) turnController.SetAiObserverMenuHold(false);
             if (helpPanel != null) helpPanel.Close();
             if (saveSlots != null) saveSlots.Close();
@@ -192,9 +204,18 @@ namespace Game.UI
         public void ExitMatch()
         {
             if (!IsShowing || !UIFocusUtility.IsTop(this)) return;
+            OnlineTurnCoordinator online = NetMatchContext.IsOnline ? NetMatchContext.TurnCoordinator : null;
+            if (online != null && !leaveArmed)
+            {
+                leaveArmed = true;
+                if (exitButtonText != null) exitButtonText.text = LeaveOnlineText;
+                return;
+            }
             string destination = CampaignMatchBridge.ReturnScene(GameSession.MatchId);
             ContinueGame();
             if (turnController != null && turnController.RetryPendingMatchResult()) return;
+            // The others go on (a client) or are told the match ends (the host); the session closes before the scene.
+            online?.LeaveMatch();
             Game.Setup.MatchStateInventory.EndMatch(turnController);
             SceneManager.LoadScene(destination);
         }

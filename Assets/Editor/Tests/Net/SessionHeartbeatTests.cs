@@ -133,6 +133,35 @@ namespace Game.EditorTests
             Assert.That(lost, Is.False);
             Assert.That(client.State, Is.EqualTo(ClientState.Idle));
         }
+
+        // S11c: in a match the host leaves with MatchAborted(HostLeft) — the same HostLeft; the message still reaches
+        // its subscribers. MatchAborted with another reason is only a message.
+        [Test]
+        public void MatchAbortedHostLeftIsHostLeft()
+        {
+            var kit = new SessionTestKit();
+            ClientSession client = kit.Join(2);
+            bool lost = false, left = false;
+            var aborted = new List<AbortReason>();
+            client.ConnectionLost += () => lost = true;
+            client.HostLeft += () => left = true;
+            client.Subscribe<MatchAborted>((m, from) => aborted.Add(m.Reason));
+
+            kit.Host.Broadcast(new MatchAborted { Reason = AbortReason.Error, Text = "error" });
+            kit.Pump();
+            Assert.That(left, Is.False);
+            Assert.That(client.State, Is.EqualTo(ClientState.Connected));
+
+            kit.Host.Broadcast(new MatchAborted { Reason = AbortReason.HostLeft, Text = "bye" });
+            kit.Pump();
+            kit.Now += NetSession.SilenceTimeoutMs * 2;
+            kit.Pump();
+
+            Assert.That(left, Is.True);
+            Assert.That(lost, Is.False);
+            Assert.That(client.State, Is.EqualTo(ClientState.Idle));
+            Assert.That(aborted, Is.EqualTo(new[] { AbortReason.Error, AbortReason.HostLeft }));
+        }
     }
 }
 #endif

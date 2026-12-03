@@ -147,6 +147,31 @@ namespace Game.EditorTests
             Assert.That(snapshots.FinalCaptures, Is.EqualTo(1), "captured once");
         }
 
+        // S11c (ReconnectInterimTests §5 "ReturnAfterMatchFinished", kept here with the final hand-in it needs): the end is
+        // checked before the branches A/B/C — the eliminated watcher behind the last canon and the holder with an empty
+        // resume each get the same MatchFinished, no canon and no lease.
+        [Test] public void ReturnAfterMatchFinished()
+        {
+            FinishThroughFinalHandIn(out _);
+            toHolder.Clear();
+            toReturning.Clear();
+            kit.Net.DropConnection(ReturningPeer);
+            kit.Net.DropConnection(HolderPeer);
+            kit.Pump();
+            returning.Reconnect(new ResumeInfo { LastAppliedCanonSeq = 0 });
+            holder.Reconnect(default);
+            kit.Pump();
+            foreach (List<INetMessage> to in new[] { toReturning, toHolder })
+            {
+                MatchFinished again = Of<MatchFinished>(to).Single();
+                Assert.That(again.Snapshot.SaveBytes, Is.EqualTo(finalMap.SaveBytes));
+                Assert.That(Of<CanonUpdate>(to), Is.Empty);
+                Assert.That(Of<LeaseGranted>(to), Is.Empty);
+            }
+            Assert.That(snapshots.HostRestores, Is.Empty, "no regrant after the end");
+            Assert.That(snapshots.FinalCaptures, Is.EqualTo(1));
+        }
+
         [Test] public void TrySendFinishedIsFalseWhileTheMatchGoesOn()
         {
             Host();

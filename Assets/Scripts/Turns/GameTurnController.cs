@@ -877,7 +877,7 @@ namespace Game.Turns
                 {
                     // The turn is played at the lease holder's machine; the host waits for its submission.
                     Phase=StrategicTurnPhase.ExternalTurn;
-                    if (popupPanel != null) popupPanel.ShowForOther(player, "Waiting for the turn…");
+                    if (popupPanel != null) popupPanel.ShowForOther(player, WaitingForTurnText);
                 }
                 else PresentHumanTurnStart(player);
             }
@@ -1086,9 +1086,28 @@ namespace Game.Turns
         internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
 
         // Online client: the host announced another player's turn (TurnStarted, S11a); this world is the last canon.
-        internal void ShowOtherTurn(PlayerSetupData player)
+        // activity: the line under it (S11c: the host's wait for a remote turn again after a dropped holder returned).
+        internal void ShowOtherTurn(PlayerSetupData player, string activity = null)
         {
-            if (popupPanel != null && !_gameOver) popupPanel.ShowForOther(player);
+            if (popupPanel != null && !_gameOver) popupPanel.ShowForOther(player, activity);
+        }
+
+        // The host's line while a remote human plays its turn (S11a).
+        internal const string WaitingForTurnText = "Waiting for the turn…";
+
+        // Online (S11c): a line about the connection over the picture, never over a decision still open (the "Your
+        // turn" confirmation, a hint) — showing it would cancel that decision. false: not shown (the caller only logs).
+        internal bool ShowConnectionNotice(PlayerSetupData player, string text)
+        {
+            if (popupPanel == null || _gameOver || popupPanel.HasPendingDecision) return false;
+            popupPanel.ShowForOther(player, text);
+            return true;
+        }
+
+        // The connection line ends over a turn being played here: the map is the player's again.
+        internal void HideConnectionNotice()
+        {
+            if (popupPanel != null && popupPanel.IsOtherTurnShowing) popupPanel.Hide();
         }
 
         private void AdvanceToNextPlayer()
@@ -1162,7 +1181,8 @@ namespace Game.Turns
 
         public void SetAiObserverMenuHold(bool held)
         {
-            _aiObserverMenuHold = held && _aiObserverMatch;
+            // Online the open menu never holds the match for the others (S11c).
+            _aiObserverMenuHold = held && _aiObserverMatch && !LocalSeat.IsOnline;
         }
 
         private void RefreshAiObserverPauseButton()

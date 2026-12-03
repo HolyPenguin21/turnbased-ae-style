@@ -4,8 +4,9 @@ namespace Game.Net
 {
     public enum ClientState { Idle, Connecting, Connected, Rejected, Lost }
 
-    // The client end of the star. HostLeft (the host said it is leaving) and ConnectionLost (transport cut or 10 s of
-    // silence) are distinct: on ConnectionLost the session clears nothing above it, so the caller can Reconnect.
+    // The client end of the star. HostLeft (the host said it is leaving: Disconnect or, in a match, MatchAborted with
+    // HostLeft) and ConnectionLost (transport cut or 10 s of silence) are distinct: on ConnectionLost the session clears
+    // nothing above it, so the caller can Reconnect.
     public sealed class ClientSession : NetSession
     {
         private readonly string buildHash;
@@ -113,12 +114,11 @@ namespace Game.Net
                     break;
                 case Disconnect disconnect:
                     // Other reasons are followed by the transport close, which reports ConnectionLost.
-                    if (disconnect.Reason == DisconnectReason.HostLeft)
-                    {
-                        CloseOwnConnection("host left");
-                        State = ClientState.Idle;
-                        HostLeft?.Invoke();
-                    }
+                    if (disconnect.Reason == DisconnectReason.HostLeft) LeftByHost();
+                    break;
+                case MatchAborted aborted when aborted.Reason == AbortReason.HostLeft:
+                    // The host ends the match (S11c): the same as its Disconnect; subscribers still get the message.
+                    LeftByHost();
                     break;
                 default:
                     handled = false;
@@ -144,6 +144,13 @@ namespace Game.Net
             silenceClockFromTick = true; // called outside Tick: NowMs may be stale
 
             connection = Transport.Connect(address);
+        }
+
+        private void LeftByHost()
+        {
+            CloseOwnConnection("host left");
+            State = ClientState.Idle;
+            HostLeft?.Invoke();
         }
 
         private void Refused(RejectReason reason, string closeReason)
