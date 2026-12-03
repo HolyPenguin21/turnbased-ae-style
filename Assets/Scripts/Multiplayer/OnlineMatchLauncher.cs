@@ -90,7 +90,7 @@ namespace Game.Multiplayer
             if (!NetMatchContext.IsOnline || scene.name != SceneNames.Game) return;
             ChatService chat = ChatBridge.Service;
             if (chat == null) return;
-            ChatPanelUI panel = UnityEngine.Object.FindFirstObjectByType<ChatPanelUI>();
+            ChatPanelUI panel = UnityEngine.Object.FindAnyObjectByType<ChatPanelUI>();
             if (panel == null) { Debug.Log("[MP] No chat panel in the Game scene"); return; }
             panel.Bind(chat, peer => NetMatchContext.PlayerOf(peer)?.ColorIndex);
         }
