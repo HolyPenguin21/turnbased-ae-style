@@ -227,6 +227,33 @@ namespace Game.EditorTests
             Assert.That(exits, Is.EqualTo(new[] { OnlineTurnCoordinator.HostRestoreFailedText }));
         }
 
+        // The curtain takes one scene request at a time: while a reload for a canon is under way the way to the menu
+        // would be dropped. The exit waits for the load (and takes nothing from the session meanwhile), then runs on Tick.
+        // Edit mode: the curtain's load never runs, so it stays "loading" until the test removes it.
+        [Test] public void EndDuringASceneLoadWaitsForIt()
+        {
+            ClientOnly();
+            GameObject curtain = Game.UI.SceneLoadCurtain.Show().gameObject;
+            try
+            {
+                Game.UI.SceneLoadCurtain.LoadScene(SceneNames.Game);
+                Assert.That(Game.UI.SceneLoadCurtain.IsLoading, Is.True);
+                MultiplayerServices.BroadcastMatchError(kit.Host, OnlineTurnCoordinator.HostRestoreFailedText);
+                kit.Pump();
+                client.Tick(10);
+                Assert.That(exits, Is.Empty, "not while the scene loads");
+                kit.Host.SendTo(HolderPeer, new CanonUpdate { Envelope = OnlineTurnTestKit.Envelope(5).ToDto() });
+                kit.Pump();
+                Assert.That(clientSnapshots.Applied, Is.Empty, "nothing is taken meanwhile");
+                kit.Net.DropConnection(HolderPeer);
+                kit.Pump();
+                Assert.That(client.Reconnecting, Is.False, "the match is ending: no return");
+            }
+            finally { Object.DestroyImmediate(curtain); }
+            client.Tick(20);
+            Assert.That(exits, Is.EqualTo(new[] { OnlineTurnCoordinator.HostRestoreFailedText }));
+        }
+
         [Test] public void LostConnectionKeepsTheMatch()
         {
             ClientOnly();

@@ -38,9 +38,13 @@ namespace Game.Setup
         internal static void FailLaunch(Exception exception, Game.Turns.GameTurnController turns)
             => Fail("Could not start the match: ", exception, turns);
         private static void Fail(string prefix, Exception exception, Game.Turns.GameTurnController turns)
+            => EndWithMessage(prefix + exception.Message, turns);
+        // The match ends and the main menu shows the message when it opens (MainMenuController reads SetupError); the
+        // caller loads the menu. Also the online match ended by its host (S11c).
+        internal static void EndWithMessage(string message, Game.Turns.GameTurnController turns)
         {
             MatchStateInventory.EndMatch(turns);
-            GameSession.SetupError = prefix + exception.Message;
+            GameSession.SetupError = message;
         }
     }
 }

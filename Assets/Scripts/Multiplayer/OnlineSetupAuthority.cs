@@ -28,6 +28,7 @@ namespace Game.Multiplayer
         public const string MismatchText = "Map generation mismatch";
         public const string LeftText = "A player left before the match started.";
         public const string HostLeftText = "The host left the match.";
+        public const string HostStoppedText = "The host stopped the match.";   // MatchAborted without a text
 
         private readonly HostSession host;          // null on a client
         private readonly ClientSession client;      // null on the host
@@ -205,7 +206,7 @@ namespace Game.Multiplayer
         {
             if (!IsActive) return;
             Debug.Log("[MP] The host aborted the match: " + msg.Text);
-            Abort(string.IsNullOrEmpty(msg.Text) ? "The host stopped the match." : msg.Text, tellOthers: false);
+            Abort(string.IsNullOrEmpty(msg.Text) ? HostStoppedText : msg.Text, tellOthers: false);
         }
 
         private void OnHostLeft()
