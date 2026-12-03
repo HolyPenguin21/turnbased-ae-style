@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Game.Core;
 using Game.Map;
 using Game.Multiplayer;
@@ -10,6 +11,7 @@ using Game.Players;
 using Game.Turns;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using static Game.EditorTests.TurnTestKit;
 
 namespace Game.EditorTests
@@ -124,10 +126,17 @@ namespace Game.EditorTests
         // The host's scene during b's turn: b is current, the host watches (as after the restore of b's snapshot).
         private GameTurnController RemoteTurnController(string name = "remote turn")
         {
+            GameTurnController turns = HostController(name, currentIndex: 1, mayAct: false);
+            Assert.That(turns.Phase, Is.EqualTo(StrategicTurnPhase.ExternalTurn));
+            return turns;
+        }
+
+        // A host scene bound to the coordinator, resumed on the given turn of the order a → b.
+        private GameTurnController HostController(string name, int currentIndex, bool mayAct)
+        {
             GameTurnController turns = BareController(name);
             objects.Add(turns.gameObject);
-            turns.ResumeGame(TurnState(new[] { "a", "b" }, 1), SnapshotPhase.Settled, mayAct: false);
-            Assert.That(turns.Phase, Is.EqualTo(StrategicTurnPhase.ExternalTurn));
+            turns.ResumeGame(TurnState(new[] { "a", "b" }, currentIndex), SnapshotPhase.Settled, mayAct);
             turns.TurnAuthority = coordinator;
             coordinator.Attach(turns);
             return turns;
@@ -215,6 +224,23 @@ namespace Game.EditorTests
             Assert.That(accepted[1].AcceptedCanonSeq, Is.EqualTo(accepted[0].AcceptedCanonSeq));
             Assert.That(snapshots.Applied.Count, Is.EqualTo(1), "applied once");
             Assert.That(Of<TurnStarted>(toHolder).Count, Is.EqualTo(starts), "concluded once");
+        }
+
+        // The next turn's own error (here: the controller is not on the remote turn) is logged as offline; it is not a
+        // failed restore — the accepted turn stays accepted and the match goes on.
+        [Test] public void ErrorAfterAcceptanceDoesNotAbort()
+        {
+            Grant();
+            HostController("not on the remote turn", currentIndex: 0, mayAct: true);
+            TurnSubmitted m = Submission(coordinator.Journal.Active);
+            Send(holder, m);
+            LogAssert.Expect(LogType.Exception, new Regex("Not the remote turn"));
+            Complete();
+            Assert.That(Of<TurnAccepted>(toHolder).Count, Is.EqualTo(1));
+            Assert.That(StateOf(m), Is.EqualTo(SubmissionState.Completed));
+            Assert.That(coordinator.Journal.Active, Is.Null);
+            Assert.That(Of<MatchAborted>(toStranger), Is.Empty, "not aborted");
+            Assert.That(coordinator.IsDisposed, Is.False);
         }
 
         [Test] public void JournalKeepsAnswerAfterClose()

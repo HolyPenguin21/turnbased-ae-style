@@ -272,7 +272,7 @@ namespace Game.Multiplayer
                 EliminatedBefore = start.Players.Where(p => p.IsEliminated).Select(p => p.PlayerId).ToArray(),
                 PlayerIds = start.Players.Select(p => p.PlayerId).ToArray(),
             });
-            NetPeerId holder = PeerOfPlayer(playerId);
+            NetPeerId holder = NetMatchContext.PeerOf(playerId);
             host.SendTo(holder, LeaseOf(lease));
             host.Broadcast(new CanonUpdate { Envelope = e.ToDto() }, holder);
             Debug.Log("[MP] Lease " + lease.LeaseId + " granted to " + playerId + " on canon " + e.CanonSeq);
@@ -291,7 +291,7 @@ namespace Game.Multiplayer
                 return;
             }
             LeaseRecord lease = journal.Active;
-            NetPeerId holder = lease != null ? PeerOfPlayer(lease.PlayerId) : NetPeerId.None;
+            NetPeerId holder = lease != null ? NetMatchContext.PeerOf(lease.PlayerId) : NetPeerId.None;
             if (lease == null || m.LeaseId != lease.LeaseId)
             { host.SendTo(from, Refusal(m, LeaseRejectReason.WrongLease, "No such active lease.")); return; }
             if (from != holder)
@@ -337,10 +337,7 @@ namespace Game.Multiplayer
                     };
                     journal.SetSubmission(ctx.Msg.LeaseId, ctx.Msg.SubmissionId, SubmissionState.Accepted, accepted);
                     Answer(ctx, accepted);
-                    // The restored world's player, not one from before the reload.
-                    PlayerSetupData player = NetMatchContext.FindPlayer(ctx.PlayerId);
-                    if (turns == null) Debug.LogError("[MP] No turn controller to conclude the turn of " + ctx.PlayerId);
-                    else if (turns.ConcludeRemoteTurn(player, ctx.Lease.EliminatedBefore)) turns.AdvanceAfterRemoteTurn();
+                    ConcludeAndAdvance(ctx);
                     journal.SetSubmission(ctx.Msg.LeaseId, ctx.Msg.SubmissionId, SubmissionState.Completed, accepted);
                     journal.Close(ctx.Lease.LeaseId);
                     break;
@@ -349,7 +346,7 @@ namespace Game.Multiplayer
                     // The host's world is on the new start canon: only now the holder gets the lease. A lease withdrawn
                     // meanwhile (S18a, S18b) is not sent.
                     if (!ReferenceEquals(journal.Active, ctx.Lease)) return;
-                    host.SendTo(PeerOfPlayer(ctx.PlayerId), LeaseOf(ctx.Lease));
+                    host.SendTo(NetMatchContext.PeerOf(ctx.PlayerId), LeaseOf(ctx.Lease));
                     Debug.Log("[MP] Lease " + ctx.Lease.LeaseId + " regranted to " + ctx.PlayerId);
                     break;
                 default:
@@ -358,12 +355,27 @@ namespace Game.Multiplayer
             }
         }
 
+        // The accepted turn ends the way every turn ends and the next one starts. This runs inside the scene's restore
+        // (OnRestoreCompleted): an error of the next turn is the game's own, as offline, and must not read as a failed
+        // restore (that would abort the match after the turn was already accepted).
+        private void ConcludeAndAdvance(HostRestoreContext ctx)
+        {
+            if (turns == null) { Debug.LogError("[MP] No turn controller to conclude the turn of " + ctx.PlayerId); return; }
+            try
+            {
+                // The restored world's player, not one from before the reload.
+                PlayerSetupData player = NetMatchContext.FindPlayer(ctx.PlayerId);
+                if (turns.ConcludeRemoteTurn(player, ctx.Lease.EliminatedBefore)) turns.AdvanceAfterRemoteTurn();
+            }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
         // The holder's submission on the active lease failed its checks: recorded, refused, and the turn is granted again.
         private void Reject(LeaseRecord lease, TurnSubmitted m, LeaseRejectReason reason, string text)
         {
             TurnRejected answer = Refusal(m, reason, text);
             journal.SetSubmission(m.LeaseId, m.SubmissionId, SubmissionState.Rejected, answer);
-            host.SendTo(PeerOfPlayer(lease.PlayerId), answer);
+            host.SendTo(NetMatchContext.PeerOf(lease.PlayerId), answer);
             Debug.LogWarning("[MP] Turn of " + lease.PlayerId + " rejected: " + reason + " (" + text + ")");
             RegrantLease(lease);
         }
@@ -394,7 +406,7 @@ namespace Game.Multiplayer
         {
             if (disposed) return;
             LeaseRecord lease = journal.Active;
-            if (lease != null && from == PeerOfPlayer(lease.PlayerId))
+            if (lease != null && from == NetMatchContext.PeerOf(lease.PlayerId))
             {
                 // The holder lost its lease's world: a new lease carries the start canon. While the host restores (a
                 // submission being applied, a regrant) the holder gets its answer when that restore ends.
@@ -414,7 +426,7 @@ namespace Game.Multiplayer
         // The answer to the holder and to every repeat that waited while the submission was Applying.
         private void Answer(HostRestoreContext ctx, INetMessage answer)
         {
-            host.SendTo(PeerOfPlayer(ctx.PlayerId), answer);
+            host.SendTo(NetMatchContext.PeerOf(ctx.PlayerId), answer);
             var key = (ctx.Msg.LeaseId, ctx.Msg.SubmissionId);
             if (!waiting.TryGetValue(key, out List<NetPeerId> peers)) return;
             waiting.Remove(key);
@@ -429,8 +441,6 @@ namespace Game.Multiplayer
             LeaseId = lease.LeaseId, BaseCanonSeq = lease.BaseCanonSeq, DeadlineUtcMs = 0 /* S18a */,
             Envelope = lease.StartCanon.ToDto(),
         };
-
-        private static NetPeerId PeerOfPlayer(string playerId) => NetMatchContext.PeerOf(NetMatchContext.FindPlayer(playerId));
 
         private static string NewId() => Guid.NewGuid().ToString("N");
 

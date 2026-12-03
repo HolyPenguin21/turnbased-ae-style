@@ -38,8 +38,11 @@ namespace Game.Multiplayer
             TurnAuthoritySlot.Set(coordinator);
         }
 
-        public static NetPeerId PeerOf(PlayerSetupData player) =>
-            player?.PlayerId != null && peersByPlayer.TryGetValue(player.PlayerId, out NetPeerId peer) ? peer : NetPeerId.None;
+        public static NetPeerId PeerOf(PlayerSetupData player) => PeerOf(player?.PlayerId);
+
+        // By id: the connection does not depend on the player objects a restore replaces.
+        public static NetPeerId PeerOf(string playerId) =>
+            playerId != null && peersByPlayer.TryGetValue(playerId, out NetPeerId peer) ? peer : NetPeerId.None;
 
         public static PlayerSetupData PlayerOf(NetPeerId peer)
         {

@@ -73,7 +73,7 @@ namespace Game.Multiplayer
         }
 
         public bool IncludeCollectionRewardEvents => false;   // MP-D12
-        public bool IsLocal(PlayerSetupData player) => player != null && player.IsLocalHuman;
+        public bool IsLocal(PlayerSetupData player) => PlayerControlRules.IsDecidedHere(player);
         public bool DecidesPlacements => host != null;
         public bool StartsMatch => host != null;
         internal bool IsActive => !finished && ReferenceEquals(CitadelSetupController.AuthorityOverride, this);
@@ -106,7 +106,7 @@ namespace Game.Multiplayer
             var hexes = new HexDto[validHexes?.Count ?? 0];
             for (int i = 0; i < hexes.Length; i++) hexes[i] = new HexDto(validHexes[i].Q, validHexes[i].R);
             host.Broadcast(new PlacementTurn { PlayerId = player.PlayerId, ValidHexes = hexes });
-            if (player.IsLocalHuman) HidePopup();
+            if (IsLocal(player)) HidePopup();
             else ShowPopup(player, PlacingText);
         }
 
@@ -185,7 +185,7 @@ namespace Game.Multiplayer
         {
             PlayerSetupData player = NetMatchContext.FindPlayer(msg.PlayerId);
             if (player == null) { Debug.LogWarning("[MP] Placement turn of unknown player " + msg.PlayerId); return; }
-            if (!player.IsLocalHuman) { ShowPopup(player, PlacingText); return; }
+            if (!IsLocal(player)) { ShowPopup(player, PlacingText); return; }
             HidePopup();
             var hexes = new List<HexCoord>();
             foreach (HexDto hex in msg.ValidHexes ?? Array.Empty<HexDto>()) hexes.Add(new HexCoord(hex.Q, hex.R));

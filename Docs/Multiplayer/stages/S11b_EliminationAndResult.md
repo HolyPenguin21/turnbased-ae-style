@@ -136,6 +136,9 @@ internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig conf
    ConcludeRemoteTurn(...)  → OnMatchFinished → finished = MatchFinished{…}; Broadcast(finished)   (шаг 6)
    journal.SetSubmission(..., Completed, accepted); journal.Close(...)   // подтверждение остаётся в журнале до конца матча
    ```
+   `ConcludeRemoteTurn`/`AdvanceAfterRemoteTurn` хост вызывает через `OnlineTurnCoordinator.ConcludeAndAdvance` (S11a,
+   перепроверка): ошибка следующего хода только логируется и не считается сбоем восстановления; записи `Completed`/`Close`
+   идут после неё в любом случае. Финальную ветку (`MatchFinished`) добавлять туда же.
    Подтверждение финальной сдачи живёт в журнале отправок (S11a: `Close` записи не удаляет): повтор того же `TurnSubmitted`
    после обрыва получает тот же `TurnAccepted` без повторного применения. Итог матча повторяется отдельно (шаг 6).
 6. **Рассылка итога и карты** (`OnlineTurnCoordinator`, хост). `OnPlayerEliminated` рассылает
