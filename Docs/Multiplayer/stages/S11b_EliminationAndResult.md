@@ -14,7 +14,7 @@
 | `Turns/GameTurnController.cs` | `OnBuildingDestroyed`, `EliminatePlayer`, `PresentFinishedMatch` и общий режим просмотра на фазе `Finished` |
 | `Turns/StrategicTurnEffects.cs:41–49` | `Eliminate`: флаг, `DestroyFacilitiesOf`, `ReleasePrisoners` |
 | `Combat/ExplosionAttack.cs:290–320` | `Complete` → `BuildingRegistry.Unregister` при разрушении (комментарий: «can finish the match») |
-| `Saves/MatchSaveCodec.cs:68–96, 152–191` | самопроверка `Decode` в `Capture`; `living.Length < 2` → исключение |
+| `Saves/MatchSaveCodec.cs:77–109, 172–230` | самопроверка `Decode` в `Capture`; `living.Length < 2` → исключение (210–212) |
 | `Saves/MatchFileRestoreSource.cs:24–29` | валидация в конструкторе |
 | `Protocol.md` §3.4 п. 5–6, §3.10 | правила |
 
@@ -33,6 +33,11 @@
 | `Saves/MatchSaveCodec.cs`, `Saves/MatchFileRestoreSource.cs` | проверка `FinalTurnSubmission` и `FinalReview` во всех путях захвата и применения |
 | `Setup/MatchRestoreCoordinator.cs`, `Turns/GameTurnController.Persistence.cs` | восстановление финальной карты без запуска хода |
 | `Multiplayer/MatchSnapshotService.cs`, `TurnLeaseRules.cs`, `OnlineTurnCoordinator.cs` | финальная сдача, рассылка итога |
+| `Core/GameSession.Restore.cs` | режим проверки в `TryPrepareRestore`/`ValidateRestore`, режим подготовленного восстановления для `RestorePending` (ответ владельца 2026-12-03) |
+| `Turns/GameTurnState.cs` | проверка хода с режимом: выбывший действующий (`FinalTurnSubmission`), финал без действующего (`FinalReview`) (ответ владельца) |
+| `Setup/MatchSaveEligibility.cs` | условия захвата финальной сдачи и финальной карты (ответ владельца) |
+| `Saves/MatchSaveApplication.cs` | `CaptureScene` с режимом проверки (ответ владельца) |
+| `Net/Core/NetMessages.cs` | регистрация `PlayerEliminated`, `MatchFinished` |
 ### Запрещено трогать
 `StrategicTurnEffects.Eliminate` (правила выбывания), `ExplosionAttack`, награды (S20).
 
@@ -67,6 +72,24 @@ internal static IMatchRestoreSource Decode(byte[] bytes, GameConfig config, Matc
 internal static MatchWorldGraph ValidateData(MatchSaveData data, GameConfig config, MatchSaveValidation validation = MatchSaveValidation.Settled);
 ```
 `MatchFileRestoreSource(MatchSaveData data, GameConfig config, MatchSaveValidation validation = MatchSaveValidation.Settled)`.
+
+### Уточнения плана (ответы владельца 2026-12-03, до начала шагов)
+- **Границы.** Режим проверки по плану доходил только до `MatchFileRestoreSource`. В коде путь восстановления и захвата
+  проверяет ход ещё в трёх местах вне §2: `GameSession.ValidateRestore` (живой текущий человек через
+  `GameTurnState.ValidateHumanTurn`, «не все люди выбыли»), `GameTurnState.ValidateHumanTurn` (в `ValidateData` и
+  `ResumeGame`), `MatchSaveEligibility` (захват отвергает `GameOver` и выбывшего текущего). Без них финал с выбывшим
+  арендатором и финальная карта при победе AI, ничьей или без текущего хода падают до загрузки, а `TryPrepareRestore` не
+  передаёт режим в `MatchRestoreCoordinator`. В §2 добавлены `Core/GameSession.Restore.cs`, `Turns/GameTurnState.cs`,
+  `Setup/MatchSaveEligibility.cs`, `Saves/MatchSaveApplication.cs` (`CaptureScene` с режимом) и регистрация сообщений
+  `Net/Core/NetMessages.cs`. Формат сейва и `MatchSaveSchema.Hash` не меняются; режим по умолчанию (`Settled`) — прежние правила.
+- **Арендатор выбыл, а живых соперников ≥ 2** (матч 3–4 игрока; реакция на его машине уничтожила его цитадель). Обычная
+  сдача невозможна (живой текущий игрок — условие `Settled`), ход завис бы. Решение: как финал — команды закрываются,
+  `RequestAutoSubmit(final: true)`, захват и приём в режиме `FinalTurnSubmission` (допускает выбывшего действующего).
+  `TurnSubmitted.Final` означает «сдача в режиме `FinalTurnSubmission`»: последний ход матча **или** ход, в котором выбыл сам
+  арендатор. Критерий §7 «`FinalTurnSubmission` только в `RequestAutoSubmit(final:true)` и приёме этой отправки» сохраняется;
+  `TurnLeaseRules.Validate` для `Final` допускает либо 0/1 живых при ≥ 2 в каноне начала хода, либо новое выбывание самого
+  арендатора. Такая сдача каноном тоже не становится (`AcceptedCanonSeq = 0`): снимок с выбывшим текущим отклонила бы
+  проверка `Settled` у вернувшегося; матч продолжается обычным `AdvanceAfterRemoteTurn`.
 
 ## 4. Шаги
 1. **Разделить применение и объявление выбывания.** Офлайн вызовы идут подряд; хост после приёма клиентского
