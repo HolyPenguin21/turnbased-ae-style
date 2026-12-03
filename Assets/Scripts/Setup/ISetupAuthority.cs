@@ -29,6 +29,11 @@ namespace Game.Setup
         void OnPlacementDone(PlayerSetupData player, HexCoord hex);
         // Every citadel is placed and the map content is generated.
         void OnPlacementsFinished();
+        // A launch step failed on this machine. Online: the launch stops for every machine (the host tells the others,
+        // a client says goodbye, the session and the platform lobby close) and ends here through
+        // setup.AbortLaunch(error); true. Offline, or once the online launch was already stopped: false, the caller
+        // ends the launch itself.
+        bool TryAbortLaunch(CitadelSetupController setup, Exception error);
     }
 
     // Single player, hotseat and campaign: every placement is decided here, as before S09.
@@ -44,5 +49,6 @@ namespace Game.Setup
             throw new InvalidOperationException("Offline placements are decided on this machine.");
         public void OnPlacementDone(PlayerSetupData player, HexCoord hex) { }
         public void OnPlacementsFinished() { }
+        public bool TryAbortLaunch(CitadelSetupController setup, Exception error) => false;
     }
 }

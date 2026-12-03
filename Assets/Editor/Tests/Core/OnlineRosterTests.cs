@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Game.Cards;
 using Game.Core;
 using Game.Map;
@@ -132,6 +133,49 @@ namespace Game.EditorTests
             kit.Pump();
             Assert.That(begun, Is.EqualTo(1), "a different map never starts the placement");
             Assert.That(aborted?.Text, Is.EqualTo(OnlineSetupAuthority.MismatchText));
+        }
+
+        // A placement step that fails online stops the launch for every machine (S09 gap, closed in S11c): the host
+        // tells the clients the match stopped on its error, a client says goodbye; this machine ends with its error.
+        [Test] public void FailedSetupStepStopsTheLaunchForEveryone()
+        {
+            var kit = new SessionTestKit();
+            ClientSession a = kit.Join(2);
+            MatchAborted aborted = null;
+            a.Subscribe<MatchAborted>((m, _) => aborted = m);
+            FailSetupStep(new OnlineSetupAuthority(kit.Host, null, "m", "h", new[] { new NetPeerId(2) }), "host boom");
+            kit.Pump();
+            Assert.That(aborted?.Reason, Is.EqualTo(AbortReason.Error), "the clients are told");
+            Assert.That(aborted?.Text, Is.EqualTo("host boom"));
+            Assert.That(GameSession.SetupError, Is.EqualTo("Could not start the match: host boom"));
+            Assert.That(CitadelSetupController.AuthorityOverride, Is.Null, "the launch ended here");
+
+            NetPeerId left = NetPeerId.None;
+            kit.Host.MemberLeft += peer => left = peer;
+            FailSetupStep(new OnlineSetupAuthority(null, a, "m", "h", null), "client boom");
+            kit.Pump();
+            Assert.That(left, Is.EqualTo(new NetPeerId(2)), "the client said goodbye");
+            Assert.That(GameSession.SetupError, Is.EqualTo("Could not start the match: client boom"));
+        }
+
+        // The controller's own guard around a step, as a network message or the intro calls it. Loading the menu
+        // scene is play-mode only: EditMode refuses it after everything else ran.
+        private static void FailSetupStep(OnlineSetupAuthority authority, string error)
+        {
+            CitadelSetupController.AuthorityOverride = authority;
+            var root = new GameObject("setup");
+            try
+            {
+                var setup = root.AddComponent<CitadelSetupController>();
+                typeof(CitadelSetupController).GetField("setupAuthority", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .SetValue(setup, authority);
+                MethodInfo guarded = typeof(CitadelSetupController).GetMethod("Guarded", BindingFlags.NonPublic | BindingFlags.Instance);
+                LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex(error));
+                Action step = () => throw new InvalidOperationException(error);
+                try { guarded.Invoke(setup, new object[] { step }); }
+                catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
     }
 }

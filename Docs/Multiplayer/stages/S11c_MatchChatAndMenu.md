@@ -86,6 +86,19 @@
     `SetAiObserverMenuHold`: онлайн `_aiObserverMatch` всегда false (есть локальный человек) — условие этапа только
     страховка.
 
+### Сбой шага расстановки онлайн (после S11c, решение владельца 2026-12-03) — снимает строку «Временное» S09
+- `ISetupAuthority.TryAbortLaunch(setup, error)`: офлайн — false (поведение прежнее); онлайн — `OnlineSetupAuthority.Abort`
+  с `tellOthers`: хост рассылает `MatchAborted(Error, текст ошибки)`, клиент прощается, сессия и лобби платформы
+  закрываются (`EndSessionAndLeaveLobby`), затем эта машина уходит в меню с исходным исключением (`AbortLaunch(error)`;
+  `finally` — даже если закрытие сессии упало).
+- Все места «шаг упал → меню» в `CitadelSetupController` (генерация до интро, `Guarded`, подтверждение хекса,
+  `FinishAllPlacements`) сведены в `FailLaunchStep`; `AbortLaunch(string)` → `AbortLaunch(Exception)` (стек исходной
+  ошибки в логе). Действует и после `OnPlacementsFinished`: хост, у которого упал первый ход (`BeginGame`), останавливает
+  клиентов, ждущих его канон (их координатор отвечает на `MatchAborted`); после конца запуска (`ClearMatch` снял
+  override) — false.
+- Тест `OnlineRosterTests.FailedSetupStepStopsTheLaunchForEveryone` (через `Guarded` контроллера; без исправления
+  клиенты ничего не получают).
+
 ## 4. Шаги
 1. **Чат в матче.** После загрузки сцены Game в онлайне: найти `ChatPanelUI` в сцене (`FindFirstObjectByType<ChatPanelUI>()`,
    null → лог и пропуск), `ChatBridge.Service.SetChannel(ChatChannel.Match)`, `Bind(service, peer => NetMatchContext.PlayerOf(peer)?.ColorIndex)`.
