@@ -35,8 +35,13 @@ namespace Game.UI
         internal static string Description(CardDefinition card, IUnitDetailStyle config, int owned)
         {
             if (card == null) return string.Empty;
+            if (card.cardType == CardType.Equipment)
+            {
+                string challenge = $"Challenge: {card.fate}";
+                string description = EquipmentCardText.Description(card, config);
+                return string.IsNullOrEmpty(description) ? challenge : challenge + "\n" + description;
+            }
             string text = string.Empty;
-            if (card.cardType == CardType.Equipment) return text + EquipmentCardText.Description(card, config);
             if (card.cardType == CardType.Unit || card.cardType == CardType.Hero)
             {
                 var unit = UnitData.CreateProjection();

@@ -63,7 +63,7 @@ namespace Game.EditorTests
 
             var mobilityHarness = Gear("Mobility Harness");
             Assert.That(EquipmentCardText.CardFace(mobilityHarness, null), Is.EqualTo("Infantry, Hero"));
-            Assert.That(EquipmentCardText.Description(mobilityHarness, null), Does.Contain("\nInfantry, Hero\n"));
+            Assert.That(EquipmentCardText.Description(mobilityHarness, null), Does.StartWith("Infantry, Hero\n"));
         }
 
         [Test]
@@ -367,8 +367,8 @@ namespace Game.EditorTests
                     { Assert.That(catalog.ResolveResult(c).cardType, Is.EqualTo(CardType.Unit)); continue; }
                     var preview = EquipmentCardText.Description(c, null);
                     var lines = preview.Split('\n');
-                    Assert.That(lines.Length, Is.GreaterThan(1), c.displayName);
-                    Assert.That(lines[1].Split(new[] { ", " }, StringSplitOptions.None), Has.No.Member("Unit"), c.displayName);
+                    Assert.That(lines[0], Is.Not.Empty, c.displayName);
+                    Assert.That(lines[0].Split(new[] { ", " }, StringSplitOptions.None), Has.No.Member("Unit"), c.displayName);
                     Assert.That(preview, Does.Not.Contain("required"), c.displayName);
                 }
             }
