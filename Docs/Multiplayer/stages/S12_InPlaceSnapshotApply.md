@@ -42,8 +42,14 @@
 | `Aviation/AviationCombatPresenter.cs` | `CancelForExit` |
 | `Setup/MatchRestoreCoordinator.cs` | вынести `RestoreInto` |
 | `Multiplayer/MatchSnapshotService.cs` | по умолчанию `ApplyInPlace` |
+| `Map/PlayerRootRegistry.cs` | (ответ владельца 2026-12-03, стоп-условие §9) `internal` выдача зарегистрированных корней: `RestoreWorld` создаёт объект `PlayerRoot` на каждого игрока и нейтрала, при перезагрузке их уничтожает выгрузка сцены; на месте `MatchSnapshotApplier` забирает корни до сброса и уничтожает их после `ResetForNewMatch` (`AiMatchStats.EndMatch` ещё читает их). `Clear` не меняется |
 Визуалы построек (`BuildingData.Visual`) уничтожает `HexSelectionController` при сбросе — до `MatchStateInventory.ResetForNewMatch`
 (пока реестр построек ещё заполнен).
+Сверка с кодом (2026-12-03): у `AviationCombatPresenter` нет `CancelForExit` — отмена называется `CancelPendingOperations` (строка 39);
+стрелка хода одна, её владелец — `HexSelectionController` (`_pathArrow`, `HidePathPreview`): `MoveArrowMarker.cs` не меняется, стрелку
+скрывает сброс `HexSelectionController`. `GameSession.Generation++` делает только `InitializeWorld`, и он сбрасывает мир на той же сцене
+лишь в стадии `Prepared` — поэтому на месте `ResetForNewMatch` идёт через `GameSession.InitializeWorld` **после**
+`TryPrepareRestore` (тот же порядок, что при перезагрузке: подготовка → `Awake` сцены → `InitializeWorld` → `ConfigureWorld` → восстановление).
 ### Запрещено трогать
 `FogOfWarController` (туман создаётся один раз и перечитывает видимость по `TurnStateChanged`), камеру, чат, сессию,
 `NetMatchContext`, формат сейва.
