@@ -375,14 +375,7 @@ namespace Game.UI
                 && card.cardType != CardType.Equipment)
                 sb.AppendLine("Blueprint: unlimited production");
 
-            // The upcoming Research/Production Challenge's difficulty — the SAME value the
-            // Challenge itself uses as the card's fixed defender successes (see
-            // BattleAttackPopupUI.BeginResearchProduction: Mathf.Max(0, card.fate)). Read
-            // straight from CardDefinition.fate so UI and gameplay can never drift; shown up
-            // front, before the stat/effect block, so it's visible before Create is pressed.
-            // One line here covers both Research and Production (shared DescribeCard) and every
-            // card type, Equipment included.
-            sb.AppendLine($"Difficulty: {Mathf.Max(0, card.fate)}");
+            sb.AppendLine($"Difficulty: {ResearchProductionSystem.RequiredSuccesses(card)}");
 
             switch (card.cardType)
             {

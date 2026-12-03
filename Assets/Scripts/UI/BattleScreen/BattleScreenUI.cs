@@ -318,6 +318,7 @@ namespace Game.UI
 
         private void Update()
         {
+            UpdateDamageFlashes();
             RetireFinishedAttackEffects();
             if (_idleTimer < 0f || _idleNudgeShown)
                 return;

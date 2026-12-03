@@ -93,11 +93,9 @@ namespace Game.UI
             return Compatibility(equip.equipment, equip.attachmentSlot == AttachmentSlot.Mutator);
         }
 
-        // The result detail has no stat badges, so include the complete existing effect summary.
-        // The first line is the production difficulty (CardDefinition.fate, see its comment).
+        // Detail panels without stat badges show the full effect summary.
         public static string Description(CardDefinition equip, IAbilityText config)
-            => equip == null ? string.Empty
-                : Join($"Challenge: {equip.fate}", AttachmentTargets(equip), EffectSummary(equip, config));
+            => equip == null ? string.Empty : Join(AttachmentTargets(equip), EffectSummary(equip, config));
 
         // The equipment's face once it is already attached to a host (shown over the host card
         // while its equipment button is held) — the same face as the free card (CardFace).

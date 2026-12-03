@@ -22,7 +22,7 @@ namespace Game.EditorTests
             // Both card faces and the detail panel show the same compatibility line.
             Assert.That(EquipmentCardText.CardFace(card, null), Is.EqualTo(expected));
             Assert.That(EquipmentCardText.AttachedCardFace(card, null), Is.EqualTo(expected));
-            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Challenge: 0\n" + expected));
+            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo(expected));
         }
 
         [Test]
@@ -36,11 +36,11 @@ namespace Game.EditorTests
             foreach (var slot in new[] { AttachmentSlot.Equipment, AttachmentSlot.Mutator })
             {
                 card.attachmentSlot = slot;
-                Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Challenge: 0\nBio, Infantry"));
+                Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Bio, Infantry"));
             }
             card.equipment.hostTypeTags = new List<UnitTypeTag> { UnitTypeTag.Armored, UnitTypeTag.Vehicle };
             card.attachmentSlot = AttachmentSlot.Equipment;
-            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Challenge: 0\nArmored, Vehicle"));
+            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Armored, Vehicle"));
         }
 
         [Test]
@@ -65,10 +65,10 @@ namespace Game.EditorTests
             var card = new CardDefinition { equipment = grant };
             Assert.That(EquipmentCardText.AttachTargets(grant), Is.Empty);
             Assert.That(EquipmentCardText.CardFace(card, null), Is.Empty);
-            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Challenge: 0"));
+            Assert.That(EquipmentCardText.Description(card, null), Is.Empty);
             grant.addAbilities.Add(UnitAbilities.ShockAttack);
             Assert.That(EquipmentCardText.CardFace(card, null), Is.EqualTo("Shock Attack"));
-            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Challenge: 0\nShock Attack"));
+            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Shock Attack"));
         }
 
         [TestCase(EquipmentHostKind.Unit, "Bio")]
@@ -78,7 +78,7 @@ namespace Game.EditorTests
             var card = new CardDefinition { attachmentSlot = AttachmentSlot.Mutator,
                 equipment = new EquipmentGrant { hostKinds = new List<EquipmentHostKind> { kind } } };
             Assert.That(EquipmentCardText.CardFace(card, null), Is.EqualTo(expected));
-            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo("Challenge: 0\n" + expected));
+            Assert.That(EquipmentCardText.Description(card, null), Is.EqualTo(expected));
         }
 
         [Test]
