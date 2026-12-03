@@ -26,7 +26,7 @@ namespace Game.EditorTests
             client = kit.Join(2);
             NetMatchContext.Begin(OnlineTurnTestKit.MatchId, "b", null, isHost: false);
             applied.Clear();
-            coordinator = new OnlineTurnCoordinator(null, client, (e, mayAct) => applied.Add(e.CanonSeq));
+            coordinator = new OnlineTurnCoordinator(null, client, new FakeMatchSnapshots((e, mayAct) => applied.Add(e.CanonSeq)));
             NetMatchContext.UseTurnCoordinator(coordinator);
         }
 

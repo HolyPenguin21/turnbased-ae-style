@@ -60,14 +60,13 @@ namespace Game.EditorTests
             Assert.Throws<InvalidOperationException>(() => MatchSnapshotService.ReserveCanonSeq(), "a client never numbers");
         }
 
-        // The host's own human turn start is the only publication of this stage; other turns publish nothing yet (S11a).
-        [Test] public void OnlyTheHostsOwnHumanTurnPublishes()
+        // Only a human's turn start publishes (the host's own: a canon; a remote human's: a lease, TurnLeaseTests).
+        [Test] public void AnAiTurnPublishesNothing()
         {
             var coordinator = new OnlineTurnCoordinator(kit.Host, null);
             NetMatchContext.UseTurnCoordinator(coordinator);
             var received = new List<long>();
             client.Subscribe<CanonUpdate>((m, from) => received.Add(m.Envelope.CanonSeq));
-            coordinator.OnHumanTurnStarting(new PlayerSetupData { PlayerId = "b", Control = PlayerControl.RemoteHuman });
             coordinator.OnHumanTurnStarting(new PlayerSetupData { PlayerId = "c", Control = PlayerControl.Ai });
             kit.Pump();
             Assert.That(received, Is.Empty);

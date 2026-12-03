@@ -784,6 +784,7 @@ namespace Game.Turns
                 if (popupPanel != null && !_aiObserverMatch)
                     popupPanel.ShowForOther(null);
                 TurnStateChanged?.Invoke();
+                TurnAuthority?.OnTurnStarted(null);
                 StartCoroutine(PassAfterDelay(BeginNewTurn));
                 return;
             }
@@ -794,33 +795,44 @@ namespace Game.Turns
             if (_gameOver) return;
             if (player.IsEliminated) { BeginPlayerTurn(index + 1); return; }
 
-            if (player.Control == PlayerControl.RemoteHuman)
-                throw new NotSupportedException("A remote player's turn needs the network layer.");
             CurrentPlayer = player;
             StrategicTurnEffects.BeginPlayer(player);
             // Hotseat: the next human's fog is applied only AFTER their curtain is confirmed
             // (risk P3); until then the previous picture stays on screen.
             bool handoff = player.IsHuman && IsHotseat;
-            if (!handoff && (player.IsHuman || debugWatchAiTurns || _aiObserverMatch))
+            // Online the picture is always this machine's player (ResumeGame, the setup's viewer); the AI-watching
+            // debug views stay offline.
+            bool online = LocalSeat.IsOnline;
+            bool watchAi = !online && (debugWatchAiTurns || _aiObserverMatch);
+            if (!online && !handoff && (player.IsHuman || watchAi))
                 VisionSystem.CurrentViewer = player;
             TurnStateChanged?.Invoke();
 
             if (player.IsHuman)
             {
                 Phase=StrategicTurnPhase.AwaitingConfirmation;
-                // Online the host publishes this turn's start here, before the popup opens its decision (S10b).
+                // Online the host publishes this turn's start here, before the popup opens its decision (S10b); for a
+                // remote human it grants the lease (S11a).
                 TurnAuthority?.OnHumanTurnStarting(player);
-                PresentHumanTurnStart(player);
+                TurnAuthority?.OnTurnStarted(player);
+                if (player.Control == PlayerControl.RemoteHuman)
+                {
+                    // The turn is played at the lease holder's machine; the host waits for its submission.
+                    Phase=StrategicTurnPhase.ExternalTurn;
+                    if (popupPanel != null) popupPanel.ShowForOther(player, "Waiting for the turn…");
+                }
+                else PresentHumanTurnStart(player);
             }
             else
             {
                 Phase=StrategicTurnPhase.ExternalTurn;
+                TurnAuthority?.OnTurnStarted(player);
                 StealthSystem.TakeDetectionNotices(player);
                 if (popupPanel != null && !_aiObserverMatch)
                     popupPanel.ShowForOther(player);
-                if ((debugWatchAiTurns || _aiObserverMatch) && cardHand != null)
+                if (watchAi && cardHand != null)
                     cardHand.ShowAiHandDebug(AiHandRegistry.GetOrCreate(player, cardHand.StartingDeckCatalog, cardHand.StartingHandSize));
-                if (debugWatchAiTurns || _aiObserverMatch)
+                if (watchAi)
                     resourceBar?.ShowRootDebug(PlayerRootRegistry.FindFor(player));
                 AiTurnContext ctx = AiTurnContext.From(cameraController, map, hexSelectionController,
                     cardHand, aiStepDelay, gameConfig, TurnNumber,
@@ -979,7 +991,35 @@ namespace Game.Turns
             if (events != null && endTurnButton != null && events.currentSelectedGameObject == endTurnButton.gameObject)
                 events.SetSelectedGameObject(null);
             Game.UI.TutorialHintController.Complete(Game.UI.TutorialHintId.EndTurn);
+            // Online client with a lease: the turn goes to the host, which ends it (S11a). The host and offline end it here.
+            string reason = null;
+            if (TurnAuthority != null && TurnAuthority.TrySubmitLocalTurn(CurrentPlayer, out reason))
+            {
+                TurnConfirmed = false; Phase=StrategicTurnPhase.ExternalTurn; RefreshEndTurnInteractable();
+                TurnStateChanged?.Invoke();   // the hand and panels close for the wait (map input needs TurnConfirmed)
+                if (popupPanel != null) popupPanel.ShowForOther(CurrentPlayer, "Ending turn…");
+                return;
+            }
+            if (reason != null) { if (popupPanel != null) popupPanel.ShowHint(reason); return; }
             AdvanceToNextPlayer();
+        }
+
+        // The turn a remote human handed in, after the host restored its snapshot (S11a; S11b adds the eliminations
+        // that happened at the lease holder's machine). false: the match is over.
+        internal bool ConcludeRemoteTurn(PlayerSetupData player, IReadOnlyCollection<string> eliminatedBefore)
+        {
+            if (CurrentPlayer != player || Phase != StrategicTurnPhase.ExternalTurn)
+                throw new InvalidOperationException("Not the remote turn.");
+            return !_gameOver;
+        }
+
+        // The one way a turn ends (S11a): a remote human's accepted turn goes through the same AdvanceToNextPlayer.
+        internal void AdvanceAfterRemoteTurn() => AdvanceToNextPlayer();
+
+        // Online client: the host announced another player's turn (TurnStarted, S11a); this world is the last canon.
+        internal void ShowOtherTurn(PlayerSetupData player)
+        {
+            if (popupPanel != null && !_gameOver) popupPanel.ShowForOther(player);
         }
 
         private void AdvanceToNextPlayer()
