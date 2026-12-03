@@ -59,8 +59,8 @@ namespace Game.Multiplayer
 
 ## 4. Шаги
 1. **Награды онлайн:** клиент и хост по `PlayerEliminated`/`MatchFinished` вызывают `OnOnlineEliminated/OnOnlineFinished`
-   для **своего** игрока → `PublishOutcome(result)`; дедупликация — `RewardService` по `matchId`. В `ConcludeElimination`
-   онлайн-ветка заменяет «награды выключены» (S11b) на этот путь (одна точка для хоста и клиента — обработчик сообщения;
+   для **своего** игрока → `PublishOutcome(result)`; дедупликация — `RewardService` по `matchId`. Отключение S11b —
+   первая строка `GameTurnController.PublishOutcome` (`if (LocalSeat.IsOnline) return;`): онлайн-ветка заменяет его на этот путь (одна точка для хоста и клиента — обработчик сообщения;
    хост вызывает обработчик для себя же).
 2. **Экран награды у выбывшего** (`CollectionRewardUI`): онлайн `returnToMenu` не завершает матч для других; кнопки «Watch»
    (остаться наблюдателем: туман — свой последний; Q2 по умолчанию) и «Leave» (`MultiplayerServices.Shutdown` → меню).
