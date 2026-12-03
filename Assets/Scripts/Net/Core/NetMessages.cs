@@ -37,6 +37,8 @@ namespace Game.Net
             codec.Register(NetMessageType.ChatBroadcast, ChatBroadcast.Read);
             codec.Register(NetMessageType.ChatHistory, ChatHistory.Read);
             codec.Register(NetMessageType.MatchAborted, MatchAborted.Read);
+            codec.Register(NetMessageType.PlayerEliminated, PlayerEliminated.Read);
+            codec.Register(NetMessageType.MatchFinished, MatchFinished.Read);
         }
     }
 }

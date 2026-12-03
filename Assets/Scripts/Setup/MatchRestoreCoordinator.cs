@@ -1,6 +1,7 @@
 using System;
 using Game.Core;
 using Game.Map;
+using Game.Saves;
 using Game.Turns;
 using UnityEngine;
 
@@ -20,7 +21,9 @@ namespace Game.Setup
             }
             var source = GameSession.PendingRestore ?? throw new InvalidOperationException("No saved match is prepared.");
             if (map == null || turns == null || selection == null) throw new ArgumentException("Saved match scene dependencies are missing.");
-            GameSession.ValidateRestore(source, config);
+            // CompleteRestore clears the pending resume values: read them first.
+            MatchSaveValidation validation = GameSession.PendingResumeValidation;
+            GameSession.ValidateRestore(source, config, validation);
             using (MatchRestoreScope.Begin())
             {
                 source.Identity.Reserve();
@@ -37,9 +40,10 @@ namespace Game.Setup
             }
             // One presentation bind after complete world+knowledge. This resumes a settled
             // turn rather than performing any of the new-game / new-round side effects.
-            // CompleteRestore clears the pending resume values: read them first.
+            // The online finished match's map (S11b) enters the finished view instead: no turn at all.
             SnapshotPhase phase = GameSession.PendingResumePhase;
-            turns.ResumeGame(source.Turn, phase, GameSession.PendingResumeMayAct);
+            if (validation == MatchSaveValidation.FinalReview) turns.ResumeFinished(source.Turn);
+            else turns.ResumeGame(source.Turn, phase, GameSession.PendingResumeMayAct, validation);
             selection.RefreshGrowthVisibility();
             GameSession.CompleteRestore(source);
             GameSession.MarkRunning();

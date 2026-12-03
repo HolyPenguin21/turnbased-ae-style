@@ -1,6 +1,6 @@
 namespace Game.Turns
 {
-    // The turn's extension point for an online match (Docs/Multiplayer, S10b, S11a; S11b fills it further). Offline the
+    // The turn's extension point for an online match (Docs/Multiplayer, S10b, S11a, S11b). Offline the
     // controller has none (TurnAuthority == null) and every call below is skipped.
     public interface ITurnAuthority
     {
@@ -14,6 +14,16 @@ namespace Game.Turns
         // false with a reason — refused for now; false without a reason — not a client lease (the host, offline): the
         // controller ends the turn itself (S11a).
         bool TrySubmitLocalTurn(Game.Players.PlayerSetupData player, out string reason);
+        // This machine is a client holding an active lease (S11b): an elimination at it stays in its world only.
+        bool IsLeaseHolderClient { get; }
+        // Hand the turn in as soon as the match can be saved (each frame of the authority's tick). final: with the relaxed
+        // check FinalTurnSubmission — the match ended at this machine or the holder itself fell (S11b); false: an ordinary
+        // hand-in (the turn timer, S18a).
+        void RequestAutoSubmit(bool final);
+        // Host only (S11b): an elimination was concluded (the network announces it).
+        void OnPlayerEliminated(Game.Players.PlayerSetupData player);
+        // Host only (S11b): the match has finished and its world is stable (PresentFinishedMatch); null winner = a draw.
+        void OnMatchFinished(Game.Players.PlayerSetupData winner);
         // Only from MatchRestoreCoordinator, AFTER GameSession.CompleteRestore and MarkRunning: the one point for work
         // that needs the fully restored match (S11a, S12, S19).
         void OnRestoreCompleted(SnapshotPhase phase);

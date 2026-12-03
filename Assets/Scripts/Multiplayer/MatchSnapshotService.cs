@@ -51,6 +51,7 @@ namespace Game.Multiplayer
         private static long lastSeq;          // host: the last reserved canon number
         private static long pendingSeq;       // the canon being applied; 0 = none
         private static long lastRejectedSeq;  // the last incoming canon that failed its checks (asked for once)
+        private static bool finalPending;     // the finished match's map is being applied (S11b; it has no canon number)
 
         // The last canon this machine applied; 0 = none yet. Set after a completed restore (EndApply), cleared with the
         // session (NetMatchContext.End).
@@ -62,8 +63,9 @@ namespace Game.Multiplayer
         // After OnRestoreCompleted of an applied canon; the argument is its number.
         public static event Action<long> CanonApplied;
 
-        // An apply was started (ApplyByReload) and neither OnRestoreCompleted nor OnRestoreFailed has come yet.
-        public static bool IsApplying => pendingSeq != 0;
+        // An apply was started (ApplyByReload, ApplyFinalByReload) and neither OnRestoreCompleted nor OnRestoreFailed has
+        // come yet.
+        public static bool IsApplying => pendingSeq != 0 || finalPending;
 
         // Host only: the next canon number; LastPublished does not change (a submitted turn becomes the canon only after
         // its restore, S11a).
@@ -104,7 +106,7 @@ namespace Game.Multiplayer
             if (result == AcceptResult.IgnoredDuplicate) return;
             if (result == AcceptResult.Rejected) { OnRejected(e, error, hostRollback); return; }
             BeginApply(e.CanonSeq);
-            if (!GameSession.TryPrepareRestore(source, config, out error, e.Phase, mayAct))
+            if (!GameSession.TryPrepareRestore(source, config, out error, e.Phase, mayAct, validation))
             {
                 ReportFailure(new InvalidOperationException(error));   // the scene is not loaded
                 return;
@@ -126,6 +128,13 @@ namespace Game.Multiplayer
             NetMatchContext.EndsWithSession = false;
         }
 
+        // The final map's apply starts (S11b): like BeginApply, without a canon number.
+        internal static void BeginApplyFinal()
+        {
+            finalPending = true;
+            NetMatchContext.EndsWithSession = false;
+        }
+
         // The end of an apply: no reload is in flight any more, so the online match ends with the session again (a later
         // exit through the menu must end it; owner's answer 2026-12-02). success: the canon is this machine's last applied
         // one (Max: a host's return to an older canon never lowers it) and CanonApplied. Failure leaves LastAppliedCanonSeq:
@@ -134,6 +143,7 @@ namespace Game.Multiplayer
         {
             long seq = pendingSeq;
             pendingSeq = 0;
+            finalPending = false;
             NetMatchContext.EndsWithSession = true;
             if (!success || seq == 0) return;
             LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, seq);
@@ -153,6 +163,7 @@ namespace Game.Multiplayer
             lastSeq = 0;
             pendingSeq = 0;
             lastRejectedSeq = 0;
+            finalPending = false;
             LastPublished = null;
             LastAppliedCanonSeq = 0;
         }
@@ -197,22 +208,25 @@ namespace Game.Multiplayer
         }
 
         // A snapshot of the match in the current scene with the current player's perspective. CanonSeq stays 0: only the
-        // host numbers canons (PublishCanon). VisionSystem.CurrentViewer is not changed.
-        public static MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId)
+        // host numbers canons (PublishCanon). VisionSystem.CurrentViewer is not changed. validation: Settled, or
+        // FinalTurnSubmission for a lease holder's relaxed hand-in (S11b).
+        public static MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId,
+            MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             // The scene owners of a slot save (MatchSaveApplication); the configuration is the turn controller's.
             var turns = SceneTurns() ?? throw new InvalidOperationException("There is no match scene to capture.");
             PlayerSetupData current = CurrentOf(turns);
-            return Pack(phase, leaseHolderPlayerId, current, MatchSaveApplication.CaptureScene(turns, phase, current));
+            return Pack(phase, leaseHolderPlayerId, current, MatchSaveApplication.CaptureScene(turns, phase, current, validation));
         }
 
         // Explicit owners: a world that is not the active scene (tests build one inactive).
         internal static MatchSnapshotEnvelope Capture(SnapshotPhase phase, string leaseHolderPlayerId, GameConfig config,
-            HexMap map, GameTurnController turns, HexSelectionController selection)
+            HexMap map, GameTurnController turns, HexSelectionController selection,
+            MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             PlayerSetupData current = CurrentOf(turns);
             return Pack(phase, leaseHolderPlayerId, current,
-                MatchSaveCodec.Capture(config, map, turns, selection, phase, perspective: current));
+                MatchSaveCodec.Capture(config, map, turns, selection, phase, perspective: current, validation));
         }
 
         private static PlayerSetupData CurrentOf(GameTurnController turns)
@@ -260,6 +274,91 @@ namespace Game.Multiplayer
             OnlineControlMapper.Apply(decoded.Players, NetMatchContext.LocalPlayerId);
             source = decoded;
             return AcceptResult.Accepted;   // LastAppliedCanonSeq moves only after the restore completes (EndApply)
+        }
+
+        // ---- The finished match's map (S11b, Protocol.md §3.10) ----
+
+        // Host: the finished world in the scene as the final map, saved with the given perspective (this machine's player;
+        // it may be eliminated and gives nobody a turn). Throws when the match has not finished.
+        public static FinalSnapshotDto CaptureFinal(PlayerSetupData perspective)
+        {
+            var turns = SceneTurns() ?? throw new InvalidOperationException("There is no match scene to capture.");
+            if (perspective == null) throw new ArgumentNullException(nameof(perspective));
+            return PackFinal(perspective, MatchSaveApplication.CaptureScene(turns, SnapshotPhase.Settled, perspective,
+                MatchSaveValidation.FinalReview));
+        }
+
+        // Explicit owners (tests).
+        internal static FinalSnapshotDto CaptureFinal(PlayerSetupData perspective, GameConfig config, HexMap map,
+            GameTurnController turns, HexSelectionController selection)
+        {
+            if (perspective == null) throw new ArgumentNullException(nameof(perspective));
+            return PackFinal(perspective, MatchSaveCodec.Capture(config, map, turns, selection, SnapshotPhase.Settled,
+                perspective, MatchSaveValidation.FinalReview));
+        }
+
+        private static FinalSnapshotDto PackFinal(PlayerSetupData perspective, byte[] bytes) => new FinalSnapshotDto
+        {
+            PerspectivePlayerId = perspective.PlayerId, SchemaHash = MatchSaveSchema.Hash,
+            Sha256 = MatchSaveCodec.Sha256(bytes), SaveBytes = bytes,
+        };
+
+        // The checks of a MatchFinished before anything is applied (Protocol.md §3.10): this online match, the current
+        // structure, the checksum, a FinalReview decode (map, world and references), the round, the saved perspective,
+        // the participants of this match and the result (no winner with no survivor, else the one survivor). Accepted:
+        // source has the online roles set; nothing is applied. A finished map has no number: duplicates are the caller's.
+        public static AcceptResult TryAcceptFinal(MatchFinished m, out IMatchRestoreSource source, out string error) =>
+            TryAcceptFinal(m, SceneConfiguration(), out source, out error);
+
+        internal static AcceptResult TryAcceptFinal(MatchFinished m, GameConfig config, out IMatchRestoreSource source, out string error)
+        {
+            source = null;
+            error = null;
+            if (m == null) return Reject("No match result.", out error);
+            if (!NetMatchContext.IsOnline || m.MatchId != NetMatchContext.MatchId)
+                return Reject("The result belongs to another match.", out error);
+            FinalSnapshotDto s = m.Snapshot;
+            if (s.SchemaHash != MatchSaveSchema.Hash) return Reject("The final map has another save structure.", out error);
+            if (s.SaveBytes == null || s.Sha256 == null || !MatchSaveCodec.Sha256(s.SaveBytes).SequenceEqual(s.Sha256))
+                return Reject("The final map checksum does not match.", out error);
+            if (config == null) return Reject("No game configuration to read the final map.", out error);
+            IMatchRestoreSource decoded;
+            try { decoded = MatchSaveCodec.Decode(s.SaveBytes, config, MatchSaveValidation.FinalReview); }
+            catch (Exception ex) { return Reject("The final map cannot be read: " + ex.Message, out error); }
+            if (decoded.MatchId != m.MatchId || decoded.Turn.Round != m.Round)
+                return Reject("The final map's match or round differs from its result.", out error);
+            if (!(decoded is MatchFileRestoreSource file) || file.PerspectivePlayerId != s.PerspectivePlayerId)
+                return Reject("The final map's perspective differs from its result.", out error);
+            if (GameSession.Players != null && !decoded.Players.Select(p => p.PlayerId)
+                    .OrderBy(id => id, StringComparer.Ordinal)
+                    .SequenceEqual(GameSession.Players.Select(p => p.PlayerId).OrderBy(id => id, StringComparer.Ordinal)))
+                return Reject("The final map's participants differ from this match.", out error);
+            PlayerSetupData[] living = decoded.Players.Where(p => !p.IsEliminated).ToArray();
+            string winner = living.Length == 1 ? living[0].PlayerId : null;
+            if (living.Length > 1 || winner != (string.IsNullOrEmpty(m.WinnerPlayerId) ? null : m.WinnerPlayerId))
+                return Reject("The final map does not show the announced result.", out error);
+            OnlineControlMapper.Apply(decoded.Players, NetMatchContext.LocalPlayerId);
+            source = decoded;
+            return AcceptResult.Accepted;
+        }
+
+        // Applies a finished match's map by loading the Game scene again (the S12 in-place path keeps the same contract):
+        // checked anew (a restore source is consumed once), FinalReview all the way, no turn, no canon number —
+        // LastAppliedCanonSeq stays. Never throws: a failure reaches the turn authority's OnRestoreFailed, a completed
+        // restore its OnRestoreCompleted.
+        public static void ApplyFinalByReload(MatchFinished m)
+        {
+            GameConfig config = SceneConfiguration();
+            BeginApplyFinal();
+            if (TryAcceptFinal(m, config, out IMatchRestoreSource source, out string error) != AcceptResult.Accepted
+                || !GameSession.TryPrepareRestore(source, config, out error, SnapshotPhase.Settled, mayAct: false,
+                    MatchSaveValidation.FinalReview))
+            {
+                ReportFailure(new InvalidOperationException(error));   // the scene is not loaded
+                return;
+            }
+            Debug.Log("[MP] Applying the final map by reloading the scene");
+            SceneLoadCurtain.LoadScene(SceneNames.Game, null);
         }
 
         private static GameTurnController SceneTurns() => Object.FindAnyObjectByType<GameTurnController>();

@@ -28,7 +28,20 @@ namespace Game.Multiplayer
                 || decoded.Turn.CurrentPlayerIndex != lease.CurrentPlayerIndex
                 || decodedLayoutHash == null || lease.LayoutHash == null || !decodedLayoutHash.SequenceEqual(lease.LayoutHash))
                 return LeaseRejectReason.StateMismatch;
+            if (msg.Final && !FinalAllowed(lease, decoded)) return LeaseRejectReason.StateMismatch;
             return null;
+        }
+
+        // A relaxed hand-in (TurnSubmitted.Final, S11b): the start canon had at least two living participants, nobody
+        // eliminated in it lives again, and the hand-in really needs the relaxed check — one or no participant is left,
+        // or the holder itself fell at its machine. Who won the host reads from the world.
+        private static bool FinalAllowed(LeaseRecord lease, IMatchRestoreSource decoded)
+        {
+            var before = new HashSet<string>(lease.EliminatedBefore ?? Array.Empty<string>(), StringComparer.Ordinal);
+            if (lease.PlayerIds == null || lease.PlayerIds.Length - before.Count < 2) return false;
+            if (decoded.Players.Any(p => before.Contains(p.PlayerId) && !p.IsEliminated)) return false;
+            bool holderFell = decoded.Players.Any(p => p.PlayerId == lease.PlayerId && p.IsEliminated);
+            return holderFell || decoded.Players.Count(p => !p.IsEliminated) <= 1;
         }
 
         private static bool SameIds(IEnumerable<string> ids, IReadOnlyCollection<string> expected)

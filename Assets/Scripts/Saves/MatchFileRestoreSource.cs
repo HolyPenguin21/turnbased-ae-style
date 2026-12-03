@@ -28,6 +28,8 @@ namespace Game.Saves
             this.config = config;
             graph = MatchSaveCodec.ValidateData(data, config, validation);
         }
+        // The saved perspective (CurrentViewerId): the finished match's map is checked against its MatchFinished (S11b).
+        internal string PerspectivePlayerId => data.presentation.CurrentViewerId;
         public string MatchId => data.matchId;
         public bool RewardsEligible => data.rewardsEligible;
         public IReadOnlyList<PlayerSetupData> Players => graph.Players;
