@@ -81,12 +81,9 @@ namespace Game.Turns
             _gameOver = false;
             TurnConfirmed = true;
             if (LocalSeat.IsOnline) { ResumeOnline(human, phase, mayAct); return; }
-            VisionSystem.CurrentViewer = human;
             // Round/AP/income/movement/AA are already restored by their owners. Do not call
             // BeginGame, BeginNewTurn, BeginPlayerTurn or CompleteTurnConfirmation here.
-            InitializeMatchPresentation();
-            cardHand?.HideAiHandDebug();
-            resourceBar?.HideRootDebug();
+            PresentRestoredWorld(human);
             RecomputeBlockedState();
             TurnStateChanged?.Invoke();
             // Hotseat: the loaded human takes the screen through the curtain (no BeginPlayerTurn —
@@ -102,16 +99,25 @@ namespace Game.Turns
             var players = GameSession.Players;
             state.ValidateFinished(players);
             if(exiting)throw new InvalidOperationException("Cannot resume an outgoing scene controller.");
-            PlayerSetupData local = LocalSeat.Current
-                ?? throw new InvalidOperationException("An online match has no local player to show.");
+            PlayerSetupData local = OnlineViewer();
             ApplyTurnPosition(state, players);
             CurrentPlayer = null;
             TurnConfirmed = false;
-            VisionSystem.CurrentViewer = local;
+            PresentRestoredWorld(local);
+            EnterFinished(null, Survivors());
+        }
+
+        // Online the picture is always this machine's player (S10b), whoever's turn or result the world holds.
+        private static PlayerSetupData OnlineViewer() => LocalSeat.Current
+            ?? throw new InvalidOperationException("An online match has no local player to show.");
+
+        // The restored world shown from viewer's side (every resume: offline, online, the finished map).
+        private void PresentRestoredWorld(PlayerSetupData viewer)
+        {
+            VisionSystem.CurrentViewer = viewer;
             InitializeMatchPresentation();
             cardHand?.HideAiHandDebug();
             resourceBar?.HideRootDebug();
-            EnterFinished(null, players.FindAll(p => !p.IsEliminated));
         }
 
         // The restored turn position and the controller's own per-match records (shared by both resumes).
@@ -145,16 +151,12 @@ namespace Game.Turns
         // to act opens the turn. Nothing is captured or published here (the host publishes from BeginPlayerTurn).
         private void ResumeOnline(PlayerSetupData current, SnapshotPhase phase, bool mayAct)
         {
-            PlayerSetupData local = LocalSeat.Current
-                ?? throw new InvalidOperationException("An online match has no local player to show.");
-            VisionSystem.CurrentViewer = local;
+            PlayerSetupData local = OnlineViewer();
             bool plays = mayAct && LocalSeat.Is(current);
             if (mayAct && !plays) Debug.LogError("Resume: may act but the current player is not local");
             if (plays && phase == SnapshotPhase.Settled) { TurnConfirmed = true; Phase = StrategicTurnPhase.Ready; }
             else { TurnConfirmed = false; Phase = plays ? StrategicTurnPhase.AwaitingConfirmation : StrategicTurnPhase.ExternalTurn; }
-            InitializeMatchPresentation();
-            cardHand?.HideAiHandDebug();
-            resourceBar?.HideRootDebug();
+            PresentRestoredWorld(local);
             RecomputeBlockedState();
             // The viewer changed with the restored world: fog, markers, events and resources redraw for it (as SeatPlayer).
             TurnStateChanged?.Invoke();

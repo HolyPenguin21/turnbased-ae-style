@@ -42,8 +42,7 @@ namespace Game.Turns
         {
             if (validation == Game.Saves.MatchSaveValidation.FinalReview)
                 throw new ArgumentException("A finished match has no acting player.", nameof(validation));
-            var list = players?.ToArray() ?? throw new ArgumentNullException(nameof(players));
-            if (list.Any(p => p == null)) throw new ArgumentException("Invalid match player identities.");
+            var list = Participants(players);
             string currentId = CurrentPlayerId;
             var current = currentId == null ? null : list.FirstOrDefault(p => p.PlayerId == currentId);
             if (current == null || !current.IsHuman
@@ -57,9 +56,24 @@ namespace Game.Turns
         // position the match ended on, and any participant (an AI, an eliminated one) may stand there.
         public void ValidateFinished(IEnumerable<Game.Players.PlayerSetupData> players)
         {
+            var list = Participants(players);
+            ValidatePosition(list.Select(p => p.PlayerId).ToArray(), null);
+        }
+
+        // The check of a decoded or prepared position in its validation mode: the acting human, or null for FinalReview.
+        public Game.Players.PlayerSetupData ValidateTurn(IEnumerable<Game.Players.PlayerSetupData> players,
+            Game.Saves.MatchSaveValidation validation)
+        {
+            if (validation != Game.Saves.MatchSaveValidation.FinalReview) return ValidateHumanTurn(players, validation);
+            ValidateFinished(players);
+            return null;
+        }
+
+        private static Game.Players.PlayerSetupData[] Participants(IEnumerable<Game.Players.PlayerSetupData> players)
+        {
             var list = players?.ToArray() ?? throw new ArgumentNullException(nameof(players));
             if (list.Any(p => p == null)) throw new ArgumentException("Invalid match player identities.");
-            ValidatePosition(list.Select(p => p.PlayerId).ToArray(), null);
+            return list;
         }
 
         public void Validate(IEnumerable<string> playerIds, string humanPlayerId)

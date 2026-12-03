@@ -226,6 +226,11 @@ namespace Game.Multiplayer
             return Submit(player, false, out reason);
         }
 
+        // The check of a handed-in turn on both sides: TurnSubmitted.Final = the relaxed FinalTurnSubmission (S11b) — only
+        // here, in the capture of the automatic final hand-in and in its acceptance.
+        private static MatchSaveValidation HandInValidation(bool final) =>
+            final ? MatchSaveValidation.FinalTurnSubmission : MatchSaveValidation.Settled;
+
         // Client: the turn goes to the host as soon as the match can be saved (TryAutoSubmit, every Tick). final: the
         // relaxed check FinalTurnSubmission — the match ended at this machine or the holder itself fell (S11b).
         public void RequestAutoSubmit(bool final)
@@ -242,7 +247,7 @@ namespace Game.Multiplayer
             // The lease ended (a new canon, the result) or a hand-in is already out: nothing to hand in any more.
             if (myLease == null || pending != null) { autoSubmit = autoSubmitFinal = false; return; }
             if (turns == null || turns.CurrentPlayer == null) return;
-            MatchSaveValidation validation = autoSubmitFinal ? MatchSaveValidation.FinalTurnSubmission : MatchSaveValidation.Settled;
+            MatchSaveValidation validation = HandInValidation(autoSubmitFinal);
             // Not settled yet: a launched blast, a battle, a report the player still has to close.
             if (!turns.CanSaveMatch(out _, SnapshotPhase.Settled, validation)) return;
             bool final = autoSubmitFinal;
@@ -257,11 +262,7 @@ namespace Game.Multiplayer
         {
             reason = null;
             MatchSnapshotEnvelope e;
-            try
-            {
-                e = snapshots.Capture(SnapshotPhase.Settled, player.PlayerId,
-                    final ? MatchSaveValidation.FinalTurnSubmission : MatchSaveValidation.Settled);
-            }
+            try { e = snapshots.Capture(SnapshotPhase.Settled, player.PlayerId, HandInValidation(final)); }
             catch (Exception ex)
             {
                 Debug.LogException(ex);
@@ -398,7 +399,7 @@ namespace Game.Multiplayer
             { host.SendTo(from, Refusal(m, LeaseRejectReason.WrongLease, "The lease is being applied.")); return; }
 
             // Final: the match ended at the holder's machine or the holder fell there (S11b) — the relaxed check all the way.
-            MatchSaveValidation validation = m.Final ? MatchSaveValidation.FinalTurnSubmission : MatchSaveValidation.Settled;
+            MatchSaveValidation validation = HandInValidation(m.Final);
             // The number is reserved before the checks (TryAccept's duplicate filter); a refusal skips it. LastPublished
             // stays the start canon until the restore completes.
             MatchSnapshotEnvelope e = MatchSnapshotEnvelope.FromDto(m.Envelope);

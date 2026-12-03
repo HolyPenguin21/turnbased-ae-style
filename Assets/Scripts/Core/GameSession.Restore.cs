@@ -83,8 +83,7 @@ namespace Game.Core
                 || humans.Any(h => h.Hand == null) || (settled && humans.All(h => h.IsEliminated)))
                 throw new ArgumentException("A saved match requires a living human and the restored human hands.");
             source.Identity.Validate();
-            if (validation == Game.Saves.MatchSaveValidation.FinalReview) source.Turn.ValidateFinished(source.Players);
-            else source.Turn.ValidateHumanTurn(source.Players, validation);
+            source.Turn.ValidateTurn(source.Players, validation);
             if (source.CampaignContext != null && source.CampaignContext.MatchId != source.MatchId)
                 throw new ArgumentException("Campaign and match identities differ.");
             Game.Terrain.HexMapLayoutPlanner.Validate(source.Map, config.mapGeneration);

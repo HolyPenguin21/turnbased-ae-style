@@ -106,12 +106,20 @@ namespace Game.Multiplayer
             if (result == AcceptResult.IgnoredDuplicate) return;
             if (result == AcceptResult.Rejected) { OnRejected(e, error, hostRollback); return; }
             BeginApply(e.CanonSeq);
-            if (!GameSession.TryPrepareRestore(source, config, out error, e.Phase, mayAct, validation))
+            PrepareAndReload(source, config, e.Phase, mayAct, validation, "canon " + e.CanonSeq);
+        }
+
+        // The prepared restore of an accepted source and the reload of the Game scene (canons and the final map); a failed
+        // preparation reaches the authority's OnRestoreFailed (the scene is not loaded).
+        private static void PrepareAndReload(IMatchRestoreSource source, GameConfig config, SnapshotPhase phase, bool mayAct,
+            MatchSaveValidation validation, string what)
+        {
+            if (!GameSession.TryPrepareRestore(source, config, out string error, phase, mayAct, validation))
             {
-                ReportFailure(new InvalidOperationException(error));   // the scene is not loaded
+                ReportFailure(new InvalidOperationException(error));
                 return;
             }
-            Debug.Log("[MP] Applying canon " + e.CanonSeq + " by reloading the scene");
+            Debug.Log("[MP] Applying " + what + " by reloading the scene");
             SceneLoadCurtain.LoadScene(SceneNames.Game, null);
         }
 
@@ -214,7 +222,7 @@ namespace Game.Multiplayer
             MatchSaveValidation validation = MatchSaveValidation.Settled)
         {
             // The scene owners of a slot save (MatchSaveApplication); the configuration is the turn controller's.
-            var turns = SceneTurns() ?? throw new InvalidOperationException("There is no match scene to capture.");
+            var turns = RequireSceneTurns();
             PlayerSetupData current = CurrentOf(turns);
             return Pack(phase, leaseHolderPlayerId, current, MatchSaveApplication.CaptureScene(turns, phase, current, validation));
         }
@@ -259,16 +267,9 @@ namespace Game.Multiplayer
             if (e == null) return Reject("No snapshot.", out error);
             // A duplicate or an older canon is ignored quietly: asking for the canon again would loop after a return.
             if (!hostRollback && e.CanonSeq <= LastAppliedCanonSeq) return AcceptResult.IgnoredDuplicate;
-            if (!NetMatchContext.IsOnline || e.MatchId != NetMatchContext.MatchId)
-                return Reject("The snapshot belongs to another match.", out error);
-            // Strictly the current structure: the legacy readable hash is for offline files only (Protocol.md §2).
-            if (e.SchemaHash != MatchSaveSchema.Hash) return Reject("The snapshot has another save structure.", out error);
-            if (e.SaveBytes == null || e.Sha256 == null || !MatchSaveCodec.Sha256(e.SaveBytes).SequenceEqual(e.Sha256))
-                return Reject("The snapshot checksum does not match.", out error);
-            if (config == null) return Reject("No game configuration to read the snapshot.", out error);
-            IMatchRestoreSource decoded;
-            try { decoded = MatchSaveCodec.Decode(e.SaveBytes, config, validation); }
-            catch (Exception ex) { return Reject("The snapshot cannot be read: " + ex.Message, out error); }
+            if (!TryDecode(e.MatchId, e.SchemaHash, e.Sha256, e.SaveBytes, validation, config, "snapshot",
+                    out IMatchRestoreSource decoded, out error))
+                return AcceptResult.Rejected;
             if (decoded.MatchId != e.MatchId || decoded.Turn.CurrentPlayerId != e.PerspectivePlayerId)
                 return Reject("The snapshot's match or current player differs from its envelope.", out error);
             OnlineControlMapper.Apply(decoded.Players, NetMatchContext.LocalPlayerId);
@@ -282,7 +283,7 @@ namespace Game.Multiplayer
         // it may be eliminated and gives nobody a turn). Throws when the match has not finished.
         public static FinalSnapshotDto CaptureFinal(PlayerSetupData perspective)
         {
-            var turns = SceneTurns() ?? throw new InvalidOperationException("There is no match scene to capture.");
+            var turns = RequireSceneTurns();
             if (perspective == null) throw new ArgumentNullException(nameof(perspective));
             return PackFinal(perspective, MatchSaveApplication.CaptureScene(turns, SnapshotPhase.Settled, perspective,
                 MatchSaveValidation.FinalReview));
@@ -315,16 +316,10 @@ namespace Game.Multiplayer
             source = null;
             error = null;
             if (m == null) return Reject("No match result.", out error);
-            if (!NetMatchContext.IsOnline || m.MatchId != NetMatchContext.MatchId)
-                return Reject("The result belongs to another match.", out error);
             FinalSnapshotDto s = m.Snapshot;
-            if (s.SchemaHash != MatchSaveSchema.Hash) return Reject("The final map has another save structure.", out error);
-            if (s.SaveBytes == null || s.Sha256 == null || !MatchSaveCodec.Sha256(s.SaveBytes).SequenceEqual(s.Sha256))
-                return Reject("The final map checksum does not match.", out error);
-            if (config == null) return Reject("No game configuration to read the final map.", out error);
-            IMatchRestoreSource decoded;
-            try { decoded = MatchSaveCodec.Decode(s.SaveBytes, config, MatchSaveValidation.FinalReview); }
-            catch (Exception ex) { return Reject("The final map cannot be read: " + ex.Message, out error); }
+            if (!TryDecode(m.MatchId, s.SchemaHash, s.Sha256, s.SaveBytes, MatchSaveValidation.FinalReview, config, "final map",
+                    out IMatchRestoreSource decoded, out error))
+                return AcceptResult.Rejected;
             if (decoded.MatchId != m.MatchId || decoded.Turn.Round != m.Round)
                 return Reject("The final map's match or round differs from its result.", out error);
             if (!(decoded is MatchFileRestoreSource file) || file.PerspectivePlayerId != s.PerspectivePlayerId)
@@ -350,18 +345,40 @@ namespace Game.Multiplayer
         {
             GameConfig config = SceneConfiguration();
             BeginApplyFinal();
-            if (TryAcceptFinal(m, config, out IMatchRestoreSource source, out string error) != AcceptResult.Accepted
-                || !GameSession.TryPrepareRestore(source, config, out error, SnapshotPhase.Settled, mayAct: false,
-                    MatchSaveValidation.FinalReview))
+            if (TryAcceptFinal(m, config, out IMatchRestoreSource source, out string error) != AcceptResult.Accepted)
             {
                 ReportFailure(new InvalidOperationException(error));   // the scene is not loaded
                 return;
             }
-            Debug.Log("[MP] Applying the final map by reloading the scene");
-            SceneLoadCurtain.LoadScene(SceneNames.Game, null);
+            PrepareAndReload(source, config, SnapshotPhase.Settled, mayAct: false, MatchSaveValidation.FinalReview, "the final map");
         }
 
         private static GameTurnController SceneTurns() => Object.FindAnyObjectByType<GameTurnController>();
+
+        private static GameTurnController RequireSceneTurns() =>
+            SceneTurns() ?? throw new InvalidOperationException("There is no match scene to capture.");
+
+        // The checks shared by a canon and the final map (Protocol.md §5, §3.10), in their order: this online match, strictly
+        // the current structure (the legacy readable hash is for offline files only, Protocol.md §2), the checksum of the
+        // uncompressed bytes, then the full decode in the given mode. what names the package in the refusal.
+        private static bool TryDecode(string matchId, string schemaHash, byte[] sha256, byte[] bytes, MatchSaveValidation validation,
+            GameConfig config, string what, out IMatchRestoreSource decoded, out string error)
+        {
+            decoded = null;
+            error = null;
+            if (!NetMatchContext.IsOnline || matchId != NetMatchContext.MatchId)
+                error = "The " + what + " belongs to another match.";
+            else if (schemaHash != MatchSaveSchema.Hash) error = "The " + what + " has another save structure.";
+            else if (bytes == null || sha256 == null || !MatchSaveCodec.Sha256(bytes).SequenceEqual(sha256))
+                error = "The " + what + " checksum does not match.";
+            else if (config == null) error = "No game configuration to read the " + what + ".";
+            else
+            {
+                try { decoded = MatchSaveCodec.Decode(bytes, config, validation); }
+                catch (Exception ex) { error = "The " + what + " cannot be read: " + ex.Message; }
+            }
+            return error == null;
+        }
 
         private static GameConfig SceneConfiguration()
         {
