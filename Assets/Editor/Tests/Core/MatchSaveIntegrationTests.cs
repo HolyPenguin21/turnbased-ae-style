@@ -37,29 +37,6 @@ namespace Game.EditorTests
     // Explicit Awake/BuildFromLayout exercise the scene transaction, not PlayMode activation.
     public sealed class MatchSaveIntegrationTests : MatchSaveTestWorld
     {
-        private CitadelSetupController PrepareScene(IMatchRestoreSource source, out HexMap map, out GameTurnController turns, out HexSelectionController selection)
-        {
-            scene = Child("incoming Game scene"); scene.SetActive(false);
-            var mapObject = Child("restored map", scene.transform); map = mapObject.AddComponent<HexMap>();
-            var generator = mapObject.AddComponent<HexMapGenerator>(); Set(generator, "gameConfig", config);
-            var resources = mapObject.AddComponent<MapResourceDisplay>(); Set(resources, "gameConfig", config);
-            var events = mapObject.AddComponent<MapEventDisplay>(); Set(events, "gameConfig", config);
-            turns = Child("restored turns", scene.transform).AddComponent<GameTurnController>();
-            selection = Selection("restored selection", map); selection.transform.SetParent(scene.transform);
-            Set(selection, "turnController", turns); Set(turns, "hexSelectionController", selection); Set(turns, "gameConfig", config);
-            var setup = Child("real scene setup", scene.transform).AddComponent<CitadelSetupController>();
-            Set(setup, "map", map); Set(setup, "gameConfig", config); Set(setup, "turnController", turns); Set(setup, "hexSelectionController", selection);
-            // This is the production early scene reset, not test code clearing each registry.
-            Call(setup, "Awake");
-            Assert.That(GameSession.PendingRestore, Is.SameAs(source));
-            Assert.That(ArmyRegistry.AllOccupiedHexes(), Is.Empty);
-            Assert.That(HumanVisualMemory.CaptureState(_ => "unexpected").Players, Is.Empty);
-            generator.BuildFromLayout(GameSession.PendingRestore.Map);
-            return setup;
-        }
-
-        private bool RestoreThroughSceneOwner(CitadelSetupController setup) => (bool)Call(setup, "TryRestorePreparedMatch");
-
         private IMatchRestoreSource ReadSlot(int slot = 0)
         {
             var before = MatchIdentityState.Capture();
