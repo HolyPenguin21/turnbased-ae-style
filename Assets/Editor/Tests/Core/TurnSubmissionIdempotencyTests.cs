@@ -13,6 +13,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using static Game.EditorTests.TurnTestKit;
+using static Game.EditorTests.OnlineTurnTestKit;
 
 namespace Game.EditorTests
 {
@@ -69,18 +70,6 @@ namespace Game.EditorTests
             LocalSeat.Reset();
             VisionSystem.CurrentViewer = null;
         }
-
-        private static void Record(ClientSession client, List<INetMessage> into)
-        {
-            client.Subscribe<LeaseGranted>((m, from) => into.Add(m));
-            client.Subscribe<TurnAccepted>((m, from) => into.Add(m));
-            client.Subscribe<TurnRejected>((m, from) => into.Add(m));
-            client.Subscribe<CanonUpdate>((m, from) => into.Add(m));
-            client.Subscribe<TurnStarted>((m, from) => into.Add(m));
-            client.Subscribe<MatchAborted>((m, from) => into.Add(m));
-        }
-
-        private static List<T> Of<T>(List<INetMessage> messages) => messages.OfType<T>().ToList();
 
         // Round 2, order a → b; the handed-in turn is b's (index 1). A submission decodes to submissionRound.
         private StubRestoreSource Decode(MatchSnapshotEnvelope e) => new StubRestoreSource

@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Reflection;
 using Game.Core;
-using Game.Map;
 using Game.Players;
 using Game.Turns;
 using NUnit.Framework;
@@ -16,22 +15,14 @@ namespace Game.EditorTests
     // A real GameTurnController without a scene and a recording turn authority (engine-bound: Unity only).
     public sealed class RemoteEliminationTests
     {
-        private const BindingFlags InstanceMethod = BindingFlags.NonPublic | BindingFlags.Instance;
-        private List<PlayerSetupData> previousPlayers;
-        private Game.Campaign.CompletedMatchResult? previousResult;
-        private bool previousReveal;
+        private TurnFlowGlobals globals;
         private GameObject go;
         private RecordingTurnAuthority authority;
         private PlayerSetupData a, b, c;
 
         [SetUp] public void SetUp()
         {
-            previousPlayers = GameSession.Players;
-            previousResult = GameSession.FinalResult;
-            previousReveal = VisionSystem.ShowFinishedMatch;
-            typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, null);
-            VisionSystem.ShowFinishedMatch = false;
-            LocalSeat.Reset();
+            globals = TurnFlowGlobals.Save();
             authority = new RecordingTurnAuthority();
             a = Human("a"); b = Human("b"); c = new PlayerSetupData { PlayerId = "c", Nickname = "c" };
         }
@@ -39,11 +30,7 @@ namespace Game.EditorTests
         [TearDown] public void TearDown()
         {
             if (go != null) Object.DestroyImmediate(go);
-            GameSession.Players = previousPlayers;
-            LocalSeat.Reset();
-            VisionSystem.CurrentViewer = null;
-            typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, previousResult);
-            VisionSystem.ShowFinishedMatch = previousReveal;
+            globals.Restore();
         }
 
         // The match a (this machine at the host) → b (remote) → c (AI), resumed on b's turn; mayAct as told.
@@ -58,12 +45,6 @@ namespace Game.EditorTests
             turns.TurnAuthority = authority;
             return turns;
         }
-
-        private static void Eliminate(GameTurnController turns, PlayerSetupData player) =>
-            typeof(GameTurnController).GetMethod("EliminatePlayer", InstanceMethod).Invoke(turns, new object[] { player });
-
-        private static void LateUpdate(GameTurnController turns) =>
-            typeof(GameTurnController).GetMethod("LateUpdate", InstanceMethod).Invoke(turns, null);
 
         [Test] public void HostConcludesNewlyEliminated()
         {
@@ -106,7 +87,7 @@ namespace Game.EditorTests
             Assert.That(authority.AutoSubmits, Is.Empty, "two still live and the holder stands: the turn goes on");
             Eliminate(turns, a);
             Assert.That(turns.IsMatchFinished, Is.False);
-            Assert.That(typeof(GameTurnController).GetField("_gameOver", InstanceMethod).GetValue(turns), Is.False);
+            Assert.That(typeof(GameTurnController).GetField("_gameOver", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(turns), Is.False);
             Assert.That(authority.AutoSubmits, Is.EqualTo(new[] { true }));
             Assert.That(authority.Eliminated, Is.Empty, "only the host announces");
             Assert.That(turns.InputBlocked, Is.True, "no new commands until the host answers");

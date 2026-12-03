@@ -81,8 +81,7 @@ namespace Game.EditorTests
         public IEnumerator TearDown()
         {
             AviationCombatPresenter.HeadlessRng = _savedHeadlessRng;
-            typeof(GameSession).GetField("<MatchId>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic)
-                .SetValue(null, _savedMatchId);
+            TurnTestKit.SetMatchId(_savedMatchId);
             AntiAirState.Clear();
             foreach (GameObject go in _objects)
                 if (go != null) Object.Destroy(go);
@@ -768,8 +767,7 @@ namespace Game.EditorTests
             var host = NewObject("save turns"); host.SetActive(false);
             var turns = host.AddComponent<GameTurnController>();
             _owner.IsHuman = true;
-            typeof(GameSession).GetField("<MatchId>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic)
-                .SetValue(null, "movement-save-test");
+            TurnTestKit.SetMatchId("movement-save-test");
             Field(turns, "<CurrentPlayer>k__BackingField", _owner);
             Field(turns, "<TurnConfirmed>k__BackingField", true); Field(turns, "<TurnNumber>k__BackingField", 1);
             Field(turns, "<Phase>k__BackingField", StrategicTurnPhase.Ready); // a confirmed turn is in its Ready phase

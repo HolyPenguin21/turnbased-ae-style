@@ -18,28 +18,19 @@ namespace Game.EditorTests
     public sealed class HotseatTurnFlowTests
     {
         private const BindingFlags InstanceMethod = BindingFlags.NonPublic | BindingFlags.Instance;
-        private List<PlayerSetupData> previousPlayers;
-        private Game.Campaign.CompletedMatchResult? previousResult;
-        private bool previousReveal;
+        private TurnFlowGlobals globals;
         private GameObject go;
 
         [SetUp]
         public void SetUp()
         {
-            previousPlayers = GameSession.Players;
-            previousResult = GameSession.FinalResult;
-            previousReveal = VisionSystem.ShowFinishedMatch;
-            typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, null);
-            VisionSystem.ShowFinishedMatch = false;
-            LocalSeat.Reset();
+            globals = TurnFlowGlobals.Save();
         }
         [TearDown] public void TearDown()
         {
             if (go != null) UnityEngine.Object.DestroyImmediate(go);
-            GameSession.Players = previousPlayers; LocalSeat.Reset(); VisionSystem.CurrentViewer = null;
+            globals.Restore();
             typeof(GameSession).GetProperty("RewardsEligible").SetValue(null, false);
-            typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, previousResult);
-            VisionSystem.ShowFinishedMatch = previousReveal;
         }
 
         private static PlayerSetupData Ai(string id) => new PlayerSetupData { PlayerId = id, Nickname = id };
@@ -59,17 +50,16 @@ namespace Game.EditorTests
             var turns = Controller();
             var results = new List<ParticipantResult>();
             turns.ParticipantFinished += r => results.Add(r);
-            var eliminate = typeof(GameTurnController).GetMethod("EliminatePlayer", BindingFlags.NonPublic | BindingFlags.Instance);
 
-            eliminate.Invoke(turns, new object[] { a });
+            Eliminate(turns, a);
             Assert.That(results, Is.Empty);
             Assert.That(turns.Phase, Is.Not.EqualTo(StrategicTurnPhase.Finished));
             Assert.That(VisionSystem.ShowFinishedMatch, Is.False);
 
-            eliminate.Invoke(turns, new object[] { c });
+            Eliminate(turns, c);
             Assert.That(turns.IsMatchFinished, Is.True);
             Assert.That(turns.IsPostMatchInspection, Is.False);
-            typeof(GameTurnController).GetMethod("LateUpdate", InstanceMethod).Invoke(turns, null);
+            LateUpdate(turns);
             Assert.That(turns.IsPostMatchInspection, Is.True);
             Assert.That(turns.CanInspectMapReadOnly, Is.True);
             Assert.That(turns.CurrentPlayer, Is.Null);
@@ -87,14 +77,13 @@ namespace Game.EditorTests
             var turns = Controller();
             var results = new List<ParticipantResult>();
             turns.ParticipantFinished += r => results.Add(r);
-            var eliminate = typeof(GameTurnController).GetMethod("EliminatePlayer", BindingFlags.NonPublic | BindingFlags.Instance);
-            eliminate.Invoke(turns, new object[] { a });
-            eliminate.Invoke(turns, new object[] { b });
+            Eliminate(turns, a);
+            Eliminate(turns, b);
             Assert.That(results.Count, Is.EqualTo(1));
             Assert.That(results[0].Player, Is.SameAs(b));
             Assert.That(results[0].Outcome, Is.EqualTo(MatchOutcome.Defeat));
-            eliminate.Invoke(turns, new object[] { c });
-            typeof(GameTurnController).GetMethod("LateUpdate", InstanceMethod).Invoke(turns, null);
+            Eliminate(turns, c);
+            LateUpdate(turns);
             Assert.That(turns.IsPostMatchInspection, Is.True);
             Assert.That(results.Count, Is.EqualTo(1), "An AI winning after the defeat publishes nothing more.");
         }
@@ -131,8 +120,8 @@ namespace Game.EditorTests
             UIFocusUtility.SetOverlay(overlay, true);
             try
             {
-                typeof(GameTurnController).GetMethod("EliminatePlayer", InstanceMethod).Invoke(turns, new object[] { human });
-                typeof(GameTurnController).GetMethod("LateUpdate", InstanceMethod).Invoke(turns, null);
+                Eliminate(turns, human);
+                LateUpdate(turns);
 
                 Assert.That(turns.IsPostMatchInspection, Is.True);
                 Assert.That(popup.IsShowing, Is.False);

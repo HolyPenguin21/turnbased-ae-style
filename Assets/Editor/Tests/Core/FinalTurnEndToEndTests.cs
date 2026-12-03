@@ -1,9 +1,7 @@
 #if UNITY_INCLUDE_TESTS
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Game.Core;
-using Game.Map;
 using Game.Multiplayer;
 using Game.Net;
 using Game.Players;
@@ -12,6 +10,7 @@ using Game.Turns;
 using NUnit.Framework;
 using UnityEngine;
 using static Game.EditorTests.TurnTestKit;
+using static Game.EditorTests.OnlineTurnTestKit;
 
 namespace Game.EditorTests
 {
@@ -23,17 +22,14 @@ namespace Game.EditorTests
     // (engine-bound: Unity only).
     public sealed class FinalTurnEndToEndTests
     {
-        private const BindingFlags InstanceMethod = BindingFlags.NonPublic | BindingFlags.Instance;
         private static readonly NetPeerId ClientPeer = new NetPeerId(2);
 
         private SessionTestKit kit;
         private ClientSession clientSession;
         private FakeMatchSnapshots hostSnapshots, clientSnapshots;
         private OnlineTurnCoordinator hostCoordinator, clientCoordinator;
-        private List<PlayerSetupData> previousPlayers, hostPlayers, clientPlayers;
-        private Game.Campaign.CompletedMatchResult? previousResult;
-        private string previousMatchId;
-        private bool previousReveal;
+        private TurnFlowGlobals globals;
+        private List<PlayerSetupData> hostPlayers, clientPlayers;
         private readonly List<GameObject> objects = new List<GameObject>();
         private readonly List<INetMessage> toClient = new List<INetMessage>();
         private readonly List<TurnSubmitted> submitted = new List<TurnSubmitted>();
@@ -42,12 +38,7 @@ namespace Game.EditorTests
         [SetUp] public void SetUp()
         {
             NetMatchContext.End();
-            previousPlayers = GameSession.Players;
-            previousResult = GameSession.FinalResult;
-            previousReveal = VisionSystem.ShowFinishedMatch;
-            previousMatchId = GameSession.MatchId;
-            typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, null);
-            VisionSystem.ShowFinishedMatch = false;
+            globals = TurnFlowGlobals.Save();
             SetMatchId(OnlineTurnTestKit.MatchId);   // a running match: the client's capture checks it (HasMatch)
             hostPlayers = Players(local: "a");
             clientPlayers = Players(local: "b");
@@ -65,12 +56,7 @@ namespace Game.EditorTests
             hostCoordinator = new OnlineTurnCoordinator(kit.Host, null, hostSnapshots);
             clientCoordinator = new OnlineTurnCoordinator(null, clientSession, clientSnapshots);
             NetMatchContext.UseTurnCoordinator(hostCoordinator);
-            clientSession.Subscribe<TurnAccepted>((m, from) => toClient.Add(m));
-            clientSession.Subscribe<CanonUpdate>((m, from) => toClient.Add(m));
-            clientSession.Subscribe<LeaseGranted>((m, from) => toClient.Add(m));
-            clientSession.Subscribe<TurnStarted>((m, from) => toClient.Add(m));
-            clientSession.Subscribe<PlayerEliminated>((m, from) => toClient.Add(m));
-            clientSession.Subscribe<MatchFinished>((m, from) => toClient.Add(m));
+            Record(clientSession, toClient);
             kit.Host.Subscribe<TurnSubmitted>((m, from) => submitted.Add(m));
         }
 
@@ -83,16 +69,8 @@ namespace Game.EditorTests
             clientCoordinator.Dispose();
             NetMatchContext.End();
             MultiplayerServices.Shutdown();
-            GameSession.Players = previousPlayers;
-            LocalSeat.Reset();
-            VisionSystem.CurrentViewer = null;
-            typeof(GameSession).GetProperty(nameof(GameSession.FinalResult)).SetValue(null, previousResult);
-            VisionSystem.ShowFinishedMatch = previousReveal;
-            SetMatchId(previousMatchId);
+            globals.Restore();
         }
-
-        private static void SetMatchId(string id) => typeof(GameSession)
-            .GetField("<MatchId>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, id);
 
         private static List<PlayerSetupData> Players(string local)
         {
@@ -130,8 +108,6 @@ namespace Game.EditorTests
             return turns;
         }
 
-        private static List<T> Of<T>(List<INetMessage> messages) => messages.OfType<T>().ToList();
-
         [Test] public void LastCitadelInTheLeaseEndsTheMatchOnce()
         {
             // Host: b's turn starts, its start canon is b's lease.
@@ -147,7 +123,7 @@ namespace Game.EditorTests
             Assert.That(clientCoordinator.ClientLease, Is.Not.Null);
             GameTurnController clientTurns = Controller("client", clientCoordinator, mayAct: true);
             Assert.That(clientCoordinator.IsLeaseHolderClient, Is.True);
-            typeof(GameTurnController).GetMethod("EliminatePlayer", InstanceMethod).Invoke(clientTurns, new object[] { clientPlayers[0] });
+            Eliminate(clientTurns, clientPlayers[0]);
             Assert.That(clientTurns.IsMatchFinished, Is.False, "the client never ends the match itself");
             clientCoordinator.Tick(0);
             kit.Pump();
@@ -169,8 +145,8 @@ namespace Game.EditorTests
             Assert.That(hostTurns.IsMatchFinished, Is.True);
             Assert.That(hostTurns.Phase, Is.EqualTo(StrategicTurnPhase.Finished), "AdvanceAfterRemoteTurn was not called");
             Assert.That(hostSnapshots.FinalCaptures, Is.Zero, "the result waits for the stable world");
-            typeof(GameTurnController).GetMethod("LateUpdate", InstanceMethod).Invoke(hostTurns, null);
-            typeof(GameTurnController).GetMethod("LateUpdate", InstanceMethod).Invoke(hostTurns, null);
+            LateUpdate(hostTurns);
+            LateUpdate(hostTurns);
 
             // Client: the answer, the elimination and the one result.
             On(clientPlayers);
