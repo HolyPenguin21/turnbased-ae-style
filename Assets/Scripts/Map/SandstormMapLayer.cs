@@ -23,7 +23,7 @@ namespace Game.Map
     // storms share a hex, so at rest every stormy hex shows exactly one sprite. Nothing here
     // feeds back into the game.
     [RequireComponent(typeof(HexMap))]
-    public class SandstormMapLayer : MonoBehaviour
+    public class SandstormMapLayer : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         // The next step of a chain starts when the step ahead of it is this far along.
         private const float FollowAt = 0.4f;
@@ -88,7 +88,16 @@ namespace Game.Map
             _alphaMax = Mathf.Max(alphaMin, alphaMax) / 255f;
             _alphaWaveSeconds = style != null ? Mathf.Max(0.01f, style.alphaWaveSeconds) : 3f;
             _flipXShare = style != null ? Mathf.Clamp01(style.flipXShare) : 0.5f;
-            // A new map (or a loaded match) shows its weather at once, without a glide.
+            ShowWeatherAtOnce();
+        }
+
+        // Online in-place apply (S12): the outgoing world's storm sprites go back to the pool; the restored weather is
+        // placed at once on the next LateUpdate, as after a load.
+        public void ResetForSnapshot() => ShowWeatherAtOnce();
+
+        // A new map (or a loaded match) shows its weather at once, without a glide: every sprite goes back to the pool.
+        private void ShowWeatherAtOnce()
+        {
             for (int i = _puffs.Count - 1; i >= 0; i--) Release(i);
             _shown = null;
             _lastFrame = -1;

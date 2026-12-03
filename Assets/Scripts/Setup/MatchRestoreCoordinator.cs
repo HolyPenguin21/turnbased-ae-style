@@ -12,14 +12,24 @@ namespace Game.Setup
         // Development builds only (manual check of S10b §8): fail the next restore once.
         internal const string DebugFailNextRestoreKey = "mp.debug.failNextRestore";
 
-        public static void RestorePending(GameConfig config, HexMap map, GameTurnController turns, HexSelectionController selection)
+        // The prepared restore in a freshly loaded scene (CitadelSetupController).
+        public static void RestorePending(GameConfig config, HexMap map, GameTurnController turns, HexSelectionController selection) =>
+            RestoreInto(GameSession.PendingRestore, config, map, turns, selection,
+                GameSession.PendingResumePhase, GameSession.PendingResumeMayAct);
+
+        // The one restore of a prepared source into a scene: a loaded one (RestorePending) or the open one after its
+        // reset (the online in-place apply, S12). source must be GameSession.PendingRestore (CompleteRestore checks it);
+        // its validation mode is the prepared one. Ends in the turn authority's OnRestoreCompleted.
+        internal static void RestoreInto(IMatchRestoreSource source, GameConfig config, HexMap map,
+            GameTurnController turns, HexSelectionController selection, SnapshotPhase phase, bool mayAct)
         {
             if (Debug.isDebugBuild && PlayerPrefs.GetInt(DebugFailNextRestoreKey) == 1)
             {
                 PlayerPrefs.DeleteKey(DebugFailNextRestoreKey);
                 throw new InvalidOperationException("Debug: forced restore failure.");
             }
-            var source = GameSession.PendingRestore ?? throw new InvalidOperationException("No saved match is prepared.");
+            if (source == null || !ReferenceEquals(source, GameSession.PendingRestore))
+                throw new InvalidOperationException("No saved match is prepared.");
             if (map == null || turns == null || selection == null) throw new ArgumentException("Saved match scene dependencies are missing.");
             // CompleteRestore clears the pending resume values: read them first.
             MatchSaveValidation validation = GameSession.PendingResumeValidation;
@@ -41,9 +51,8 @@ namespace Game.Setup
             // One presentation bind after complete world+knowledge. This resumes a settled
             // turn rather than performing any of the new-game / new-round side effects.
             // The online finished match's map (S11b) enters the finished view instead: no turn at all.
-            SnapshotPhase phase = GameSession.PendingResumePhase;
             if (validation == MatchSaveValidation.FinalReview) turns.ResumeFinished(source.Turn);
-            else turns.ResumeGame(source.Turn, phase, GameSession.PendingResumeMayAct, validation);
+            else turns.ResumeGame(source.Turn, phase, mayAct, validation);
             selection.RefreshGrowthVisibility();
             GameSession.CompleteRestore(source);
             GameSession.MarkRunning();

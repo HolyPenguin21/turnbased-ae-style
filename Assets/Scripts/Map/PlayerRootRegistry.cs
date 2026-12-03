@@ -23,6 +23,16 @@ namespace Game.Map
             ByPlayer[player] = root;
         }
 
+        // Every registered root (the neutral one too). Clear only forgets them: their objects live in the scene, which a
+        // reload destroys; the online in-place apply (S12) takes them before the reset and destroys them itself.
+        internal static PlayerRoot[] Roots()
+        {
+            var roots = new List<PlayerRoot>();
+            foreach (PlayerRoot root in ByPlayer.Values)
+                if (root != null && !roots.Contains(root)) roots.Add(root);
+            return roots.ToArray();
+        }
+
         public static PlayerRoot FindFor(PlayerSetupData player)
         {
             if (player == null)

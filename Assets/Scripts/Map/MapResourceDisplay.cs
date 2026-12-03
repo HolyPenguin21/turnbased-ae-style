@@ -15,7 +15,7 @@ namespace Game.Map
     // GameObject as HexMap, so it survives for the whole game (unlike HexMapGenerator, which
     // self-destructs after generating).
     [RequireComponent(typeof(HexMap))]
-    public class MapResourceDisplay : MonoBehaviour
+    public class MapResourceDisplay : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         [SerializeField] private GameConfig gameConfig;
         // Only wired for the VisionSystem.VisibilityChanged/TurnStateChanged subscriptions below
@@ -114,6 +114,14 @@ namespace Game.Map
                 SpawnIconsAt(coord, yields);
         }
 
+        // Online in-place apply (S12): every icon of the outgoing world goes; RefreshAll after the restore draws the
+        // incoming world's yields.
+        public void ResetForSnapshot()
+        {
+            foreach (HexCoord hex in new List<HexCoord>(_iconsByHex.Keys))
+                ClearHex(hex);
+        }
+
         private void ClearHex(HexCoord coord)
         {
             if (!_iconsByHex.TryGetValue(coord, out List<ResourceIconVisual> icons))
@@ -121,16 +129,8 @@ namespace Game.Map
 
             foreach (ResourceIconVisual icon in icons)
                 if (icon != null)
-                    DestroyIcon(icon.gameObject);
+                    UnityObjectLifetime.Destroy(icon.gameObject);
             _iconsByHex.Remove(coord);
-        }
-
-        // RefreshAll can run outside Play mode too (HexMapGenerator is [ExecuteAlways]) —
-        // Destroy() isn't allowed there, has to be DestroyImmediate() instead.
-        private static void DestroyIcon(GameObject icon)
-        {
-            if (Application.isPlaying) Destroy(icon);
-            else DestroyImmediate(icon);
         }
 
         // Laid out as a single horizontal row above the hex — only the resources it actually

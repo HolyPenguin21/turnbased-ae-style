@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Game.Aviation;
 using Game.Cards;
 using Game.Combat;
@@ -29,7 +30,7 @@ namespace Game.Map
     //   - HexSelectionController.cs (this file): fields, lifecycle, click/selection orchestration.
     //   - HexSelectionController.Factory.cs: spawning UnitData/ArmyData/BuildingData + their markers.
     //   - HexSelectionController.Movement.cs: hover path preview, move-order issuing.
-    public partial class HexSelectionController : MonoBehaviour
+    public partial class HexSelectionController : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         [SerializeField] private Camera targetCamera;
         [SerializeField] private HexMap map;
@@ -200,6 +201,30 @@ namespace Game.Map
         {
             CancelPendingMapActions();
             UnbindGrowthPresentation();
+        }
+
+        // Online in-place apply (S12), before the match state is reset (the registries still hold the outgoing world):
+        // the map actions and the selection end (the move arrow hides with it), every live army and building marker and
+        // every remembered one of every viewer is destroyed, and the growth drawing starts over on the same map. The
+        // restore creates the incoming world's markers.
+        public void ResetForSnapshot()
+        {
+            CancelForExit();
+            HidePathPreview();
+            foreach (ArmyData army in ArmyRegistry.AllArmies().ToArray())
+                if (army.Controller != null) DestroyWorldMarker(army.Controller.gameObject);
+            foreach (BuildingData building in BuildingRegistry.AllBuildings().ToArray())
+                if (building.Visual != null) DestroyWorldMarker(building.Visual.gameObject);
+            DestroyRememberedVisuals();
+            _rememberedVisualsChangedAt.Clear();
+            BindGrowthPresentation();
+        }
+
+        // Hidden at once (Destroy in Play Mode waits for the end of the frame, while the restore already builds).
+        private static void DestroyWorldMarker(GameObject marker)
+        {
+            marker.SetActive(false);
+            UnityObjectLifetime.Destroy(marker);
         }
         private void OnDisable()
         {

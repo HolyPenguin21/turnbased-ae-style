@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using Game.Core;
 using Game.Map;
@@ -9,6 +10,7 @@ using Game.Setup;
 using Game.Turns;
 using Game.UI;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 using Object = UnityEngine.Object;
 
 namespace Game.Multiplayer
@@ -42,8 +44,9 @@ namespace Game.Multiplayer
     }
 
     // Snapshots of an online match on the existing save code: capture, packing and the checks on receipt (S10a);
-    // canon numbering, publication and applying a snapshot by reloading the scene (S10b). Its state lives with the
-    // network session: a reload for a canon keeps it, NetMatchContext.End clears it (ResetSession).
+    // canon numbering, publication and applying a snapshot by reloading the scene (S10b); the choice of the way to
+    // apply — in the open scene (MatchSnapshotApplier, S12) or by reloading it. Its state lives with the network
+    // session: a reload for a canon keeps it, NetMatchContext.End clears it (ResetSession).
     public static class MatchSnapshotService
     {
         public enum AcceptResult { Accepted, IgnoredDuplicate, Rejected }
@@ -52,6 +55,9 @@ namespace Game.Multiplayer
         private static long pendingSeq;       // the canon being applied; 0 = none
         private static long lastRejectedSeq;  // the last incoming canon that failed its checks (asked for once)
         private static bool finalPending;     // the finished match's map is being applied (S11b; it has no canon number)
+        private static long applyStartedAt;   // Stopwatch timestamp of the apply in progress (development builds' log)
+        private static string applyPath;      // how it is applied: ByReload or MatchSnapshotApplier.InPlace
+        private static int inPlaceDepth;      // > 0 while an in-place apply runs (a synchronous call, S12)
 
         // The last canon this machine applied; 0 = none yet. Set after a completed restore (EndApply), cleared with the
         // session (NetMatchContext.End).
@@ -63,9 +69,34 @@ namespace Game.Multiplayer
         // After OnRestoreCompleted of an applied canon; the argument is its number.
         public static event Action<long> CanonApplied;
 
-        // An apply was started (ApplyByReload, ApplyFinalByReload) and neither OnRestoreCompleted nor OnRestoreFailed has
-        // come yet.
+        // An apply was started (in place or by reload, a canon or the final map) and neither OnRestoreCompleted nor
+        // OnRestoreFailed has come yet.
         public static bool IsApplying => pendingSeq != 0 || finalPending;
+
+        // An in-place apply is running in this call stack (S12): like a scene load for a canon, nothing may leave the
+        // scene in the middle of it (OnlineTurnCoordinator.TryEnd waits).
+        public static bool IsApplyingInPlace => inPlaceDepth > 0;
+
+        // Development and support switch (S12): 1 = every snapshot is applied by reloading the scene.
+        internal const string DebugReloadApplyKey = "mp.debug.reloadApply";
+        private static bool ReloadForced => PlayerPrefs.GetInt(DebugReloadApplyKey) == 1;
+
+        // The one way every snapshot of the coordinator is applied: in the open scene (falling back to a reload when it
+        // cannot or fails), or always by reload under DebugReloadApplyKey. Both paths keep the mode and the flag;
+        // hostRollback: only RestoreHostCanon passes true.
+        public static void Apply(MatchSnapshotEnvelope e, bool mayAct,
+            MatchSaveValidation validation = MatchSaveValidation.Settled, bool hostRollback = false)
+        {
+            if (ReloadForced) ApplyByReload(e, mayAct, validation, hostRollback);
+            else MatchSnapshotApplier.ApplyInPlace(e, mayAct, validation, hostRollback);
+        }
+
+        // The finished match's map (S11b) by the same choice.
+        public static void ApplyFinal(MatchFinished m)
+        {
+            if (ReloadForced) ApplyFinalByReload(m);
+            else MatchSnapshotApplier.ApplyFinalInPlace(m);
+        }
 
         // Host only: the next canon number; LastPublished does not change (a submitted turn becomes the canon only after
         // its restore, S11a).
@@ -94,25 +125,30 @@ namespace Game.Multiplayer
             return e;
         }
 
-        // Applies a snapshot by loading the Game scene again (until S12). The envelope's bytes are decoded anew with the
-        // given validation on every call (a restore source is consumed once). Never throws: a failure after the envelope's
-        // checks (the preparation here, the restore in the scene) reaches the turn authority's OnRestoreFailed.
-        // hostRollback: only RestoreHostCanon passes true.
+        // Applies a snapshot by loading the Game scene again: the fallback of the in-place apply and the forced path
+        // (DebugReloadApplyKey). The envelope's bytes are decoded anew with the given validation on every call (a restore
+        // source is consumed once). Never throws: a failure after the envelope's checks (the preparation here, the
+        // restore in the scene) reaches the turn authority's OnRestoreFailed. hostRollback: only RestoreHostCanon passes true.
         public static void ApplyByReload(MatchSnapshotEnvelope e, bool mayAct,
-            MatchSaveValidation validation = MatchSaveValidation.Settled, bool hostRollback = false)
+            MatchSaveValidation validation = MatchSaveValidation.Settled, bool hostRollback = false) =>
+            ApplyByReload(e, mayAct, validation, hostRollback, SceneConfiguration(), LoadGameScene);
+
+        // Explicit configuration and scene load (tests record the load).
+        internal static void ApplyByReload(MatchSnapshotEnvelope e, bool mayAct, MatchSaveValidation validation,
+            bool hostRollback, GameConfig config, Action loadScene)
         {
-            GameConfig config = SceneConfiguration();
             AcceptResult result = TryAccept(e, validation, config, out IMatchRestoreSource source, out string error, hostRollback);
             if (result == AcceptResult.IgnoredDuplicate) return;
             if (result == AcceptResult.Rejected) { OnRejected(e, error, hostRollback); return; }
             BeginApply(e.CanonSeq);
-            PrepareAndReload(source, config, e.Phase, mayAct, validation, "canon " + e.CanonSeq);
+            StartTiming(ByReload);
+            PrepareAndReload(source, config, e.Phase, mayAct, validation, "canon " + e.CanonSeq, loadScene);
         }
 
         // The prepared restore of an accepted source and the reload of the Game scene (canons and the final map); a failed
         // preparation reaches the authority's OnRestoreFailed (the scene is not loaded).
         private static void PrepareAndReload(IMatchRestoreSource source, GameConfig config, SnapshotPhase phase, bool mayAct,
-            MatchSaveValidation validation, string what)
+            MatchSaveValidation validation, string what, Action loadScene)
         {
             if (!GameSession.TryPrepareRestore(source, config, out string error, phase, mayAct, validation))
             {
@@ -120,14 +156,17 @@ namespace Game.Multiplayer
                 return;
             }
             Debug.Log("[MP] Applying " + what + " by reloading the scene");
-            SceneLoadCurtain.LoadScene(SceneNames.Game, null);
+            loadScene();
         }
 
+        private static void LoadGameScene() => SceneLoadCurtain.LoadScene(SceneNames.Game, null);
+
         // Host only: an explicit return of its own world to its own published canon (a regranted lease, a failed apply of
-        // a submitted turn, a turn timeout S18a, an AI takeover S18b). Skips the duplicate filter: the host may already have
-        // applied this very envelope, and the return must still restore and end in OnRestoreCompleted. LastPublished stays.
+        // a submitted turn, a turn timeout S18a, an AI takeover S18b), by the same choice as every apply. Skips the
+        // duplicate filter: the host may already have applied this very envelope, and the return must still restore and
+        // end in OnRestoreCompleted. LastPublished stays.
         public static void RestoreHostCanon(MatchSnapshotEnvelope e) =>
-            ApplyByReload(e, mayAct: false, MatchSaveValidation.Settled, hostRollback: true);
+            Apply(e, mayAct: false, MatchSaveValidation.Settled, hostRollback: true);
 
         // An apply starts: the scene change must keep the online match (GameSession.ClearMatch does not end it).
         internal static void BeginApply(long canonSeq)
@@ -153,6 +192,7 @@ namespace Game.Multiplayer
             pendingSeq = 0;
             finalPending = false;
             NetMatchContext.EndsWithSession = true;
+            LogTiming(success);
             if (!success || seq == 0) return;
             LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, seq);
             // The restore is complete: a listener's error is its own and must not read as a failed restore (this runs
@@ -172,8 +212,36 @@ namespace Game.Multiplayer
             pendingSeq = 0;
             lastRejectedSeq = 0;
             finalPending = false;
+            applyStartedAt = 0;
+            applyPath = null;
+            inPlaceDepth = 0;
             LastPublished = null;
             LastAppliedCanonSeq = 0;
+        }
+
+        internal const string ByReload = "by-reload";
+
+        // The time from the receipt of a snapshot to the end of its restore, in development builds only (S12 step 1):
+        // [MP] apply-by-reload <ms> / [MP] apply-in-place <ms>. A fallback to the reload restarts the clock.
+        internal static void StartTiming(string path)
+        {
+            applyStartedAt = Stopwatch.GetTimestamp();
+            applyPath = path;
+        }
+
+        // The in-place apply's synchronous body (MatchSnapshotApplier): entered and left in one call stack.
+        internal static void EnterInPlace() => inPlaceDepth++;
+        internal static void LeaveInPlace() { if (inPlaceDepth > 0) inPlaceDepth--; }
+
+        private static void LogTiming(bool success)
+        {
+            long started = applyStartedAt;
+            string path = applyPath;
+            applyStartedAt = 0;
+            applyPath = null;
+            if (started == 0 || !Debug.isDebugBuild) return;
+            long ms = (Stopwatch.GetTimestamp() - started) * 1000 / Stopwatch.Frequency;
+            Debug.Log("[MP] apply-" + path + " " + ms + (success ? "" : " (failed)"));
         }
 
         // A client asks the host for its last canon (the host answers only when it has a newer one). The one sender of
@@ -185,8 +253,8 @@ namespace Game.Multiplayer
             client.Send(new CanonRequest { LastKnownSeq = LastAppliedCanonSeq });
         }
 
-        // An envelope that failed its checks: the handling of every apply (ApplyByReload now, the in-place apply of S12).
-        private static void OnRejected(MatchSnapshotEnvelope e, string error, bool hostRollback)
+        // An envelope that failed its checks: the handling of every apply (in place and by reload).
+        internal static void OnRejected(MatchSnapshotEnvelope e, string error, bool hostRollback)
         {
             if (hostRollback)
             {
@@ -204,7 +272,7 @@ namespace Game.Multiplayer
 
         // A failure after the envelope's checks goes to the authority; one that nobody takes over ends the match the way
         // a failed restore in the scene does.
-        private static void ReportFailure(Exception error)
+        internal static void ReportFailure(Exception error)
         {
             if (!MatchSceneAssembly.FailReconstructionOrHandOff(error, SceneTurns(), TurnAuthoritySlot.Current))
                 SceneLoadCurtain.LoadScene(SceneNames.MainMenu);
@@ -337,23 +405,30 @@ namespace Game.Multiplayer
             return AcceptResult.Accepted;
         }
 
-        // Applies a finished match's map by loading the Game scene again (the S12 in-place path keeps the same contract):
-        // checked anew (a restore source is consumed once), FinalReview all the way, no turn, no canon number —
-        // LastAppliedCanonSeq stays. Never throws: a failure reaches the turn authority's OnRestoreFailed, a completed
-        // restore its OnRestoreCompleted.
+        // Applies a finished match's map by loading the Game scene again (the in-place path, MatchSnapshotApplier, keeps
+        // the same contract): checked anew (a restore source is consumed once), FinalReview all the way, no turn, no canon
+        // number — LastAppliedCanonSeq stays. Never throws: a failure reaches the turn authority's OnRestoreFailed, a
+        // completed restore its OnRestoreCompleted.
         public static void ApplyFinalByReload(MatchFinished m)
         {
             GameConfig config = SceneConfiguration();
-            BeginApplyFinal();
-            if (TryAcceptFinal(m, config, out IMatchRestoreSource source, out string error) != AcceptResult.Accepted)
-            {
-                ReportFailure(new InvalidOperationException(error));   // the scene is not loaded
-                return;
-            }
-            PrepareAndReload(source, config, SnapshotPhase.Settled, mayAct: false, MatchSaveValidation.FinalReview, "the final map");
+            if (!TryBeginFinal(m, config, out IMatchRestoreSource source)) return;   // the scene is not loaded
+            StartTiming(ByReload);
+            PrepareAndReload(source, config, SnapshotPhase.Settled, mayAct: false, MatchSaveValidation.FinalReview, "the final map",
+                LoadGameScene);
         }
 
-        private static GameTurnController SceneTurns() => Object.FindAnyObjectByType<GameTurnController>();
+        // The start of every apply of the final map: the apply begins, then its checks; a refusal is reported as a failed
+        // apply (the coordinator asks for the result again within its budget). true: source is ready to be restored.
+        internal static bool TryBeginFinal(MatchFinished m, GameConfig config, out IMatchRestoreSource source)
+        {
+            BeginApplyFinal();
+            if (TryAcceptFinal(m, config, out source, out string error) == AcceptResult.Accepted) return true;
+            ReportFailure(new InvalidOperationException(error));
+            return false;
+        }
+
+        internal static GameTurnController SceneTurns() => Object.FindAnyObjectByType<GameTurnController>();
 
         private static GameTurnController RequireSceneTurns() =>
             SceneTurns() ?? throw new InvalidOperationException("There is no match scene to capture.");
@@ -380,7 +455,7 @@ namespace Game.Multiplayer
             return error == null;
         }
 
-        private static GameConfig SceneConfiguration()
+        internal static GameConfig SceneConfiguration()
         {
             var turns = SceneTurns();
             return turns != null ? turns.SaveConfiguration : null;

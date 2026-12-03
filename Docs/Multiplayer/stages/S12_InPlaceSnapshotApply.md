@@ -13,10 +13,10 @@
 |---|---|
 | `Setup/MatchRestoreCoordinator.cs` | `RestorePending` (после S10b вызывает `OnRestoreCompleted`) |
 | `Setup/MatchStateInventory.cs` | `ResetForNewMatch`, `CancelWorldOperations` |
-| `Turns/GameTurnController.cs:317–336` | `PrepareForExit` — образец остановки сцены (`StopAllCoroutines`, `CancelWorldOperations`, `CancelForExit` компонентов, скрытие попапов) |
-| `Map/HexSelectionController.cs:189` (`CancelForExit`), `UI/BattleScreen/BattleScreenUI.cs:1178`, `UI/Cards/CardHandUI.cs:473`, `Aviation/AviationCombatPresenter.cs:40` | отмена операций |
+| `Turns/GameTurnController.cs:328–341` | `PrepareForExit` — образец остановки сцены (`StopAllCoroutines`, `CancelWorldOperations`, `CancelForExit` компонентов, скрытие попапов) |
+| `Map/HexSelectionController.cs:200` (`CancelForExit`), `UI/BattleScreen/BattleScreenUI.cs:1178`, `UI/Cards/CardHandUI.cs:473`, `Aviation/AviationCombatPresenter.cs:42` (`CancelPendingOperations`) | отмена операций |
 | `Map/HexSelectionController.Visuals.cs:42–57` | словари призраков: `_rememberedBuildingVisuals`, `_rememberedBuildingSources`, `_rememberedArmyVisuals`, `_rememberedArmyVisualsByHex` |
-| `Map/MapEventDisplay.cs:25` (`_markersByHex`), `Map/MapResourceDisplay.cs:30` (`_iconsByHex`, `ClearHex`, `DestroyIcon`) | маркеры |
+| `Map/MapEventDisplay.cs:25` (`_markersByHex`), `Map/MapResourceDisplay.cs:30` (`_iconsByHex`, `ClearHex`:125; `DestroyIcon` убран рефактором S12 — `UnityObjectLifetime.Destroy`) | маркеры |
 | `Map/ArmyData.cs` (`Controller`), `Map/BuildingData.cs:39` (`Visual`) | визуалы живых объектов |
 | `Map/SandstormMapLayer.cs`, `Map/MoveArrowMarker.cs`, `Map/FogOfWarController.cs` | слои карты |
 | `Core/GameSession.Lifecycle.cs` (`Generation`, `IsCurrent`) | гашение корутин по поколению |
@@ -42,8 +42,23 @@
 | `Aviation/AviationCombatPresenter.cs` | `CancelForExit` |
 | `Setup/MatchRestoreCoordinator.cs` | вынести `RestoreInto` |
 | `Multiplayer/MatchSnapshotService.cs` | по умолчанию `ApplyInPlace` |
+| `Map/PlayerRootRegistry.cs` | (ответ владельца 2026-12-03, стоп-условие §9) `internal` выдача зарегистрированных корней: `RestoreWorld` создаёт объект `PlayerRoot` на каждого игрока и нейтрала, при перезагрузке их уничтожает выгрузка сцены; на месте `MatchSnapshotApplier` забирает корни до сброса и уничтожает их после `ResetForNewMatch` (`AiMatchStats.EndMatch` ещё читает их). `Clear` не меняется |
 Визуалы построек (`BuildingData.Visual`) уничтожает `HexSelectionController` при сбросе — до `MatchStateInventory.ResetForNewMatch`
 (пока реестр построек ещё заполнен).
+Сверка с кодом (2026-12-03): у `AviationCombatPresenter` нет `CancelForExit` — отмена называется `CancelPendingOperations` (строка 39 до S12, теперь 42);
+стрелка хода одна, её владелец — `HexSelectionController` (`_pathArrow`, `HidePathPreview`): `MoveArrowMarker.cs` не меняется, стрелку
+скрывает сброс `HexSelectionController`. `GameSession.Generation++` делает только `InitializeWorld`, и он сбрасывает мир на той же сцене
+лишь в стадии `Prepared` — поэтому на месте `ResetForNewMatch` идёт через `GameSession.InitializeWorld` **после**
+`TryPrepareRestore` (тот же порядок, что при перезагрузке: подготовка → `Awake` сцены → `InitializeWorld` → `ConfigureWorld` → восстановление).
+Сверка с кодом при выполнении (2026-12-03):
+- порядок в `ApplyInPlace`: сначала `CanApplyInPlace` (занятая сцена сразу уходит в `ApplyByReload`, который сам проверяет конверт —
+  без двойного декодирования), затем `TryAccept` с режимом и флагом вызывающего; другая карта (`LayoutHash`) — тоже перезагрузка;
+- кроме файлов таблицы: `OnlineTurnCoordinator.cs` (выбор пути — шаг 5; `TryEnd` ждёт применения на месте, как загрузки сцены),
+  `Saves/MatchSaveApplication.cs` (`SceneMap`/`SceneSelection` стали `internal` — поиск сцены без дубля, MP-D10);
+- `mp.debug.failNextRestore` на месте бросает внутри `RestoreInto` → откат на перезагрузку, которая восстанавливает (это проверка
+  §7 п.2); с `mp.debug.reloadApply` = `1` ключ ведёт себя как в S10b (`OnRestoreFailed`);
+- номера строк §1 обновлены под код после S12 (сдвиги: `PrepareForExit` 317–336 → 328–341, `HexSelectionController.CancelForExit` 189 → 200, `AviationCombatPresenter` 40 → 42);
+- проверочная команда шага 6 запускается в свой ход: снимок снимается с перспективой действующего игрока.
 ### Запрещено трогать
 `FogOfWarController` (туман создаётся один раз и перечитывает видимость по `TurnStateChanged`), камеру, чат, сессию,
 `NetMatchContext`, формат сейва.
@@ -155,7 +170,7 @@ namespace Game.Multiplayer
 
 ## 7. Критерии приёмки
 - [ ] Команда шага 6: payload до/после равны; объекты и подписчики не растут за 50 повторов.
-- [ ] Искусственное исключение (debug) → автоматический переход на перезагрузку, матч продолжается.
+- [x] Искусственное исключение (debug) → автоматический переход на перезагрузку, матч продолжается. (EditMode: `InPlaceApplyTests.FallbackRedecodes`, `HostRollbackInPlaceAndFallback`, `FinalSubmissionApplyPathsTests.FinalHandInFallsBackToTheReload`; в игре — `mp.debug.failNextRestore`, владелец)
 - [ ] Замеры шага 1 и времени на месте — в PROGRESS.md.
 
 ## 8. Ручная проверка (владелец)
@@ -171,4 +186,4 @@ namespace Game.Multiplayer
 очистку тумана.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 (код; замеры — владелец) - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 (команда; запуск — владелец) - [x] тесты - [x] PROGRESS.md

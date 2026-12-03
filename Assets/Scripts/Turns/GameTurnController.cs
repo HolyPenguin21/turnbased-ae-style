@@ -33,7 +33,7 @@ namespace Game.Turns
     // fixed last slot in phase 2 (index == CurrentTurnOrder.Count, represented as `null`
     // everywhere a real player would be) — same pass-after-a-pause treatment as AI, since it
     // has no actions of its own yet either.
-    public partial class GameTurnController : MonoBehaviour
+    public partial class GameTurnController : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         [SerializeField] private TurnOrderPopupUI turnOrderPopup;
         [SerializeField] private Button endTurnButton;
@@ -320,6 +320,7 @@ namespace Game.Turns
             || popupPanel != null && popupPanel.IsShowing && !popupPanel.IsOtherTurnShowing;
 
         internal CardHandUI SceneCardHand => cardHand;
+        internal BattleScreenUI SceneBattleScreen => battleScreen;
         internal ArmyViewerModalUI SceneArmyViewer => armyViewerModal;
 
         // Scene loading completes later. Disable the outgoing scene before its static world
@@ -330,20 +331,44 @@ namespace Game.Turns
             if(exiting)return;exiting=true;
             if (tradeModal != null) tradeModal.Hide();GameSession.BeginExit();Phase=StrategicTurnPhase.Exiting;
             _gameOver = true;
+            _inputBlocked = true;
+            _cardDraggingBlocked = true;
+            StopTurn();
+            Game.Setup.MatchStateInventory.CancelWorldOperations();
+            hexSelectionController?.CancelForExit();battleScreen?.CancelForExit();cardHand?.CancelForExit();
+            HideTurnPresentation();
+            foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+                root.SetActive(false);
+        }
+
+        // Online in-place apply (S12): the open scene takes another world of the same match. The turn stops as in
+        // PrepareForExit, but nothing exits (no BeginExit, the controller stays usable): the restore resumes a turn on it.
+        // The other scene owners reset themselves in the applier's order; the world's operations are cancelled after.
+        public void ResetForSnapshot()
+        {
+            if (exiting) return;
+            if (tradeModal != null) tradeModal.Hide();
+            _lastEliminated = null;
+            StopTurn();
+            HideTurnPresentation();
+        }
+
+        // The turn's own state and work: no current player, no pending finish, no coroutine, no camera glide.
+        private void StopTurn()
+        {
             _presentFinishedMatch = null;
             _finishedMatchNotice = null;
             TurnConfirmed = false;
             CurrentPlayer = null;
-            _inputBlocked = true;
-            _cardDraggingBlocked = true;
             StopAllCoroutines();
             cameraController?.CancelPan();
-            Game.Setup.MatchStateInventory.CancelWorldOperations();
-            hexSelectionController?.CancelForExit();battleScreen?.CancelForExit();cardHand?.CancelForExit();
+        }
+
+        // The growth drawn for the outgoing world and every turn popup.
+        private void HideTurnPresentation()
+        {
             if (map != null) map.ClearGrowth();
             popupPanel?.Hide();eventChoicePopup?.Hide();eventRewardPopup?.Hide();battleContactPopup?.Hide();
-            foreach (GameObject root in gameObject.scene.GetRootGameObjects())
-                root.SetActive(false);
         }
 
         public event System.Action<ParticipantResult> ParticipantFinished;

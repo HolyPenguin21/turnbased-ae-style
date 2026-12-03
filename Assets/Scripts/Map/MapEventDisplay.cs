@@ -12,7 +12,7 @@ namespace Game.Map
     // the moment its reward is actually claimed (see HexEventRegistry.EventConsumed). Lives on
     // the same GameObject as HexMap/MapResourceDisplay so it survives for the whole game.
     [RequireComponent(typeof(HexMap))]
-    public class MapEventDisplay : MonoBehaviour
+    public class MapEventDisplay : MonoBehaviour, Game.Setup.IMatchSceneReset
     {
         [SerializeField] private GameConfig gameConfig;
         // Only wired for the TurnStateChanged subscription below — mirrors MapResourceDisplay's
@@ -73,6 +73,14 @@ namespace Game.Map
             RefreshVisibility();
         }
 
+        // Online in-place apply (S12): every marker of the outgoing world goes; RefreshAll after the restore shows the
+        // incoming world's.
+        public void ResetForSnapshot()
+        {
+            foreach (HexCoord hex in new List<HexCoord>(_markersByHex.Keys))
+                OnEventConsumed(hex);
+        }
+
         // Same "remembered once seen" exception the resource row already has (see
         // MapResourceDisplay.GetVisibilityTier) — once a viewer has discovered a still-active
         // event's hex, its marker stays up even after fog covers it again, instead of re-hiding
@@ -126,8 +134,7 @@ namespace Game.Map
             if (marker != null)
             {
                 marker.gameObject.SetActive(false);
-                if (Application.isPlaying) Destroy(marker.gameObject);
-                else DestroyImmediate(marker.gameObject);
+                UnityObjectLifetime.Destroy(marker.gameObject);
             }
             _markersByHex.Remove(hex);
         }
