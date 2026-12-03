@@ -88,7 +88,12 @@ namespace Game.Map
             _alphaMax = Mathf.Max(alphaMin, alphaMax) / 255f;
             _alphaWaveSeconds = style != null ? Mathf.Max(0.01f, style.alphaWaveSeconds) : 3f;
             _flipXShare = style != null ? Mathf.Clamp01(style.flipXShare) : 0.5f;
-            // A new map (or a loaded match) shows its weather at once, without a glide.
+            ShowWeatherAtOnce();
+        }
+
+        // A new map (or a loaded match) shows its weather at once, without a glide: every sprite goes back to the pool.
+        private void ShowWeatherAtOnce()
+        {
             for (int i = _puffs.Count - 1; i >= 0; i--) Release(i);
             _shown = null;
             _lastFrame = -1;

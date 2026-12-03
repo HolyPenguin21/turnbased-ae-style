@@ -126,8 +126,7 @@ namespace Game.Map
             if (marker != null)
             {
                 marker.gameObject.SetActive(false);
-                if (Application.isPlaying) Destroy(marker.gameObject);
-                else DestroyImmediate(marker.gameObject);
+                UnityObjectLifetime.Destroy(marker.gameObject);
             }
             _markersByHex.Remove(hex);
         }

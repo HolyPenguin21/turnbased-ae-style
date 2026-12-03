@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Game.Core;
 using Game.HexGrid;
 using Game.Players;
 
@@ -135,13 +136,7 @@ namespace Game.Map
                 foreach (var visual in created) if (visual != null) Destroy(visual.gameObject);
                 throw;
             }
-            SetRememberedBuildingVisualsVisible(false); SetRememberedArmyVisualsVisible(false);
-            foreach (var byHex in _rememberedBuildingVisuals.Values)
-                foreach (var visual in byHex.Values) if (visual != null) Destroy(visual.gameObject);
-            foreach (var byId in _rememberedArmyVisuals.Values)
-                foreach (var remembered in byId.Values) if (remembered.Visual != null) Destroy(remembered.Visual.gameObject);
-            _rememberedBuildingVisuals.Clear(); _rememberedBuildingSources.Clear();
-            _rememberedArmyVisuals.Clear(); _rememberedArmyVisualsByHex.Clear();
+            DestroyRememberedVisuals();
             foreach (var entry in buildingVisuals) _rememberedBuildingVisuals.Add(entry.Key, entry.Value);
             foreach (var entry in armyVisuals)
             {
@@ -152,6 +147,18 @@ namespace Game.Map
             foreach (var entry in buildings) layoutHexes.Add((entry.Viewer, entry.Hex));
             foreach (var entry in armies) layoutHexes.Add((entry.Viewer, entry.Sighting.Hex));
             foreach (var entry in layoutHexes) ReapplyRememberedLayout(entry.Item1, entry.Item2);
+        }
+
+        // Every remembered marker of every viewer is hidden, destroyed and forgotten (its caches emptied).
+        private void DestroyRememberedVisuals()
+        {
+            SetRememberedBuildingVisualsVisible(false); SetRememberedArmyVisualsVisible(false);
+            foreach (var byHex in _rememberedBuildingVisuals.Values)
+                foreach (var visual in byHex.Values) if (visual != null) UnityObjectLifetime.Destroy(visual.gameObject);
+            foreach (var byId in _rememberedArmyVisuals.Values)
+                foreach (var remembered in byId.Values) if (remembered.Visual != null) UnityObjectLifetime.Destroy(remembered.Visual.gameObject);
+            _rememberedBuildingVisuals.Clear(); _rememberedBuildingSources.Clear();
+            _rememberedArmyVisuals.Clear(); _rememberedArmyVisualsByHex.Clear();
         }
 
         private static MapObjectVisual DecodeAppearance(MapVisualSnapshotReference reference,

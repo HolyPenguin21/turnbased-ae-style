@@ -121,16 +121,8 @@ namespace Game.Map
 
             foreach (ResourceIconVisual icon in icons)
                 if (icon != null)
-                    DestroyIcon(icon.gameObject);
+                    UnityObjectLifetime.Destroy(icon.gameObject);
             _iconsByHex.Remove(coord);
-        }
-
-        // RefreshAll can run outside Play mode too (HexMapGenerator is [ExecuteAlways]) —
-        // Destroy() isn't allowed there, has to be DestroyImmediate() instead.
-        private static void DestroyIcon(GameObject icon)
-        {
-            if (Application.isPlaying) Destroy(icon);
-            else DestroyImmediate(icon);
         }
 
         // Laid out as a single horizontal row above the hex — only the resources it actually
