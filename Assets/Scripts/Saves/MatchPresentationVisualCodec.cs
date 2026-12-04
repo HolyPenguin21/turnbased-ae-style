@@ -9,7 +9,8 @@ namespace Game.Saves
 {
     internal static partial class MatchPresentationCodec
     {
-        private static MatchFrozenVisualData CaptureVisual(MapObjectVisual visual)
+        // Also the turn feed's army appearance (S14a, TurnFeedProducer.AppearanceBytes).
+        internal static MatchFrozenVisualData CaptureVisual(MapObjectVisual visual)
         {
             if (visual == null || !visual.IsFrozenRememberedAppearance) throw new ArgumentException("Expected frozen appearance clone.");
             var data = new MatchFrozenVisualData { IsFrozen = true, ClickRadius = visual.PersistenceClickRadius };
@@ -119,7 +120,7 @@ namespace Game.Saves
                     if (visual != null) DestroyTemporary(visual.gameObject);
             }
         }
-        private static MapObjectVisual RestoreVisual(MatchFrozenVisualData data)
+        internal static MapObjectVisual RestoreVisual(MatchFrozenVisualData data)
         {
             ValidateVisual(data);
             GameObject root = null;

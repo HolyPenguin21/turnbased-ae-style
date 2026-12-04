@@ -26,6 +26,8 @@ namespace Game.Aviation
     public sealed class AviationCombatOperation
     {
         public event Action<ArmyData> StrikeCompleted;
+        // Every completed air strike, presented or headless, with the hex it hit (the online turn feed, S14a).
+        public static event Action<ArmyData, HexCoord> AnyStrikeCompleted;
         public abstract class Request { }
         public sealed class AaDecisionRequest : Request
         {
@@ -273,7 +275,11 @@ namespace Game.Aviation
             ArmyActions.DeleteArmyIfEmptied(airArmy);
             if (result != null) result.DefenderCountAfter = targets.Sum(a => a.Members.Count);
             VisionSystem.NotifyContentChanged(hex);
-            if (result.Attacked) StrikeCompleted?.Invoke(airArmy);
+            if (result.Attacked)
+            {
+                StrikeCompleted?.Invoke(airArmy);
+                AnyStrikeCompleted?.Invoke(airArmy, hex);
+            }
         }
 
         private IEnumerable<Request> ResolveExplosion(ExplosionAttack attack, bool critical, AviationCombatResult result,
