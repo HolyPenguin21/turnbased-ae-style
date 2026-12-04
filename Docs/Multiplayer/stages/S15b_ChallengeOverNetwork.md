@@ -23,6 +23,7 @@
 | `Assets/Scripts/Multiplayer/EncounterJournal.cs` | журнал вводов (общий с S17b) |
 | `Assets/Scripts/Combat/IChallengeInputSource.cs` | источник ввода стороны |
 | `Assets/Scripts/Multiplayer/ChallengeMirror.cs` | авторитет и зеркало |
+| `Assets/Scripts/Multiplayer/EncounterChannel.cs` | сетевой канал испытаний (ответ владельца 2026-12-04): подписки, тик, ретрансляция хоста, открытие зеркала |
 | тесты §5 | |
 ### Изменить
 | Файл | Что |
@@ -30,6 +31,8 @@
 | `UI/BattleScreen/BattleAttackPopupUI*.cs` | ход стороны: локально / AI / сетевой источник |
 | `Aviation/AviationCombatPresenter.cs` | ветка `ChallengeRequest` с удалённым участником → `ChallengeMirror` |
 | `Saves/MatchWorldCapture.cs`, `MatchWorldCodec.cs` | вынести (не копировать) запись/чтение DTO юнита и руки тактик в `internal static` методы |
+| `Multiplayer/OnlineTurnCoordinator.cs` | создаёт, тикает и удаляет `EncounterChannel` (как `RemoteDecisionChannel`; ответ владельца 2026-12-04) |
+| `Net/Core/NetMessages.cs` | регистрация сообщений §3.7 |
 ### Запрещено трогать
 Наземный бой (S16/S17a/S17b); правила испытания.
 
@@ -54,6 +57,8 @@ namespace Game.Multiplayer
         public bool DefenderRetreating, TacticsCritical;
         public byte[] AttackerTactics, DefenderTactics;                     // DTO руки тактик
         public int Seed;
+        public byte[] AttackerHero, DefenderHero;                           // DTO юнита сейва; null = без героя (ответ владельца 2026-12-04)
+        public string Title;
     }
     public static class EncounterSetupCodec
     {
@@ -76,6 +81,19 @@ namespace Game.Multiplayer
     }
 }
 ```
+
+### Уточнения до начала (ответы владельца 2026-12-04)
+- Канал: `Multiplayer/EncounterChannel.cs` по образцу `RemoteDecisionChannel` — его создаёт, тикает и удаляет
+  `OnlineTurnCoordinator`; хост ретранслирует сообщения по `encounterId` (A→H→участник и обратно); участник по
+  `EncounterOpen` строит `ChallengeMirror` и открывает попап сцены. S17b переиспользует канал.
+- `ChallengeSetup` += `AttackerHero`, `DefenderHero` (DTO юнита, `null` — без героя) и `Title`: в авиации герой — отдельный
+  юнит, от него зависят строка удачи и Spend в попапе.
+- Сессию авиаиспытания создаёт `AviationCombatOperation` с источником `BattleSimulationKernel.RollTokens(HeadlessRng)` (не
+  `ChallengeResolver`): `AviationCombatPresenter` передаёт операции свой источник жетонов (параметр `rollTokens`) —
+  офлайн тот же `HeadlessRng`; для испытания с удалённым участником перед попапом источник переключается на
+  `SeededTokenRoller(seed)`. `AviationCombatOperation` не меняется.
+- «Подключён» до S18b: авторитет-хост — по ростеру (`Lost` → ждать, таймер стоит); авторитет-клиент — таймер стоит, пока
+  потеряна своя связь с хостом; другой клиент считается подключённым (60 с → AI).
 
 ## 4. Шаги
 1. **Сериализация ввода:** `ChallengeInput` ↔ `byte[]` (`Kind:byte, DefenderSide:bool, CardRuntimeId:long`; флага расхода нет — `EndDecisionTurn` берёт его из сессии).
