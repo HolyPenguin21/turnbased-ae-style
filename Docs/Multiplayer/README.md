@@ -186,7 +186,7 @@
 | `UI/Popups/AaChoiceView`, `Map/IInitiativePurchase` (+ две реализации), `PlayerDecisionRouter.Decide` | S13a |
 | `Map/ArmyVisibility`, `Map/DepartureObservation` | S14a |
 | `GameTurnController.ShowOtherTurnActivity`, `MoveArrowMarker.ShowRoute`/`Create`/`RoutePoints`, `MatchPresentationCodec.RestoreAppearance`, `Map/MapGround`, `HexShaderHighlight.CreateSelectionMarker`, `HexSelectionController.RememberedArmyMarker` | S14b |
-| `Combat/ChallengeInput`, `Combat/SeededTokenRoller`, `BattleChallengeSession.Execute` | S15a |
+| `Combat/ChallengeInput`, `Combat/SeededTokenRoller`, `BattleChallengeSession.Execute`/`InputExecuted`/`Digest`/`ResolveHeadless` | S15a |
 | `Combat/IChallengeInputSource` | S15b |
 | `Combat/BattleInput`, `Combat/IBattleInputSource`, `Combat/BattleFlowDriver`, `BattleEngine.Execute` | S16 |
 | `Combat/IBattleWorld`, `LiveBattleWorld`, `DetachedBattleWorld` | S17a |

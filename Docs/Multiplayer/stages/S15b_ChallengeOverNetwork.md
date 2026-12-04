@@ -91,7 +91,8 @@ namespace Game.Multiplayer
    попап BattleAttackPopupUI — как обычно; сторона удалённого → источник ChallengeMirror (IChallengeInputSource):
        ждёт EncounterInput от владельца; проверяет Execute(input).Accepted; таймаут 60 с (подключён) → ResolveAiDecisions
        для этой стороны до конца испытания
-   каждый принятый ввод (любой стороны, включая Roll) → journal.Append(seq, input, session.Digest()) → EncounterStep
+   каждый ввод из InputExecuted (любой стороны, включая Roll и отклонённый BeginDecisionTurn, закрывающий очередь, — S15a)
+       → journal.Append(seq, input, session.Digest()) → EncounterStep
    итог → EncounterClose{ result = ToRollResult } ; итог в мир применяет ТОЛЬКО авторитет (обычный путь испытания)
    ```
 4. **Зеркало** (владелец удалённой стороны):

@@ -68,7 +68,7 @@ namespace Game.Aviation
             public void Complete(BattleChallengeRollResult roll)
             {
                 if (IsCompleted) return;
-                if (!Session.IsAccepted && !Session.TryAccept(out _))
+                if (!Session.IsAccepted && !Session.Execute(new ChallengeInput(ChallengeInputKind.Accept)).Accepted)
                     throw new InvalidOperationException("The aviation challenge still has pending decisions.");
                 Roll = Session.ToRollResult();
                 IsCompleted = true;
@@ -356,9 +356,7 @@ namespace Game.Aviation
     {
         public static void Resolve(AviationCombatOperation.ChallengeRequest challenge)
         {
-            challenge.Session.Roll();
-            challenge.Session.ResolveAiDecisions();
-            challenge.Complete(challenge.Session.ToRollResult());
+            challenge.Complete(challenge.Session.ResolveHeadless());
         }
         public static void Run(IEnumerable<AviationCombatOperation.Request> requests,
             Func<AviationCombatOperation.AaDecisionRequest, bool> decide = null)

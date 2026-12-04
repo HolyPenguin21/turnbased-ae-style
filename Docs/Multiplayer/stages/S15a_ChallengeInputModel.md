@@ -16,7 +16,9 @@
 | `UI/BattleScreen/BattleAttackPopupUI.Duel.cs` | вызовы `_challengeSession`: `Roll`, `TrySpend` ×3, `CanSpend`, `TryPlayTactic`, `TryBeginDecisionTurn`, `EndDecisionTurn`, `TryAccept`, `ShouldAiSpend`, `ChooseAiTactic` |
 | `UI/BattleScreen/BattleAttackPopupUI.Tactics.cs` | `TryPlayTactic`, `TacticUnavailableReason`, `HasTactic` |
 | `UI/BattleScreen/BattleAttackPopupUI.ResearchProduction.cs` | `session.Roll`, `TrySpendWithModifiers` (испытание производства — свой ход, без удалённой стороны) |
-| `Aviation/AviationCombatHeadlessAdapter.cs` | `ResolveAiDecisions` без попапа |
+| `Aviation/AviationCombatOperation.cs` | `AviationCombatHeadlessAdapter.Resolve` (`Roll` → `ResolveAiDecisions` → `Complete`), `ChallengeRequest.Complete` (`TryAccept`) |
+| `UI/BattleScreen/BattleScreenUI.Combat.cs`, `UI/BattleScreen/ExplosionAttackPresenter.cs` | то же испытание без попапа (`Roll` → `ResolveAiDecisions` → `TryAccept` → `ToRollResult`) |
+| `Combat/ChallengeDecisionOrder.cs` | приватные флаги порядка решений (для `Digest`) |
 
 ## 2. Границы
 ### Создать
@@ -30,6 +32,8 @@
 |---|---|
 | `Combat/BattleChallengeSession.cs` | `Execute`, `InputExecuted`, `Digest`; `ResolveAiDecisions` через `Execute` |
 | `UI/BattleScreen/BattleAttackPopupUI.Duel.cs`, `.Tactics.cs` | все изменения сессии — через `Execute` |
+| `Combat/ChallengeDecisionOrder.cs` | `internal` чтение флагов для `Digest` (ответ владельца 2026-12-04) |
+| `Aviation/AviationCombatOperation.cs`, `UI/BattleScreen/BattleScreenUI.Combat.cs`, `UI/BattleScreen/ExplosionAttackPresenter.cs` | отдельный refactor-коммит: 4 копии испытания без попапа → общий `BattleChallengeSession.ResolveHeadless`; `ChallengeRequest.Complete` → `Execute(Accept)` (ответ владельца 2026-12-04) |
 ### Запрещено трогать
 Правила испытания, `ChallengeResolver.RollTokens` (офлайн остаётся источником), испытание производства (кроме перевода на `Execute`, если оно
 пользуется теми же методами — по желанию; обязательно только для Duel/Tactics).
@@ -63,6 +67,17 @@ namespace Game.Combat
     }
 }
 ```
+
+### Уточнения по ходу выполнения (2026-12-04)
+- `CardData.RuntimeId` — `int`; `ChallengeInput.CardRuntimeId` оставлен `long` по контракту.
+- `InputExecuted` публикует каждый ввод, **изменивший** сессию: принятые и `BeginDecisionTurn`, который находит очередь
+  завершённой — он отклонён («No decision turn»), но ставит `_duelComplete` (без него `TryAccept` отказывает), поэтому
+  повтор должен проиграть и его (найдено тестом `SameSeedSameDigests`, ответ владельца 2026-12-04).
+- `Execute(Roll)` после броска или закрытия и `Execute(EndDecisionTurn)` без открытого хода отклоняются (сессия и так ничего
+  не делала) — в поток не попадают пустые вводы; вызывающие результат этих вводов не читают.
+- `ResolveAiDecisions` сохраняет `AiLuckSpendPolicy.ContinuesAfterReroll` (в псевдокоде шага 4 — её развёрнутое условие).
+- `SeededTokenRoller.Roll` — обёртка над существующим `BattleSimulationKernel.RollTokens(count, System.Random)` (MP-D10).
+- Испытание производства (`ResearchProductionChallengeSession`, свой класс) не переводилось.
 
 ## 4. Шаги
 1. **`SeededTokenRoller`:** `System.Random(seed)`; `Roll(count)`: `tokens[i] = r.NextDouble() < 0.5`.
@@ -127,8 +142,8 @@ namespace Game.Combat
 Поведение испытаний то же; поток вводов воспроизводим по seed.
 
 ## 7. Критерии приёмки
-- [ ] Вне `BattleChallengeSession` нет вызовов `Roll/TryBeginDecisionTurn/TrySpend/TryPlayTactic/EndDecisionTurn/TryAccept` (поиск в `UI/BattleScreen/`, `Aviation/`), кроме испытания производства, если оно не переводилось.
-- [ ] Тесты §5 зелёные.
+- [x] Вне `BattleChallengeSession` нет вызовов `Roll/TryBeginDecisionTurn/TrySpend/TryPlayTactic/EndDecisionTurn/TryAccept` (поиск в `UI/BattleScreen/`, `Aviation/`), кроме испытания производства, если оно не переводилось.
+- [x] Тесты §5 зелёные.
 
 ## 8. Ручная проверка (владелец)
 Офлайн: дуэль героев с тактикой и удачей (Luck), авиаудар с испытанием — как раньше.
@@ -140,4 +155,4 @@ namespace Game.Combat
 Сеть (S15b); замену `ChallengeResolver.RollTokens` офлайн.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] тесты - [x] PROGRESS.md
