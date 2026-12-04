@@ -1118,7 +1118,10 @@ namespace Game.Turns
         // activity: the line under it (S11c: the host's wait for a remote turn again after a dropped holder returned).
         internal void ShowOtherTurn(PlayerSetupData player, string activity = null)
         {
-            if (popupPanel != null && !_gameOver) popupPanel.ShowForOther(player, activity);
+            if (popupPanel == null || _gameOver) return;
+            // The banner's line is now this one: the feed's next phrase (ShowOtherTurnActivity) is compared with it.
+            _otherTurnActivity = activity;
+            popupPanel.ShowForOther(player, activity);
         }
 
         // The host's line while a remote human plays its turn (S11a).

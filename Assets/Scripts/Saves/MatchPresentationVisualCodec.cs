@@ -127,6 +127,13 @@ namespace Game.Saves
                     if (visual != null) UnityObjectLifetime.Destroy(visual.gameObject);
             }
         }
+        // The reverse of CaptureLiveAppearance (the viewer's ghost of a remote army, S14b): a detached frozen marker,
+        // hidden like every restored appearance. Throws on bytes that are not a valid frozen tree.
+        internal static MapObjectVisual RestoreAppearance(byte[] bytes)
+        {
+            if (bytes == null) throw new ArgumentNullException(nameof(bytes));
+            return RestoreVisual(MatchSaveJson.Deserialize<MatchFrozenVisualData>(System.Text.Encoding.UTF8.GetString(bytes)));
+        }
         internal static MapObjectVisual RestoreVisual(MatchFrozenVisualData data)
         {
             ValidateVisual(data);
