@@ -23,41 +23,15 @@ namespace Game.UI
             return card.deckPointCost + " points - " + string.Join(" / ", parts);
         }
 
+        // The collection shows the research/production challenge before an Equipment card's effect;
+        // everything else is the shared template body (UnitDetailFormatter.FormatCardBody).
         internal static string Description(CardDefinition card, IUnitDetailStyle config)
         {
             if (card == null) return string.Empty;
-            if (card.cardType == CardType.Equipment)
-            {
-                string challenge = $"Challenge: {ResearchProductionSystem.RequiredSuccesses(card)}";
-                string description = EquipmentCardText.Description(card, config);
-                return string.IsNullOrEmpty(description) ? challenge : challenge + "\n" + description;
-            }
-            if (card.cardType == CardType.Unit || card.cardType == CardType.Hero)
-            {
-                var unit = UnitData.CreateProjection();
-                unit.Name = card.displayName;
-                unit.IsHero = card.cardType == CardType.Hero;
-                unit.Attack = card.attack;
-                unit.Defense = card.defenseRating;
-                unit.HitPointsMax = unit.HitPointsCurrent = card.hitPoints;
-                unit.Range = card.range;
-                unit.MoveMax = unit.MoveCurrent = card.moveMax;
-                unit.CommandRating = card.commandRating;
-                unit.LuckCurrent = card.luck;
-                unit.Initiative = card.initiative;
-                unit.IsAviation = card.isAviation;
-                unit.TurnsWithoutRefuel = card.turnsWithoutRefuel;
-                unit.AirfieldCapacity = card.airfieldCapacity;
-                foreach (var tag in card.unitTypeTags) unit.TypeTags.Add(tag);
-                foreach (var tag in card.grantedAbilities) unit.Abilities.Add(tag);
-                return UnitDetailFormatter.FormatBody(unit, config) ?? string.Empty;
-            }
-
-            string abilities = config.FormatAbilitiesDetailed(card.grantedAbilities);
-            if (card.cardType == CardType.Base || card.cardType == CardType.Facility)
-                return UnitDetailFormatter.StatList("Level 1", $"Defense {card.defenseRating}",
-                    $"Structure points {card.hitPoints}", $"Luck {card.luck}") + "\n" + abilities;
-            return abilities ?? string.Empty;
+            string body = UnitDetailFormatter.FormatCardBody(card, config);
+            if (card.cardType != CardType.Equipment) return body;
+            string challenge = $"Challenge: {ResearchProductionSystem.RequiredSuccesses(card)}";
+            return string.IsNullOrEmpty(body) ? challenge : challenge + "\n" + body;
         }
     }
 }

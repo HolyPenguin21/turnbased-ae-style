@@ -356,18 +356,17 @@ namespace Game.UI
             var sb = new StringBuilder();
             sb.AppendLine(UnitDetailFormatter.Title(hero.Name));
             sb.AppendLine(UnitDetailFormatter.StatList(
-                $"Command Rating: {hero.CommandRating}",
-                $"Luck: {hero.LuckCurrent}"));
+                UnitDetailFormatter.HeroLeadStats(hero.CommandRating, hero.LuckCurrent)));
             string abilities = gameConfig != null ? gameConfig.FormatAbilitiesDetailed(hero.Abilities) : null;
             if (!string.IsNullOrEmpty(abilities))
                 sb.Append(abilities);
             return sb.ToString().TrimEnd();
         }
 
-        // Card detail shown in the Result panel. Per the detail-panel spec this shows the same
-        // "who it fits / skills granted / stats changed" content as the grid card's SkillsText
-        // (see ArmyUnitCardUI.RefreshSkillsText) but NOT the activation cost and NOT the card
-        // type. Hero/Unit/Base also keep their own stat block.
+        // Card detail shown in the Result panel: title, the production lines (Blueprint,
+        // Difficulty), then the same template body as the collection (UnitDetailFormatter.
+        // FormatCardBody: stats in card-face slot order and abilities, or an Equipment card's
+        // fit / skills / stat changes). No activation cost and no card type line.
         private string DescribeCard(CardDefinition card)
         {
             var sb = new StringBuilder();
@@ -378,50 +377,9 @@ namespace Game.UI
 
             sb.AppendLine($"Difficulty: {ResearchProductionSystem.RequiredSuccesses(card)}");
 
-            // Stat lines in the card face's slot order (see UnitDetailFormatter's class comment);
-            // the hero's Attack/Defense/Range shown here follow its five slot stats.
-            switch (card.cardType)
-            {
-                case CardType.Hero:
-                    sb.AppendLine(UnitDetailFormatter.StatList(
-                        $"Command Rating {card.commandRating}",
-                        $"Luck {card.luck}",
-                        $"HP {card.hitPoints}",
-                        $"Move {card.moveMax}",
-                        $"Initiative {card.initiative}",
-                        $"Attack {card.attack}",
-                        $"Defense {card.defenseRating}",
-                        $"Range {card.range}"));
-                    break;
-                case CardType.Unit:
-                    sb.AppendLine(UnitDetailFormatter.StatList(
-                        $"Attack {card.attack}",
-                        $"Defense {card.defenseRating}",
-                        $"HP {card.hitPoints}",
-                        $"Move {card.moveMax}",
-                        $"Range {card.range}",
-                        $"Initiative {card.initiative}"));
-                    break;
-                case CardType.Base:
-                    sb.AppendLine(UnitDetailFormatter.StatList(
-                        $"Defense {card.defenseRating}",
-                        $"HP {card.hitPoints}"));
-                    break;
-                case CardType.Facility:
-                case CardType.Tactic:
-                case CardType.Equipment:
-                    // No stat block — the ability list below carries the meaningful content.
-                    break;
-            }
-
-            // Who it fits / skills granted / stats changed. Equipment reads its grant via
-            // EquipmentCardText; any other card lists its own abilities. No activation cost, no
-            // card type line.
-            string effect = card.cardType == CardType.Equipment
-                ? EquipmentCardText.Description(card, gameConfig)
-                : (gameConfig != null ? gameConfig.FormatAbilitiesDetailed(card.grantedAbilities) : null);
-            if (!string.IsNullOrEmpty(effect))
-                sb.AppendLine(effect);
+            string body = UnitDetailFormatter.FormatCardBody(card, gameConfig);
+            if (!string.IsNullOrEmpty(body))
+                sb.AppendLine(body);
 
             return sb.ToString().TrimEnd();
         }
