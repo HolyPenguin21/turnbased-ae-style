@@ -352,9 +352,15 @@ namespace Game.UI
             var production = _rpTactics;
             try
             {
-                applied = _kind == ChallengeKind.ResearchProduction
-                    ? production.TryPlay(card, out reason)
-                    : _challengeSession.TryPlayTactic(_defenderTurnActive, card, out reason);
+                if (_kind == ChallengeKind.ResearchProduction)
+                    applied = production.TryPlay(card, out reason);
+                else
+                {
+                    var played = _challengeSession.Execute(
+                        new ChallengeInput(ChallengeInputKind.PlayTactic, _defenderTurnActive, card.RuntimeId));
+                    applied = played.Accepted;
+                    reason = played.Reason;
+                }
             }
             catch
             {

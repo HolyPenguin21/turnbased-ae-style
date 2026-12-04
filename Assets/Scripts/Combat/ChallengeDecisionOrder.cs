@@ -14,6 +14,9 @@ namespace Game.Combat
         private bool _attackerDone;
         private bool _attackerTurn;   // default false: the defender opens the duel
 
+        // The three flags for BattleChallengeSession.Digest; read-only.
+        internal int StateBits => (_defenderDone ? 1 : 0) | (_attackerDone ? 2 : 0) | (_attackerTurn ? 4 : 0);
+
         // The side that decides next; false once both are done.
         public bool TryNext(out bool isDefenderTurn)
         {

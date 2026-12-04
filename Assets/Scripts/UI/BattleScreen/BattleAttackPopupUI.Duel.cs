@@ -44,7 +44,7 @@ namespace Game.UI
             if (_challengeSession == null)
                 yield break;
 
-            _challengeSession.Roll();
+            _challengeSession.Execute(new ChallengeInput(ChallengeInputKind.Roll));
             SyncChallengePresentationState();
 
             var result = new ChallengeResult(_attackerTokens, _defenderTokens);
@@ -134,10 +134,12 @@ namespace Game.UI
                 yield break;
             }
 
-            while (_challengeSession.TryBeginDecisionTurn(out bool isDefenderTurn))
+            while (_challengeSession.Execute(new ChallengeInput(ChallengeInputKind.BeginDecisionTurn)) is var turn
+                && turn.Accepted)
             {
+                bool isDefenderTurn = turn.DefenderTurn;
                 yield return RunTurn(isDefenderTurn);
-                _challengeSession.EndDecisionTurn();
+                _challengeSession.Execute(new ChallengeInput(ChallengeInputKind.EndDecisionTurn, isDefenderTurn));
             }
         }
 
@@ -266,9 +268,13 @@ namespace Game.UI
                     break;
                 }
 
-                if (_challengeSession == null
-                    || !_challengeSession.TrySpend(isDefenderTurn, out int rerolledIndex, out bool rerolledHit))
+                if (_challengeSession == null)
                     break;
+                var spend = _challengeSession.Execute(new ChallengeInput(ChallengeInputKind.SpendLuck, isDefenderTurn));
+                if (!spend.Accepted)
+                    break;
+                int rerolledIndex = spend.RerolledIndex;
+                bool rerolledHit = spend.RerolledHit;
                 SyncChallengePresentationState();
                 int remainingAfterSpend = isDefenderTurn ? _defenderLuckRemaining : _attackerLuckRemaining;
                 // Announce spending when it actually happens, once per turn, before its animation.
@@ -297,7 +303,8 @@ namespace Game.UI
             }
 
             var tactic = _challengeSession?.ChooseAiTactic(isDefenderTurn, _interceptor);
-            if (tactic != null && _challengeSession.TryPlayTactic(isDefenderTurn, tactic))
+            if (tactic != null && _challengeSession.Execute(
+                    new ChallengeInput(ChallengeInputKind.PlayTactic, isDefenderTurn, tactic.RuntimeId)).Accepted)
             {
                 spentThisTurn = true;
                 ShowTacticResult(tactic);
@@ -342,7 +349,8 @@ namespace Game.UI
 
         private void Resolve()
         {
-            if (_challengeSession != null && !_challengeSession.IsAccepted && !_challengeSession.TryAccept(out _)) return;
+            if (_challengeSession != null && !_challengeSession.IsAccepted
+                && !_challengeSession.Execute(new ChallengeInput(ChallengeInputKind.Accept)).Accepted) return;
             _phase = Phase.Resolved;
             CloseTacticDecision();
             if (_kind == ChallengeKind.CaptureKill)
@@ -364,8 +372,10 @@ namespace Game.UI
             UnitData hero = defenderSide ? _defenderHero : _attackerHero;
             if (_defenderTurnActive != defenderSide || hero == null || _challengeSession == null)
                 return;
-            if (!_challengeSession.TrySpend(defenderSide, out int rerolledIndex, out _))
+            var spend = _challengeSession.Execute(new ChallengeInput(ChallengeInputKind.SpendLuck, defenderSide));
+            if (!spend.Accepted)
                 return;
+            int rerolledIndex = spend.RerolledIndex;
             TutorialHintController.Complete(TutorialHintId.Luck);
             SyncChallengePresentationState();
             (defenderSide ? defenderRow : attackerRow)?.SetSpendInteractable(false);

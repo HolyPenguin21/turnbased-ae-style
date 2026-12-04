@@ -12,6 +12,8 @@ namespace Game.Combat
 
     // Presentation-neutral mutable state for one tokens/Luck challenge. The popup may animate and
     // ask a human what to do, but tokens, remaining Luck, rerolls and the decision order live here.
+    // From outside the session changes only through Execute(ChallengeInput); the token source
+    // (rollTokens) is its only randomness, so the same inputs over the same source replay exactly.
     public sealed class BattleChallengeSession : IDisposable
     {
         private readonly UnitData _attacker;
@@ -76,17 +78,103 @@ namespace Game.Combat
             catch { Dispose(); throw; }
         }
 
+        // Every input the session took, in order, with its result.
+        public event Action<ChallengeInput, ChallengeInputResult> InputExecuted;
+
+        // The one way to change the session from outside: the popup, the headless paths and the
+        // AI policy all hand their actions here. An input the session refuses changes nothing.
+        public ChallengeInputResult Execute(ChallengeInput input)
+        {
+            ChallengeInputResult result;
+            switch (input.Kind)
+            {
+                case ChallengeInputKind.Roll:
+                    if (_rolled || Closed) { result = ChallengeInputResult.Fail("Already rolled"); break; }
+                    Roll();
+                    result = ChallengeInputResult.Ok();
+                    break;
+                case ChallengeInputKind.PlayTactic:
+                {
+                    var card = FindTactic(input.DefenderSide, input.CardRuntimeId);
+                    string reason = "This tactical card is not in your hand.";
+                    result = card != null && TryPlayTactic(input.DefenderSide, card, out reason)
+                        ? ChallengeInputResult.Ok() : ChallengeInputResult.Fail(reason);
+                    break;
+                }
+                case ChallengeInputKind.BeginDecisionTurn:
+                    result = TryBeginDecisionTurn(out bool defenderTurn)
+                        ? ChallengeInputResult.Turn(defenderTurn) : ChallengeInputResult.Fail("No decision turn");
+                    break;
+                case ChallengeInputKind.SpendLuck:
+                    result = TrySpend(input.DefenderSide, out int index, out bool hit)
+                        ? ChallengeInputResult.Spent(index, hit) : ChallengeInputResult.Fail("Cannot spend");
+                    break;
+                case ChallengeInputKind.EndDecisionTurn:
+                    if (Closed || !_decisionSide.HasValue) { result = ChallengeInputResult.Fail("No open decision turn"); break; }
+                    EndDecisionTurn();
+                    result = ChallengeInputResult.Ok();
+                    break;
+                case ChallengeInputKind.Accept:
+                    result = TryAccept(out _) ? ChallengeInputResult.Ok() : ChallengeInputResult.Fail("Cannot accept");
+                    break;
+                default:
+                    result = ChallengeInputResult.Fail("Unknown input");
+                    break;
+            }
+            if (result.Accepted) InputExecuted?.Invoke(input, result);
+            return result;
+        }
+
+        private CardData FindTactic(bool defenderSide, long runtimeId)
+        {
+            var hand = HandOf(defenderSide);
+            if (hand == null) return null;
+            foreach (var card in hand.Cards)
+                if (card != null && card.RuntimeId == runtimeId) return card;
+            return null;
+        }
+
+        // FNV-1a 64 over the whole challenge state: tokens, Luck, modifiers, tactic flags, the
+        // lifecycle flags and the decision order. Equal digests after each input = the same challenge.
+        public ulong Digest()
+        {
+            ulong h = 14695981039346656037UL;
+            void Add(int value)
+            {
+                for (int i = 0; i < 4; i++) { h ^= (byte)(value >> (8 * i)); h *= 1099511628211UL; }
+            }
+            void AddTokens(bool[] tokens)
+            {
+                Add(tokens == null ? -1 : tokens.Length);
+                if (tokens != null) foreach (bool t in tokens) Add(t ? 1 : 0);
+            }
+            AddTokens(_attackerTokens);
+            AddTokens(_defenderTokens);
+            Add(AttackerLuckRemaining);
+            Add(DefenderLuckRemaining);
+            Add(AttackerModifier);
+            Add(DefenderModifier);
+            Add((_attackerTacticUsed ? 1 : 0) | (_defenderTacticUsed ? 2 : 0) | (_rolled ? 4 : 0) | (_accepted ? 8 : 0)
+                | (_cancelled ? 16 : 0) | (_duelComplete ? 32 : 0) | (_turnChangedResult ? 64 : 0)
+                | (LastSpendHit ? 128 : 0));
+            Add(_decisionSide.HasValue ? (_decisionSide.Value ? 2 : 1) : 0);
+            Add(_decisionOrder.StateBits);
+            return h;
+        }
+
         // Headless presentation runs the same Luck/tactic state machine as the popup.
         // interceptor: the Bodyguard that takes this hit, as the popup passes to ChooseAiTactic.
         public void ResolveAiDecisions(UnitData interceptor = null)
         {
-            while (TryBeginDecisionTurn(out bool defenderTurn))
+            while (Execute(new ChallengeInput(ChallengeInputKind.BeginDecisionTurn)) is var turn && turn.Accepted)
             {
-                while (ShouldAiSpend(defenderTurn) && TrySpend(defenderTurn, out _, out bool hit))
-                    if (!AiLuckSpendPolicy.ContinuesAfterReroll(defenderTurn, hit)) break;
+                bool defenderTurn = turn.DefenderTurn;
+                while (ShouldAiSpend(defenderTurn)
+                    && Execute(new ChallengeInput(ChallengeInputKind.SpendLuck, defenderTurn)) is var spend && spend.Accepted)
+                    if (!AiLuckSpendPolicy.ContinuesAfterReroll(defenderTurn, spend.RerolledHit)) break;
                 var tactic = ChooseAiTactic(defenderTurn, interceptor);
-                if (tactic != null) TryPlayTactic(defenderTurn, tactic);
-                EndDecisionTurn();
+                if (tactic != null) Execute(new ChallengeInput(ChallengeInputKind.PlayTactic, defenderTurn, tactic.RuntimeId));
+                Execute(new ChallengeInput(ChallengeInputKind.EndDecisionTurn, defenderTurn));
             }
         }
 
@@ -94,9 +182,9 @@ namespace Game.Combat
         // the AI Luck/tactic decisions, accept. The popup runs the same steps with presentation.
         public BattleChallengeRollResult ResolveHeadless(UnitData interceptor = null)
         {
-            Roll();
+            Execute(new ChallengeInput(ChallengeInputKind.Roll));
             ResolveAiDecisions(interceptor);
-            TryAccept(out _);
+            Execute(new ChallengeInput(ChallengeInputKind.Accept));
             return ToRollResult();
         }
 

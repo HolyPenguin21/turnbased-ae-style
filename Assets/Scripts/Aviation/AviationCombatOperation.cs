@@ -68,7 +68,7 @@ namespace Game.Aviation
             public void Complete(BattleChallengeRollResult roll)
             {
                 if (IsCompleted) return;
-                if (!Session.IsAccepted && !Session.TryAccept(out _))
+                if (!Session.IsAccepted && !Session.Execute(new ChallengeInput(ChallengeInputKind.Accept)).Accepted)
                     throw new InvalidOperationException("The aviation challenge still has pending decisions.");
                 Roll = Session.ToRollResult();
                 IsCompleted = true;
