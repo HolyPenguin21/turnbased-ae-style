@@ -1,14 +1,64 @@
+using System.Collections.Generic;
+using System.Globalization;
 using Game.Aviation;
 using Game.Cards;
 using Game.Core;
 using Game.Units;
+using TMPro;
 using UnityEngine;
 
 namespace Game.UI
 {
     // Shared detail text only. Each window supplies its own terrain/building defense bonus.
+    //
+    // Every card detail view (battle, army, base, research/production, collection) uses one
+    // presentation: a centered bold title 2 points above that screen's body text, the type/tag
+    // line where the screen has one, then one "• <stat>" line per shown stat in the order of the
+    // card face's StatsRow slots (CardUI.RefreshStatsRow / BattleGridCellUI.RefreshCombatStats):
+    //   Unit:          Attack, Defense, HP, Move, Range, then Initiative / Fuel / Airfield Capacity;
+    //   Hero:          Command Rating, Luck, HP, Move, Initiative, then the screen's extra lines;
+    //   Base/Facility: Level, Defense, Structure Points, Luck.
+    // Abilities, attachments, costs and the combat record stay separate sections after the list.
     internal static class UnitDetailFormatter
     {
+        internal const string StatBullet = "• ";
+        private const float TitleSizeStep = 2f;
+
+        // Title line inside a shared rich-text field. Every tag closes on this line, so the lines
+        // after it keep the field's own alignment, weight and size.
+        internal static string Title(string name)
+            => "<align=center><b><size=+" + TitleSizeStep.ToString(CultureInfo.InvariantCulture) + ">"
+                + Escape(name) + "</size></b></align>";
+
+        // A window's own title field: plain text styled through the field itself (bold, centered,
+        // 2 points above that window's body text), so no markup is parsed out of the name.
+        internal static void ApplyTitle(TMP_Text field, string name, TMP_Text body)
+        {
+            if (field == null) return;
+            field.text = name ?? string.Empty;
+            field.fontStyle |= FontStyles.Bold;
+            field.horizontalAlignment = HorizontalAlignmentOptions.Center;
+            if (body != null) field.fontSize = body.fontSize + TitleSizeStep;
+        }
+
+        // One "• <name value>" line per stat, in the order given. Null/empty entries are skipped,
+        // so a stat the screen does not show has no line; no stats give an empty string.
+        internal static string StatList(IEnumerable<string> lines)
+        {
+            if (lines == null) return string.Empty;
+            var parts = new List<string>();
+            foreach (string line in lines)
+                if (!string.IsNullOrEmpty(line)) parts.Add(StatBullet + line);
+            return string.Join("\n", parts);
+        }
+
+        internal static string StatList(params string[] lines) => StatList((IEnumerable<string>)lines);
+
+        // A name in a rich-text field is shown literally, never read as markup.
+        internal static string Escape(string text)
+            => string.IsNullOrEmpty(text) ? string.Empty
+                : "<noparse>" + text.Replace("</noparse>", string.Empty) + "</noparse>";
+
         // Fallbacks for a null GameConfig; the tunable colors live on GameConfig
         // (statBonusColor/statPenaltyColor).
         private static readonly Color DefaultBonusColor = new Color(0.243f, 0.851f, 0.486f);
@@ -30,7 +80,7 @@ namespace Game.UI
         {
             if (unit == null) return string.Empty;
 
-            string text = includeName ? $"{unit.Name}\n" : string.Empty;
+            string text = includeName ? Title(unit.Name) + "\n" : string.Empty;
             if (unit.TypeTags.Count > 0)
                 text += $"{string.Join(", ", unit.TypeTags)}\n";
             return text + FormatBody(unit, defenseBonus, bonusColor, penaltyColor, abilities, attackRange)
@@ -63,25 +113,32 @@ namespace Game.UI
                 $"HP {unit.HitPointsCurrent}/{unit.HitPointsMax}", AviationRules.EmergencyHpPenalty(unit), penaltyColor);
             string moveLine = WithPenaltySuffix(
                 $"Move {AviationRules.EffectiveMoveCurrent(unit)}/{unit.MoveMax}", AviationRules.EmergencyMovePenalty(unit), penaltyColor);
-            string text = string.Empty;
             // Attack / Defense / Range are omitted for a hero card — a hero fights through
             // Command Rating / Luck / Initiative, not a per-unit combat stat block, so those
             // three numbers are meaningless noise on a hero (per the user's own request).
-            if (!unit.IsHero)
-                text +=
-                    $"Attack {unit.Attack}\n" +
-                    $"{defenseLine}\n" +
-                    $"{rangeLine}\n";
-            text +=
-                $"{hpLine}\n" +
-                $"{moveLine}\n" +
-                $"Initiative {unit.Initiative}";
-            if (unit.IsAviation)
-                text += $"\nFuel {AviationRules.RemainingFuel(unit)}/{unit.TurnsWithoutRefuel}";
-            if (unit.AirfieldCapacity > 0)
-                text += $"\nAirfield Capacity {unit.AirfieldCapacity}";
+            // Both orders follow the card face's StatsRow slots (see the class comment).
+            var stats = new List<string>();
             if (unit.IsHero)
-                text += $"\nCommand Rating: {unit.CommandRating}\nLuck: {unit.LuckCurrent}";
+            {
+                stats.Add($"Command Rating: {unit.CommandRating}");
+                stats.Add($"Luck: {unit.LuckCurrent}");
+                stats.Add(hpLine);
+                stats.Add(moveLine);
+            }
+            else
+            {
+                stats.Add($"Attack {unit.Attack}");
+                stats.Add(defenseLine);
+                stats.Add(hpLine);
+                stats.Add(moveLine);
+                stats.Add(rangeLine);
+            }
+            stats.Add($"Initiative {unit.Initiative}");
+            if (unit.IsAviation)
+                stats.Add($"Fuel {AviationRules.RemainingFuel(unit)}/{unit.TurnsWithoutRefuel}");
+            if (unit.AirfieldCapacity > 0)
+                stats.Add($"Airfield Capacity {unit.AirfieldCapacity}");
+            string text = StatList(stats);
             // Full name + description per ability here (detail panel), as opposed to the
             // abbreviated one-line form shown on the card itself (see
             // GameConfig.FormatAbilitiesDetailed vs FormatAbilities).

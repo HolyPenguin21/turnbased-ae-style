@@ -354,9 +354,10 @@ namespace Game.UI
         private string DescribeHero(UnitData hero)
         {
             var sb = new StringBuilder();
-            sb.AppendLine(hero.Name);
-            sb.AppendLine($"Command Rating: {hero.CommandRating}");
-            sb.AppendLine($"Luck: {hero.LuckCurrent}");
+            sb.AppendLine(UnitDetailFormatter.Title(hero.Name));
+            sb.AppendLine(UnitDetailFormatter.StatList(
+                $"Command Rating: {hero.CommandRating}",
+                $"Luck: {hero.LuckCurrent}"));
             string abilities = gameConfig != null ? gameConfig.FormatAbilitiesDetailed(hero.Abilities) : null;
             if (!string.IsNullOrEmpty(abilities))
                 sb.Append(abilities);
@@ -370,36 +371,41 @@ namespace Game.UI
         private string DescribeCard(CardDefinition card)
         {
             var sb = new StringBuilder();
-            sb.AppendLine(card.displayName);
+            sb.AppendLine(UnitDetailFormatter.Title(card.displayName));
             if (_player?.BlueprintQuota != null && _mode != ResearchProductionMode.Research
                 && card.cardType != CardType.Equipment)
                 sb.AppendLine("Blueprint: unlimited production");
 
             sb.AppendLine($"Difficulty: {ResearchProductionSystem.RequiredSuccesses(card)}");
 
+            // Stat lines in the card face's slot order (see UnitDetailFormatter's class comment);
+            // the hero's Attack/Defense/Range shown here follow its five slot stats.
             switch (card.cardType)
             {
                 case CardType.Hero:
-                    sb.AppendLine($"Command Rating {card.commandRating}");
-                    sb.AppendLine($"Luck {card.luck}");
-                    sb.AppendLine($"Attack {card.attack}");
-                    sb.AppendLine($"Defense {card.defenseRating}");
-                    sb.AppendLine($"Range {card.range}");
-                    sb.AppendLine($"HP {card.hitPoints}");
-                    sb.AppendLine($"Move {card.moveMax}");
-                    sb.AppendLine($"Initiative {card.initiative}");
+                    sb.AppendLine(UnitDetailFormatter.StatList(
+                        $"Command Rating {card.commandRating}",
+                        $"Luck {card.luck}",
+                        $"HP {card.hitPoints}",
+                        $"Move {card.moveMax}",
+                        $"Initiative {card.initiative}",
+                        $"Attack {card.attack}",
+                        $"Defense {card.defenseRating}",
+                        $"Range {card.range}"));
                     break;
                 case CardType.Unit:
-                    sb.AppendLine($"Attack {card.attack}");
-                    sb.AppendLine($"Defense {card.defenseRating}");
-                    sb.AppendLine($"Range {card.range}");
-                    sb.AppendLine($"HP {card.hitPoints}");
-                    sb.AppendLine($"Move {card.moveMax}");
-                    sb.AppendLine($"Initiative {card.initiative}");
+                    sb.AppendLine(UnitDetailFormatter.StatList(
+                        $"Attack {card.attack}",
+                        $"Defense {card.defenseRating}",
+                        $"HP {card.hitPoints}",
+                        $"Move {card.moveMax}",
+                        $"Range {card.range}",
+                        $"Initiative {card.initiative}"));
                     break;
                 case CardType.Base:
-                    sb.AppendLine($"Defense {card.defenseRating}");
-                    sb.AppendLine($"HP {card.hitPoints}");
+                    sb.AppendLine(UnitDetailFormatter.StatList(
+                        $"Defense {card.defenseRating}",
+                        $"HP {card.hitPoints}"));
                     break;
                 case CardType.Facility:
                 case CardType.Tactic:

@@ -54,15 +54,30 @@ namespace Game.UI
                 return string.Empty;
             var parts = new List<string>();
             foreach (EquipmentStatChange change in changes)
-            {
-                if (change == null)
-                    continue;
-                string name = StatName(change.stat);
-                // An override sets the value ("Attack: 4"); a delta is signed ("Attack: +1", "Attack: -1").
-                string value = change.isOverride || change.amount < 0 ? change.amount.ToString() : "+" + change.amount;
-                parts.Add($"{name}: {value}");
-            }
+                if (change != null)
+                    parts.Add(StatChangeText(change));
             return parts.Count == 0 ? string.Empty : string.Join(", ", parts);
+        }
+
+        // An override sets the value ("Attack: 4"); a delta is signed ("Attack: +1", "Attack: -1").
+        private static string StatChangeText(EquipmentStatChange change)
+        {
+            string value = change.isOverride || change.amount < 0 ? change.amount.ToString() : "+" + change.amount;
+            return $"{StatName(change.stat)}: {value}";
+        }
+
+        // Detail-panel form of the stat changes: one bulleted line each, in the badge-slot order of
+        // the grant's host type (Attack, Defense, HP, Move, Range for a Unit), stats without a
+        // badge after them in authored order.
+        private static string DetailStatChanges(EquipmentGrant grant)
+        {
+            if (grant?.statChanges == null)
+                return string.Empty;
+            CardType host = ResolveEquipmentHostType(grant);
+            return UnitDetailFormatter.StatList(grant.statChanges
+                .Where(change => change != null)
+                .OrderBy(change => SlotOf(change.stat, host))
+                .Select(StatChangeText));
         }
 
         // What an attached equipment DOES — added abilities then stat changes, no name (the
@@ -93,9 +108,11 @@ namespace Game.UI
             return Compatibility(equip.equipment, equip.attachmentSlot == AttachmentSlot.Mutator);
         }
 
-        // Detail panels without stat badges show the full effect summary.
+        // Detail panels without stat badges show the full effect: compatibility, added abilities,
+        // then one bulleted line per stat change (see DetailStatChanges).
         public static string Description(CardDefinition equip, IAbilityText config)
-            => equip == null ? string.Empty : Join(AttachmentTargets(equip), EffectSummary(equip, config));
+            => equip == null ? string.Empty
+                : Join(AttachmentTargets(equip), ItemAbilities(equip, config), DetailStatChanges(equip.equipment));
 
         // The equipment's face once it is already attached to a host (shown over the host card
         // while its equipment button is held) — the same face as the free card (CardFace).
@@ -107,35 +124,47 @@ namespace Game.UI
         // host type, so Hero gear uses Command/Luck/HP/Move/Initiative instead of Unit semantics.
         public static string StatBadgeValueForSlot(EquipmentGrant grant, int slot, CardType? hostType = null)
         {
-            CardType resolved = hostType ?? ResolveEquipmentHostType(grant);
-            EquipmentStat stat;
-            if (resolved == CardType.Hero)
+            EquipmentStat? stat = StatForSlot(hostType ?? ResolveEquipmentHostType(grant), slot);
+            return stat.HasValue ? StatBadgeValue(grant, stat.Value) : "-";
+        }
+
+        private const int SlotCount = 5;
+
+        // The stat behind each of the five badge slots for a host type; null for an empty slot.
+        private static EquipmentStat? StatForSlot(CardType host, int slot)
+        {
+            if (host == CardType.Hero)
             {
-                stat = slot == 0 ? EquipmentStat.CommandRating
+                return slot == 0 ? EquipmentStat.CommandRating
                     : slot == 1 ? EquipmentStat.Luck
                     : slot == 2 ? EquipmentStat.HitPoints
                     : slot == 3 ? EquipmentStat.MoveMax
                     : EquipmentStat.Initiative;
             }
-            else if (resolved == CardType.Facility || resolved == CardType.Base)
+            if (host == CardType.Facility || host == CardType.Base)
             {
                 // There is no EquipmentStat for building Level (slot 0), and slot 3 (the old Resistance
                 // position) no longer carries a stat, so both are intentionally empty.
                 if (slot == 0 || slot == 3)
-                    return "-";
-                stat = slot == 1 ? EquipmentStat.Defense
+                    return null;
+                return slot == 1 ? EquipmentStat.Defense
                     : slot == 2 ? EquipmentStat.HitPoints
                     : EquipmentStat.Luck;
             }
-            else
-            {
-                stat = slot == 0 ? EquipmentStat.Attack
-                    : slot == 1 ? EquipmentStat.Defense
-                    : slot == 2 ? EquipmentStat.HitPoints
-                    : slot == 3 ? EquipmentStat.MoveMax
-                    : EquipmentStat.Range;
-            }
-            return StatBadgeValue(grant, stat);
+            return slot == 0 ? EquipmentStat.Attack
+                : slot == 1 ? EquipmentStat.Defense
+                : slot == 2 ? EquipmentStat.HitPoints
+                : slot == 3 ? EquipmentStat.MoveMax
+                : EquipmentStat.Range;
+        }
+
+        // Badge position of a stat for the grant's host type; stats without a badge sort after.
+        private static int SlotOf(EquipmentStat stat, CardType host)
+        {
+            for (int slot = 0; slot < SlotCount; slot++)
+                if (StatForSlot(host, slot) == stat)
+                    return slot;
+            return SlotCount;
         }
 
         private static CardType ResolveEquipmentHostType(EquipmentGrant grant)

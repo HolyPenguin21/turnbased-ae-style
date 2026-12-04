@@ -50,6 +50,41 @@ namespace Game.EditorTests
                 "A collection card definition has no combat record.");
         }
 
+        [TestCase(false, new[] { "Attack 5", "Defense 3", "HP 10/10", "Move 6/6", "Range 2", "Initiative 2" })]
+        [TestCase(true, new[] { "Command Rating: 5", "Luck: 4", "HP 10/10", "Move 6/6", "Initiative 2" })]
+        public void StatsAreBulletedInCardFaceSlotOrderUnderACenteredTitle(bool hero, string[] expected)
+        {
+            var unit = AttachmentSlotTests.Body(AttachmentSlotTests.Host(hero: hero));
+            unit.Name = "<b>detail-unit";
+            unit.TypeTags.Clear();
+            string text = UnitDetailFormatter.Format(unit, 0,
+                default(UnityEngine.Color), default(UnityEngine.Color), null);
+            string[] lines = text.Split('\n');
+
+            Assert.That(lines[0], Is.EqualTo(
+                "<align=center><b><size=+2><noparse><b>detail-unit</noparse></size></b></align>"));
+            Assert.That(lines.Length, Is.GreaterThan(expected.Length));
+            for (int i = 0; i < expected.Length; i++)
+                Assert.That(lines[i + 1], Is.EqualTo("• " + expected[i]), $"stat line {i}");
+            Assert.That(text.Split(new[] { "detail-unit" }, System.StringSplitOptions.None).Length, Is.EqualTo(2),
+                "The name is shown exactly once.");
+        }
+
+        [Test]
+        public void EquipmentDetailListsStatChangesInUnitSlotOrder()
+        {
+            var card = AttachmentSlotTests.Attachment(Game.Cards.AttachmentSlot.Equipment, Game.Cards.EquipmentStat.Range, 1);
+            card.equipment.hostKinds.Remove(Game.Cards.EquipmentHostKind.Hero);
+            card.equipment.statChanges.Add(new Game.Cards.EquipmentStatChange { stat = Game.Cards.EquipmentStat.Initiative, amount = -1 });
+            card.equipment.statChanges.Add(new Game.Cards.EquipmentStatChange { stat = Game.Cards.EquipmentStat.HitPoints, amount = 4, isOverride = true });
+            card.equipment.statChanges.Add(new Game.Cards.EquipmentStatChange { stat = Game.Cards.EquipmentStat.Attack, amount = 2 });
+
+            Assert.That(EquipmentCardText.Description(card, null),
+                Is.EqualTo("• Attack: +2\n• HP: 4\n• Range: +1\n• Initiative: -1"));
+            Assert.That(EquipmentCardText.EffectSummary(card, null),
+                Is.EqualTo("Range: +1, Initiative: -1, HP: 4, Attack: +2"), "The compact summary is unchanged.");
+        }
+
         [Test]
         public void TitleOwnedNameIsOmittedAndModifierIsSpacedFromStat()
         {
