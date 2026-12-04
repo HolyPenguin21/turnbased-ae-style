@@ -12,8 +12,6 @@ namespace Game.UI
     {
         private const float DamageFlashDuration = 0.25f;
         private const float DamageFlashHold = 0.08f;
-        private const float DestroyedCardRiseDuration = 0.5f;
-        private const float DestroyedCardRiseFraction = 0.15f;
 
         // Locks result acknowledgements and the sequence of Explosion challenges, never playback.
         private bool _isPresentingAttack;
@@ -21,6 +19,8 @@ namespace Game.UI
         private int _attackPresentationGeneration;
         private readonly List<(RectTransform Layer, float ExpiresAt)> _attackEffectLayers =
             new List<(RectTransform Layer, float ExpiresAt)>();
+        private readonly List<(Image Visual, Color Tint)> _pendingCardDissolves =
+            new List<(Image Visual, Color Tint)>();
         private readonly List<(UnitData Unit, double StartedAt)> _damageFlashes =
             new List<(UnitData Unit, double StartedAt)>();
         private double _visibleDamageFlashTime;
@@ -122,14 +122,14 @@ namespace Game.UI
                     _attackEffectLayers.Add((layer, float.PositiveInfinity));
                 }
                 cell.SetDamageFlash(0f);
-                // A spent single-use launcher still dissolves. The red flash belongs to a hit or execution.
-                bool flashBeforeDissolve = unit == executedHero
+                // A spent single-use launcher dissolves in its original color.
+                bool tintRed = unit == executedHero
                     || application?.Removals.Exists(removal => removal.Unit == unit) == true;
-                StartDestroyedCardEffect(source, art, layer, flashBeforeDissolve);
+                StartDestroyedCardEffect(source, art, layer, tintRed);
             }
         }
 
-        private void StartDestroyedCardEffect(Image source, Sprite art, RectTransform layer, bool flashBeforeDissolve)
+        private void StartDestroyedCardEffect(Image source, Sprite art, RectTransform layer, bool tintRed)
         {
             var visual = new GameObject("Destroyed Card", typeof(RectTransform), typeof(Image));
             var rect = (RectTransform)visual.transform;
@@ -141,49 +141,38 @@ namespace Game.UI
             image.preserveAspect = source.preserveAspect;
             image.raycastTarget = false;
             image.maskable = false;
-            StartCoroutine(AnimateDestroyedCard(image, source.color, flashBeforeDissolve));
-        }
-
-        private IEnumerator AnimateDestroyedCard(Image image, Color original, bool flashBeforeDissolve)
-        {
-            if (flashBeforeDissolve)
+            if (!tintRed)
             {
-                double flashStartedAt = _visibleDamageFlashTime;
-                for (float elapsed = 0f; elapsed < DamageFlashDuration;
-                    elapsed = (float)(_visibleDamageFlashTime - flashStartedAt))
-                {
-                    if (image == null || !image.gameObject.activeInHierarchy) yield break;
-                    image.enabled = !DamageFlashCovered;
-                    image.color = DamageFlashColor(original, DamageFlashStrength(elapsed));
-                    yield return null;
-                }
+                PlayCardDissolve(image, source.color);
+                return;
             }
 
-            if (image == null || !image.gameObject.activeInHierarchy) yield break;
-            var material = CardDissolveEffect.CreateMaterial(image.sprite, original, overlay: true);
+            image.enabled = false;
+            _pendingCardDissolves.Add((image, DamageFlashColor(source.color, 1f)));
+        }
+
+        private void LateUpdate()
+        {
+            // The result callback may open another prompt before this frame is rendered.
+            if (_pendingCardDissolves.Count == 0 || DamageFlashCovered) return;
+            foreach (var dissolve in _pendingCardDissolves)
+                if (dissolve.Visual != null && dissolve.Visual.gameObject.activeInHierarchy)
+                    PlayCardDissolve(dissolve.Visual, dissolve.Tint);
+            _pendingCardDissolves.Clear();
+        }
+
+        private void PlayCardDissolve(Image image, Color tint)
+        {
+            var material = CardDissolveEffect.CreateMaterial(image.sprite, tint, overlay: true);
             if (material == null)
             {
                 Destroy(image.gameObject);
-                yield break;
+                return;
             }
 
-            image.color = Color.white;
             image.material = material;
             image.enabled = true;
             CardDissolveEffect.Play(image.gameObject, material);
-            if (!flashBeforeDissolve) yield break;
-
-            RectTransform rect = image.rectTransform;
-            Vector2 start = rect.anchoredPosition;
-            float startedAt = Time.unscaledTime;
-            while (image != null && image.isActiveAndEnabled)
-            {
-                float progress = Mathf.Clamp01((Time.unscaledTime - startedAt) / DestroyedCardRiseDuration);
-                float rise = Mathf.SmoothStep(0f, rect.rect.height * DestroyedCardRiseFraction, progress);
-                rect.anchoredPosition = start + Vector2.up * rise;
-                if (progress >= 1f) yield break;
-                yield return null;
-            }
         }
 
         private static RectTransform CreateAttackEffectLayer(RectTransform parent, string name)
@@ -287,6 +276,7 @@ namespace Game.UI
             foreach (var flash in _damageFlashes)
                 FindUnitCell(flash.Unit)?.SetDamageFlash(0f);
             _damageFlashes.Clear();
+            _pendingCardDissolves.Clear();
             _damageFlashWasVisible = false;
             _visibleDamageFlashTime = 0d;
             foreach (var effect in _attackEffectLayers)
