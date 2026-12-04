@@ -198,9 +198,9 @@ namespace Game.Core
 Поведение игры то же; код решений сведён к одному пути, попапы не читают мир напрямую.
 
 ## 7. Критерии приёмки
-- [ ] `AaChoicePopupUI.Show` принимает только `AaChoiceView`; `InitiativeBuyPanelUI` не содержит `PlayerRoot`.
-- [ ] Ручных `TakeScreenFor` в ветке ПВО и в `HotseatPurchases` нет.
-- [ ] Тесты §5 зелёные.
+- [x] `AaChoicePopupUI.Show` принимает только `AaChoiceView`; `InitiativeBuyPanelUI` не содержит `PlayerRoot`.
+- [x] Ручных `TakeScreenFor` в ветке ПВО и в `HotseatPurchases` нет.
+- [x] Тесты §5 зелёные.
 
 ## 8. Ручная проверка (владелец)
 Офлайн: ПВО-попап (портреты, текст) и покупка инициативы — как раньше. Хотсит: шторки ПВО и покупка по очереди — как раньше.
@@ -213,4 +213,4 @@ namespace Game.Core
 Сетевой код (S13b); новые попапы; менять цену/правила инициативы.
 
 ## 11. Чек-лист прогресса
-- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] тесты - [x] PROGRESS.md
