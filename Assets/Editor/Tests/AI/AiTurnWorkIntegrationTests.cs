@@ -63,17 +63,6 @@ namespace Game.EditorTests
 
         private static IEnumerator Nothing() { yield break; }
 
-        private static void Drain(IEnumerator root)
-        {
-            var stack = new Stack<IEnumerator>();
-            stack.Push(root);
-            while (stack.Count > 0)
-            {
-                if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
-                if (stack.Peek().Current is IEnumerator nested) stack.Push(nested);
-            }
-        }
-
         [TestCase(StepTriggerSequence.StandardPairs, 2, true)]
         [TestCase(StepTriggerSequence.RebasePairs, 1, false)]
         public void TheSequenceFansOutOneSnapshotConsumesOnlyItAndTheSecondPairSeesTheCompoundFact(
@@ -91,7 +80,7 @@ namespace Game.EditorTests
             DecisionFrame frame = FrameWith(new List<MissionIntent>(), new WorldSnapshot());
             var sink = new StepTriggerSink();
 
-            Drain(StepTriggerSequence.Run(pairs, session, frame, readmission, sink));
+            TestRoutines.Drain(StepTriggerSequence.Run(pairs, session, frame, readmission, sink));
 
             Assert.That(readmission.Calls.Count, Is.EqualTo(expectedReentries));
             Assert.That(readmission.Calls.All(c => c.Cause == ReadmissionCause.Trigger));
@@ -125,7 +114,7 @@ namespace Game.EditorTests
                 session.Apply(new WorldDelta(false, StrategicInvalidationReason.Actor, new[] { 9 }));
                 var readmission = new ScriptedReadmission();
                 DecisionFrame frame = FrameWith(new List<MissionIntent> { intent }, Where(at));
-                Drain(StepTriggerSequence.Run(1, session, frame, readmission, new StepTriggerSink()));
+                TestRoutines.Drain(StepTriggerSequence.Run(1, session, frame, readmission, new StepTriggerSink()));
                 Assert.That(readmission.Calls[0].Axes.Contains(DesireAxis.Economy), Is.EqualTo(economyDirty),
                     "builder at " + at);
                 session.ConsumeInvalidations(StrategicInvalidationReason.Actor);

@@ -469,24 +469,18 @@ namespace Game.EditorTests
             Assert.That(facts.CommanderRosterCandidate.Value.Slot.Key, Is.EqualTo(StrikeRoster.UnitKey(commander)));
         }
 
-        private static void Drain(IEnumerator routine)
-        {
-            while (routine.MoveNext())
-                if (routine.Current is IEnumerator nested) Drain(nested);
-        }
-
         [Test]
         public void ExtractedExecutorsKeepMissingMoverOutcome()
         {
             var mission = new ProvisionedMission { Kind = MissionKind.Raid, MoverArmyId = 12345 };
             var raid = new ExecutionResult();
-            Drain(RaidExecutor.RunRaidStep(_us, null, null, mission, raid, 0, null));
+            TestRoutines.Drain(RaidExecutor.RunRaidStep(_us, null, null, mission, raid, 0, null));
             Assert.That(raid.StopReason, Is.EqualTo(ExecutionStopReason.MoverLost));
             Assert.That(raid.NeedsReplan, Is.True);
             Assert.That(raid.ApSpent, Is.Zero);
             mission.Kind = MissionKind.ActiveDefence;
             var defence = new ExecutionResult();
-            Drain(ActiveDefenceExecutor.RunActiveDefenceStep(_us, null, null, mission, defence, 0, null));
+            TestRoutines.Drain(ActiveDefenceExecutor.RunActiveDefenceStep(_us, null, null, mission, defence, 0, null));
             Assert.That(defence.StopReason, Is.EqualTo(ExecutionStopReason.MoverLost));
             Assert.That(defence.NeedsReplan, Is.True);
             Assert.That(defence.ApSpent, Is.Zero);

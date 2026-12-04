@@ -50,7 +50,7 @@ namespace Game.EditorTests
                 done(localChoice);
                 yield return null;
             }
-            HousekeepingPlannerRuns.Drain(PlayerDecisionRouter.Decide<int>(owner, "test", DecisionKind.AntiAirFire,
+            TestRoutines.Drain(PlayerDecisionRouter.Decide<int>(owner, "test", DecisionKind.AntiAirFire,
                 remotePayload: null, presentLocally: Present, aiChoice: () => { run.AiAsked++; return aiChoice; },
                 decodeRemote: null, onChoice: run.Choices.Add, cancelled: () => run.Cancelled, returnScreen: returnScreen));
             return run;
@@ -134,7 +134,7 @@ namespace Game.EditorTests
             handoff.CancelOnTake = () => run.Cancelled = true;
             run = new Run();
             bool presented = false;
-            HousekeepingPlannerRuns.Drain(PlayerDecisionRouter.Decide<int>(b, "test", DecisionKind.AntiAirFire, null,
+            TestRoutines.Drain(PlayerDecisionRouter.Decide<int>(b, "test", DecisionKind.AntiAirFire, null,
                 done => { presented = true; done(1); return Empty(); }, () => 2, null, run.Choices.Add, () => run.Cancelled));
             Assert.That(presented, Is.False, "cancelled behind the curtain: nothing is shown");
             Assert.That(run.Choices, Is.Empty);

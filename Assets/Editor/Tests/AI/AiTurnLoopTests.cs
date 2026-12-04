@@ -205,7 +205,7 @@ namespace Game.EditorTests
             var st = new TurnLoopState { SettledSteps = sc.StartSettled, NoProgressCycles = sc.StartNoProgress };
             var w = new Works(sc, st, () => st.ReturnsMayWait, () => st.PassCause);
             var adapter = new WorksAdapter(w);
-            Drain(TurnLoop.Run(st, adapter, adapter, adapter));
+            TestRoutines.Drain(TurnLoop.Run(st, adapter, adapter, adapter));
             w.End();
             return w.Trace;
         }
@@ -216,10 +216,10 @@ namespace Game.EditorTests
             var st = new TurnLoopState { SettledSteps = sc.StartSettled, NoProgressCycles = sc.StartNoProgress };
             var w = new Works(sc, st, () => st.ReturnsMayWait, () => st.PassCause);
             var adapter = new WorksAdapter(w);
-            Drain(TurnLoop.Run(st, adapter, adapter, adapter));
+            TestRoutines.Drain(TurnLoop.Run(st, adapter, adapter, adapter));
             foreach (IterationScript it in end.Iterations) sc.Iterations.Enqueue(it);
             foreach (TempoRoundOutcome r in end.Rounds) sc.Rounds.Enqueue(r);
-            Drain(TurnLoop.RunEndOfTurn(st, adapter, adapter, new StepTriggerOutcome(
+            TestRoutines.Drain(TurnLoop.RunEndOfTurn(st, adapter, adapter, new StepTriggerOutcome(
                 operational ? StrategicInvalidationReason.Contact : StrategicInvalidationReason.None,
                 StrategicInvalidationReason.Hand, false)));
             w.End();
@@ -623,17 +623,6 @@ namespace Game.EditorTests
             return null;
         }
 
-        private static void Drain(IEnumerator root)
-        {
-            var stack = new Stack<IEnumerator>();
-            stack.Push(root);
-            while (stack.Count > 0)
-            {
-                if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
-                if (stack.Peek().Current is IEnumerator nested)
-                    stack.Push(nested);
-            }
-        }
     }
 }
 #endif

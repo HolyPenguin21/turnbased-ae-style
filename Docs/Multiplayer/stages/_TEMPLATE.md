@@ -69,6 +69,7 @@
     копируются; нативная сцена без сейва — `Core/NativeMatchTestWorld.cs` (его наследуют и `MatchSaveTestWorld`, и
     `MatchRestoreIntegrationTests`);
   - бой без сцены: `Combat/BattleCommandOwnershipTests.Create(...)` — образец сборки `BattleEngine`;
-  - пустая сцена: `Core/IsolatedTestScene.Open()/Close()`.
+  - пустая сцена: `Core/IsolatedTestScene.Open()/Close()`;
+  - корутина до конца без игрового цикла: `Core/TestRoutines.Drain(routine)` (вложенные корутины тоже; S13a) — своих копий не заводить.
 - Код и комментарии в коде — на английском (как весь проект); тексты UI — на английском.
 - Новые `.cs` в `Assets/` получают `.meta` от Unity; без Unity — сообщить в отчёте.
