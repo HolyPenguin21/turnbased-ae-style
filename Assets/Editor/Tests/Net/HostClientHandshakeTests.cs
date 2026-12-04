@@ -33,6 +33,14 @@ namespace Game.EditorTests
             return c;
         }
 
+        // A message through the codec and back (it must decode).
+        public static T RoundTrip<T>(INetMessage message) where T : INetMessage
+        {
+            NetMessageCodec codec = Codec();
+            Assert.IsTrue(codec.TryDecode(codec.Encode(message), out INetMessage decoded, out string error), error);
+            return (T)decoded;
+        }
+
         public ClientSession Client(ulong peer, string build = Build)
         {
             LoopbackTransport transport = Net.Create("c" + peer, new NetPeerId(peer));

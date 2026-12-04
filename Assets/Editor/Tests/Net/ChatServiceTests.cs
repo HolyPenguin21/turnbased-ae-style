@@ -234,22 +234,18 @@ namespace Game.EditorTests
         [Test]
         public void ChatMessagesRoundTrip()
         {
-            NetMessageCodec codec = SessionTestKit.Codec();
             var line = new ChatBroadcast
             {
                 MsgId = 7, Sender = A, SenderName = "A", Text = "Привет 👋", Kind = ChatKind.Player,
                 Channel = ChatChannel.Match, TimeUtcMs = 123,
             };
-            Assert.That(codec.TryDecode(codec.Encode(new ChatHistory { Messages = new[] { line, line } }),
-                out INetMessage decoded, out string error), Is.True, error);
-            ChatBroadcast back = ((ChatHistory)decoded).Messages[1];
+            ChatBroadcast back = SessionTestKit.RoundTrip<ChatHistory>(new ChatHistory { Messages = new[] { line, line } }).Messages[1];
             Assert.That(back.Text, Is.EqualTo("Привет 👋"));
             Assert.That(back.Channel, Is.EqualTo(ChatChannel.Match));
             Assert.That(back.Sender, Is.EqualTo(A));
 
-            Assert.That(codec.TryDecode(codec.Encode(new ChatSend { ClientMsgId = 1, Text = new string('x', 300) }),
-                out decoded, out error), Is.True, error);
-            Assert.That(((ChatSend)decoded).Text, Has.Length.EqualTo(NetProtocol.MaxChat));
+            Assert.That(SessionTestKit.RoundTrip<ChatSend>(new ChatSend { ClientMsgId = 1, Text = new string('x', 300) }).Text,
+                Has.Length.EqualTo(NetProtocol.MaxChat));
         }
     }
 }

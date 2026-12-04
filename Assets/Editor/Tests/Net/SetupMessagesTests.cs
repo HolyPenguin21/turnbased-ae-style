@@ -7,13 +7,6 @@ namespace Game.EditorTests
     // S09: the launch and placement messages survive the wire; malformed lengths are refused. Pure core.
     public sealed class SetupMessagesTests
     {
-        private static T RoundTrip<T>(INetMessage message) where T : INetMessage
-        {
-            NetMessageCodec codec = SessionTestKit.Codec();
-            Assert.IsTrue(codec.TryDecode(codec.Encode(message), out INetMessage decoded, out string error), error);
-            return (T)decoded;
-        }
-
         [Test] public void MatchStartRoundTrip()
         {
             var start = new MatchStart
@@ -28,7 +21,7 @@ namespace Game.EditorTests
                         Faction = 0, AiDeckName = "Siege" },
                 },
             };
-            MatchStart back = RoundTrip<MatchStart>(start);
+            MatchStart back = SessionTestKit.RoundTrip<MatchStart>(start);
             Assert.That(back.MatchId, Is.EqualTo("m1"));
             Assert.That(back.MapSize, Is.EqualTo(6));
             Assert.That(back.Biome, Is.EqualTo(2));
@@ -46,29 +39,29 @@ namespace Game.EditorTests
             Assert.That(back.Roster[1].AiDeckName, Is.EqualTo("Siege"));
             Assert.That(back.Roster[1].LoadoutBytes, Is.Null);
 
-            MatchStartAck ack = RoundTrip<MatchStartAck>(new MatchStartAck { MatchId = "m1", LayoutHash = new byte[32] });
+            MatchStartAck ack = SessionTestKit.RoundTrip<MatchStartAck>(new MatchStartAck { MatchId = "m1", LayoutHash = new byte[32] });
             Assert.That(ack.MatchId, Is.EqualTo("m1"));
             Assert.That(ack.LayoutHash.Length, Is.EqualTo(32));
         }
 
         [Test] public void PlacementMessagesRoundTrip()
         {
-            PlacementTurn turn = RoundTrip<PlacementTurn>(new PlacementTurn
+            PlacementTurn turn = SessionTestKit.RoundTrip<PlacementTurn>(new PlacementTurn
                 { PlayerId = "p1", ValidHexes = new[] { new HexDto(1, -2), new HexDto(-3, 4) } });
             Assert.That(turn.PlayerId, Is.EqualTo("p1"));
             Assert.That(turn.ValidHexes.Length, Is.EqualTo(2));
             Assert.That(turn.ValidHexes[1].Q, Is.EqualTo(-3));
             Assert.That(turn.ValidHexes[1].R, Is.EqualTo(4));
 
-            PlacementChosen chosen = RoundTrip<PlacementChosen>(new PlacementChosen { PlayerId = "p1", Hex = new HexDto(5, -6) });
+            PlacementChosen chosen = SessionTestKit.RoundTrip<PlacementChosen>(new PlacementChosen { PlayerId = "p1", Hex = new HexDto(5, -6) });
             Assert.That(chosen.Hex.Q, Is.EqualTo(5));
             Assert.That(chosen.Hex.R, Is.EqualTo(-6));
 
-            PlacementDone done = RoundTrip<PlacementDone>(new PlacementDone { PlayerId = "p2", Hex = new HexDto(0, 1) });
+            PlacementDone done = SessionTestKit.RoundTrip<PlacementDone>(new PlacementDone { PlayerId = "p2", Hex = new HexDto(0, 1) });
             Assert.That(done.PlayerId, Is.EqualTo("p2"));
             Assert.That(done.Hex.R, Is.EqualTo(1));
 
-            MatchAborted aborted = RoundTrip<MatchAborted>(new MatchAborted { Reason = AbortReason.Error, Text = "Map" });
+            MatchAborted aborted = SessionTestKit.RoundTrip<MatchAborted>(new MatchAborted { Reason = AbortReason.Error, Text = "Map" });
             Assert.That(aborted.Reason, Is.EqualTo(AbortReason.Error));
             Assert.That(aborted.Text, Is.EqualTo("Map"));
         }
