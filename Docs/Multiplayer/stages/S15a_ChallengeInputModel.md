@@ -78,6 +78,11 @@ namespace Game.Combat
 - `ResolveAiDecisions` сохраняет `AiLuckSpendPolicy.ContinuesAfterReroll` (в псевдокоде шага 4 — её развёрнутое условие).
 - `SeededTokenRoller.Roll` — обёртка над существующим `BattleSimulationKernel.RollTokens(count, System.Random)` (MP-D10).
 - Испытание производства (`ResearchProductionChallengeSession`, свой класс) не переводилось.
+- Перепроверка (снизу вверх и по горизонтали): общий `Game.Core.Fnv1a64` заменил три копии FNV-1a 64 (`ForceNeedModel`,
+  `MapGrowth.Seed`, `Digest`; посимвольная форма сохранена — сиды карты те же); `Roll`/`EndDecisionTurn` возвращают `bool`, и
+  `Execute` не повторяет их проверки; `TacticRules.NotInHandReason` — общий текст отказа; тестовые копии безголового испытания
+  (`CombatSystemAlignmentTests` ×5, `AviationCombatOperationTests` ×2, `ArmyMovementLifecyclePlayModeTests`) — через
+  `ResolveHeadless`/`AviationCombatHeadlessAdapter.Resolve`. Новый тест `Fnv1a64Tests` (опубликованные векторы).
 
 ## 4. Шаги
 1. **`SeededTokenRoller`:** `System.Random(seed)`; `Roll(count)`: `tokens[i] = r.NextDouble() < 0.5`.

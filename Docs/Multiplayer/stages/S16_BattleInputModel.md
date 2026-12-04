@@ -89,7 +89,7 @@ namespace Game.Combat
     {
         public BattleInputResult Execute(BattleInput input);   // единственная точка изменения боя извне
         public event System.Action<BattleInput, BattleInputResult> InputExecuted;
-        public ulong Digest();   // FNV-1a: Phase, CurrentActor id, раунд, по каждому юниту (id, HP, row, col, жив, в плену, статусы), RetreatingArmy
+        public ulong Digest();   // FNV-1a через общий Game.Core.Fnv1a64 (S15a): Phase, CurrentActor id, раунд, по каждому юниту (id, HP, row, col, жив, в плену, статусы), RetreatingArmy
     }
     public sealed class BattleFlowDriver
     {
