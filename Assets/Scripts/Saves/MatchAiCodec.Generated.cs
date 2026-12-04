@@ -178,7 +178,7 @@ namespace Game.Saves
         }
         private static MatchAiDefenderProfile17 Write17(global::Game.Combat.WorthIt.DefenderProfile value, Context c)
         {
-            return new MatchAiDefenderProfile17 { HasData = true, SingleUseUnit = Write18(value.SingleUseUnit, c), CanDisruptBuilding = Write18(value.CanDisruptBuilding, c), Consumption = Write19(value.Consumption, c), Defense = Write15(value.Defense, c), HasCeramicArmor = Write18(value.HasCeramicArmor, c), TypeTags = Write24(value.TypeTags, c), Attack = Write15(value.Attack, c), HitPoints = Write15(value.HitPoints, c), MaxHitPoints = Write15(value.MaxHitPoints, c), Initiative = Write2(value.Initiative, c), Abilities = Write23(value.Abilities, c), IsGroundCombatant = Write18(value.IsGroundCombatant, c), IsHero = Write18(value.IsHero, c), FateMax = Write2(value.FateMax, c), IsSummoned = Write18(value.IsSummoned, c), Range = Write2(value.Range, c) };
+            return new MatchAiDefenderProfile17 { HasData = true, SingleUseUnit = Write18(value.SingleUseUnit, c), CanDisruptBuilding = Write18(value.CanDisruptBuilding, c), Consumption = Write19(value.Consumption, c), Defense = Write15(value.Defense, c), HasCeramicArmor = Write18(value.HasCeramicArmor, c), TypeTags = Write24(value.TypeTags, c), Attack = Write15(value.Attack, c), HitPoints = Write15(value.HitPoints, c), MaxHitPoints = Write15(value.MaxHitPoints, c), Initiative = Write2(value.Initiative, c), Abilities = Write23(value.Abilities, c), IsGroundCombatant = Write18(value.IsGroundCombatant, c), IsHero = Write18(value.IsHero, c), FateMax = Write2(value.LuckMax, c), IsSummoned = Write18(value.IsSummoned, c), Range = Write2(value.Range, c) };
         }
         private static global::Game.Combat.WorthIt.DefenderProfile Read17(MatchAiDefenderProfile17 data, Context c)
         {
@@ -197,7 +197,7 @@ namespace Game.Saves
         private static MatchAiEquipmentConsumption19 Write19(global::Game.Cards.EquipmentConsumption value, Context c)
         {
             if (value == null) return new MatchAiEquipmentConsumption19();
-            return new MatchAiEquipmentConsumption19 { HasData = true, Before = Write20(value.Before, c), After = Write20(value.After, c), HpSpentExcess = Write2(value.HpSpentExcess, c), FateSpentExcess = Write2(value.FateSpentExcess, c), Key = Write4(value.Key, c) };
+            return new MatchAiEquipmentConsumption19 { HasData = true, Before = Write20(value.Before, c), After = Write20(value.After, c), HpSpentExcess = Write2(value.HpSpentExcess, c), FateSpentExcess = Write2(value.LuckSpentExcess, c), Key = Write4(value.Key, c) };
         }
         private static global::Game.Cards.EquipmentConsumption Read19(MatchAiEquipmentConsumption19 data, Context c)
         {
@@ -265,7 +265,7 @@ namespace Game.Saves
         }
         private static MatchAiSideCommander26 Write26(global::Game.Combat.WorthIt.SideCommander value, Context c)
         {
-            return new MatchAiSideCommander26 { HasData = true, Present = Write18(value.Present, c), Initiative = Write2(value.Initiative, c), Fate = Write2(value.Fate, c), SupportHeroes = Write16(value.SupportHeroes, c) };
+            return new MatchAiSideCommander26 { HasData = true, Present = Write18(value.Present, c), Initiative = Write2(value.Initiative, c), Fate = Write2(value.LuckCurrent, c), SupportHeroes = Write16(value.SupportHeroes, c) };
         }
         private static global::Game.Combat.WorthIt.SideCommander Read26(MatchAiSideCommander26 data, Context c)
         {
@@ -306,7 +306,7 @@ namespace Game.Saves
         private static MatchAiDefendingAirArmy30 Write30(global::Game.Combat.AviationCombatEstimator.DefendingAirArmy value, Context c)
         {
             c.RecordArmy(value.ArmyId);
-            return new MatchAiDefendingAirArmy30 { HasData = true, ArmyId = Write2(value.ArmyId, c), Units = Write16(value.Units, c), CurrentFates = Write31(value.CurrentFates, c), CommanderIndex = Write2(value.CommanderIndex, c) };
+            return new MatchAiDefendingAirArmy30 { HasData = true, ArmyId = Write2(value.ArmyId, c), Units = Write16(value.Units, c), CurrentFates = Write31(value.CurrentLuckByMember, c), CommanderIndex = Write2(value.CommanderIndex, c) };
         }
         private static global::Game.Combat.AviationCombatEstimator.DefendingAirArmy Read30(MatchAiDefendingAirArmy30 data, Context c)
         {

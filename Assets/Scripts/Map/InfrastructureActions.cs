@@ -498,7 +498,7 @@ namespace Game.Map
             {
                 Name = "Resource Site", Hex = hex, Owner = owner,
                 StructurePointsMax = config.ResourceSiteStructurePoints, StructurePointsCurrent = config.ResourceSiteStructurePoints,
-                Defense = config.ResourceSiteDefense, Fate = config.ResourceSiteFate, HasTieredUnlock = false,
+                Defense = config.ResourceSiteDefense, LuckCurrent = config.ResourceSiteLuck, HasTieredUnlock = false,
             };
             string ability = definition.grantedAbilities?.Find(a => Array.IndexOf(UnitAbilities.CollectAbilities, a) >= 0);
             int resourceIndex = Array.IndexOf(UnitAbilities.CollectAbilities, ability);

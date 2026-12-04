@@ -55,7 +55,7 @@ namespace Game.EditorTests
                 AbilityMagnitudes.Default, new Random(42));
         }
 
-        // Attacker successes - defender successes = `raw` (no Fate on either side).
+        // Attacker successes - defender successes = `raw` (no Luck on either side).
         private static BattleChallengeRollResult Roll(int raw) =>
             new BattleChallengeRollResult(new bool[raw].Populate(true), new bool[0], 0, 0);
 
@@ -454,7 +454,7 @@ namespace Game.EditorTests
 
         private static WorthIt.DefenderProfile Hero(params string[] abilities) =>
             new WorthIt.DefenderProfile(1f, false, null, 0f, 5f, 1, abilities, 5f,
-                isGroundCombatant: false, isHero: true, fateMax: 1, range: 1);
+                isGroundCombatant: false, isHero: true, luckMax: 1, range: 1);
 
         [Test]
         public void WorthIt_CountsDrillCounterattackAndBodyguard()

@@ -43,7 +43,7 @@ namespace Game.UI
                 unit.Range = card.range;
                 unit.MoveMax = unit.MoveCurrent = card.moveMax;
                 unit.CommandRating = card.commandRating;
-                unit.Fate = card.fate;
+                unit.LuckCurrent = card.luck;
                 unit.Initiative = card.initiative;
                 unit.IsAviation = card.isAviation;
                 unit.TurnsWithoutRefuel = card.turnsWithoutRefuel;
@@ -55,7 +55,7 @@ namespace Game.UI
 
             string abilities = config.FormatAbilitiesDetailed(card.grantedAbilities);
             if (card.cardType == CardType.Base || card.cardType == CardType.Facility)
-                return $"Level 1\nDefense {card.defenseRating}\nStructure points {card.hitPoints}\nFate {card.fate}\n" + abilities;
+                return $"Level 1\nDefense {card.defenseRating}\nStructure points {card.hitPoints}\nLuck {card.luck}\n" + abilities;
             return abilities ?? string.Empty;
         }
     }

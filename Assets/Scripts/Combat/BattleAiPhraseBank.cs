@@ -93,23 +93,23 @@ namespace Game.Combat
                 "No more hesitation.",
                 "Alright, enough patience. Advancing.",
             },
-            [AiThoughtCategory.FateSpendWorthIt] = new[]
+            [AiThoughtCategory.LuckSpendWorthIt] = new[]
             {
                 "Worth the risk - rerolling that one.",
-                "Spending Fate here. This matters.",
+                "Spending Luck here. This matters.",
                 "One more roll. We need this.",
                 "Burning some luck on this - it counts.",
-                "This is exactly what Fate is for.",
+                "This is exactly what Luck is for.",
                 "Rerolling. Can't let this one stand.",
             },
-            [AiThoughtCategory.FateSpendSkip] = new[]
+            [AiThoughtCategory.LuckSpendSkip] = new[]
             {
-                "Keeping Fate for another roll.",
-                "Accepting these tokens. Saving Fate.",
-                "Letting this one go - Fate's better spent elsewhere.",
+                "Keeping Luck for another roll.",
+                "Accepting these tokens. Saving Luck.",
+                "Letting this one go - Luck's better spent elsewhere.",
                 "Not every fight needs a reroll.",
                 "Holding onto our luck for now.",
-                "This isn't the moment to burn Fate.",
+                "This isn't the moment to burn Luck.",
             },
             [AiThoughtCategory.DamageTakenMinor] = new[]
             {
@@ -198,8 +198,8 @@ namespace Game.Combat
         // name prefix without a hero), so its lines read as flat, impersonal status reports
         // instead of the personal "I/we" commentary above — per the user's own spec: more
         // generic for armies without a hero. Only covers categories that can actually fire for a
-        // hero-less side; FateSpendWorthIt/Skip never do (no hero means no Fate to spend at all,
-        // see BattleAttackPopupUI.RunAiFateSpend's own early-out), and PlayerIdle is already
+        // hero-less side; LuckSpendWorthIt/Skip never do (no hero means no Luck to spend at all,
+        // see BattleAttackPopupUI.RunAiTurn's hero check), and PlayerIdle is already
         // unprefixed/impersonal for both cases, so neither needs an entry here. Falls back to
         // the personal pool above when a category has no entry (see GetRandomPhrase).
         private static readonly Dictionary<AiThoughtCategory, string[]> NoHeroPhrases = new Dictionary<AiThoughtCategory, string[]>
@@ -392,19 +392,19 @@ namespace Game.Combat
                 "A rough start against {0}.",
                 "The roll gives {0} an advantage so far.",
             },
-            [AiThoughtCategory.FateSpendWorthIt] = new[]
+            [AiThoughtCategory.LuckSpendWorthIt] = new[]
             {
                 "Worth the risk against {0} - rerolling.",
-                "Spending Fate against {0}.",
+                "Spending Luck against {0}.",
                 "{0} isn't getting away that easy. Rerolling.",
-                "This matters - spending Fate on {0}.",
+                "This matters - spending Luck on {0}.",
             },
-            [AiThoughtCategory.FateSpendSkip] = new[]
+            [AiThoughtCategory.LuckSpendSkip] = new[]
             {
-                "Keeping Fate after this roll against {0}.",
+                "Keeping Luck after this roll against {0}.",
                 "Accepting these tokens against {0}.",
-                "Saving Fate against {0}.",
-                "Not the moment to burn Fate on {0}.",
+                "Saving Luck against {0}.",
+                "Not the moment to burn Luck on {0}.",
             },
         };
 

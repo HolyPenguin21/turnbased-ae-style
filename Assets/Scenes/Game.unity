@@ -1593,7 +1593,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Some Hero title\nFate : \nSkills :"
+  m_text: "Some Hero title\nLuck : \nSkills :"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: ad07a000d5ebaa040804813fca1c55e8, type: 2}
   m_sharedMaterial: {fileID: 2542230976815431383, guid: ad07a000d5ebaa040804813fca1c55e8, type: 2}
@@ -43253,8 +43253,8 @@ MonoBehaviour:
   logoImage: {fileID: 8880000000000000204}
   nameText: {fileID: 8880000000000000208}
   hpText: {fileID: 8880000000000000213}
-  fateRoot: {fileID: 8880000000000000216}
-  fateText: {fileID: 8880000000000000221}
+  luckRoot: {fileID: 8880000000000000216}
+  luckText: {fileID: 8880000000000000221}
   spendButton: {fileID: 8880000000000000228}
   tokenContainer: {fileID: 8880000000000000235}
   tokenSlotPrefab: {fileID: 8880000000000000420}
@@ -43619,7 +43619,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8880000000000000217}
   m_Layer: 5
-  m_Name: FateRoot
+  m_Name: LuckRoot
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -43658,7 +43658,7 @@ GameObject:
   - component: {fileID: 8880000000000000221}
   - component: {fileID: 8880000000000000222}
   m_Layer: 5
-  m_Name: FateText
+  m_Name: LuckText
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -43703,7 +43703,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 'Fate : 99'
+  m_text: 'LUCK: 99'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: ad07a000d5ebaa040804813fca1c55e8, type: 2}
   m_sharedMaterial: {fileID: 2542230976815431383, guid: ad07a000d5ebaa040804813fca1c55e8, type: 2}
@@ -44298,8 +44298,8 @@ MonoBehaviour:
   logoImage: {fileID: 8880000000000000251}
   nameText: {fileID: 8880000000000000255}
   hpText: {fileID: 8880000000000000260}
-  fateRoot: {fileID: 8880000000000000263}
-  fateText: {fileID: 8880000000000000268}
+  luckRoot: {fileID: 8880000000000000263}
+  luckText: {fileID: 8880000000000000268}
   spendButton: {fileID: 8880000000000000275}
   tokenContainer: {fileID: 8880000000000000282}
   tokenSlotPrefab: {fileID: 8880000000000000420}
@@ -44664,7 +44664,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8880000000000000264}
   m_Layer: 5
-  m_Name: FateRoot
+  m_Name: LuckRoot
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -44703,7 +44703,7 @@ GameObject:
   - component: {fileID: 8880000000000000268}
   - component: {fileID: 8880000000000000269}
   m_Layer: 5
-  m_Name: FateText
+  m_Name: LuckText
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -44748,7 +44748,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 'Fate : 99'
+  m_text: 'LUCK: 99'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: ad07a000d5ebaa040804813fca1c55e8, type: 2}
   m_sharedMaterial: {fileID: 2542230976815431383, guid: ad07a000d5ebaa040804813fca1c55e8, type: 2}

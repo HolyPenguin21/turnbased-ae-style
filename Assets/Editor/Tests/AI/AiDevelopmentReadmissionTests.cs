@@ -180,7 +180,7 @@ namespace Game.EditorTests
                 new DevelopmentFacility
                 {
                     Hex = new HexCoord(0, 0), Mode = ResearchProductionMode.Research,
-                    HasHero = true, HeroFate = 2,
+                    HasHero = true, HeroLuckCurrent = 2,
                 },
             };
             snapshot.Development.AnyFacilityWithHero = true;

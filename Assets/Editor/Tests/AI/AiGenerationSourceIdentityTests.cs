@@ -34,7 +34,7 @@ namespace Game.EditorTests
                 building.FacilitySlots[0] = new FacilityData();
                 building.FacilitySlots[0].Abilities.Add(UnitAbilities.Research);
                 BuildingRegistry.Register(hex, building);
-                var hero = new UnitData { Owner = player, IsHero = true, Fate = 4 };
+                var hero = new UnitData { Owner = player, IsHero = true, LuckCurrent = 4 };
                 hero.Abilities.Add(UnitAbilities.Researcher);
                 var army = new ArmyData { Owner = player, Hex = hex };
                 army.Members.Add(hero); ArmyRegistry.Register(army);

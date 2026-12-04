@@ -10,9 +10,9 @@ namespace Game.Combat
     //
     // WHY IT IS EXACT: every trial runs on a System.Random seeded from the matchup itself
     // (BuildRosterSeed), and the simulation (SimulateOneBattle -> BattleSimulationKernel,
-    // ChallengeResult, FateDuelAi) reads nothing but its arguments. So the key below is the COMPLETE
+    // ChallengeResult, AiLuckSpendPolicy) reads nothing but its arguments. So the key below is the COMPLETE
     // input of one estimate: the seed, every simulated BattleUnit of both sides (after conversion,
-    // so hex/structure defence and commander initiative are already folded in), both sides' Fate,
+    // so hex/structure defence and commander initiative are already folded in), both sides' Luck,
     // the AbilityMagnitudes, and the trial/round constants. Equal key => bit-identical result.
     //
     // WHEN YOU CHANGE COMBAT (see docs cache audit, "WorthIt estimate cache"):
@@ -33,12 +33,12 @@ namespace Game.Combat
         private const int EstimateCacheMaxEntries = 50000;
 
         // The field sets the key covers. WorthItEstimateCacheTests compares them against the real
-        // struct fields by reflection, so adding a field without deciding its key fate fails a test.
+        // struct fields by reflection, so adding a field without deciding its key coverage fails a test.
         internal static readonly string[] EstimateKeyBattleUnitFields =
             { "Attack", "Defense", "Abilities", "TypeTags", "Initiative", "Hp", "MaxHp",
-                "IsHero", "HeroFate", "IsSummoned", "Range", "InSandstorm", "Consumption", "SingleUseUnit", "CanDisruptBuilding" };
+                "IsHero", "HeroLuckMax", "IsSummoned", "Range", "InSandstorm", "Consumption", "SingleUseUnit", "CanDisruptBuilding" };
         internal static readonly string[] EstimateKeySideCommanderFields =
-            { "Present", "Initiative", "Fate", "SupportHeroes" };
+            { "Present", "Initiative", "LuckCurrent", "SupportHeroes" };
         internal static readonly string[] EstimateKeyAbilityMagnitudesFields =
         {
             "CriticalDamageMultiplier", "HyperkineticBonusDamage", "CeramicArmorReduction",
@@ -50,7 +50,7 @@ namespace Game.Combat
         // the BattleUnit key. The rest are read elsewhere, never by the simulation.
         internal static readonly string[] EstimateKeyDefenderProfileSimulatedFields =
             { "Attack", "Defense", "HitPoints", "MaxHitPoints", "Initiative", "Abilities", "TypeTags",
-                "IsHero", "FateMax", "IsSummoned", "Range", "Consumption", "SingleUseUnit", "CanDisruptBuilding" };
+                "IsHero", "LuckMax", "IsSummoned", "Range", "Consumption", "SingleUseUnit", "CanDisruptBuilding" };
         internal static readonly string[] EstimateKeyDefenderProfileNonSimulatedFields =
         {
             "HasCeramicArmor",   // CanDamage only; the simulation reads CeramicArmor from Abilities
@@ -59,7 +59,7 @@ namespace Game.Combat
         // Parameter list guarded by the same test. Scratch is NOT an input: Reset clears it before
         // every battle and binds it to the supplied armies; it only owns reusable working storage.
         internal static readonly string[] EstimateKeySimulateOneBattleParameters =
-            { "attackers", "defenders", "rng", "attackerFate", "defenderFate", "magnitudesOverride", "scratch" };
+            { "attackers", "defenders", "rng", "attackerLuck", "defenderLuck", "magnitudesOverride", "scratch" };
 
         public struct EstimateCacheStats
         {
@@ -203,7 +203,7 @@ namespace Game.Combat
         {
             buf.Add(c.Present ? 1 : 0);
             buf.Add(c.Initiative);
-            buf.Add(c.Fate);
+            buf.Add(c.LuckCurrent);
             buf.Add(c.SupportHeroes?.Count ?? 0);
             if (c.SupportHeroes != null)
                 foreach (DefenderProfile hero in c.SupportHeroes) AppendKey(buf, ToBattleUnit(hero, 0f, 0));
@@ -255,7 +255,7 @@ namespace Game.Combat
             buf.Add(BitConverter.SingleToInt32Bits(u.Hp));
             buf.Add(BitConverter.SingleToInt32Bits(u.MaxHp));
             buf.Add(u.IsHero ? 1 : 0);
-            buf.Add(u.HeroFate);
+            buf.Add(u.HeroLuckMax);
             buf.Add(u.IsSummoned ? 1 : 0);
             buf.Add(u.Range);
             buf.Add(u.InSandstorm ? 1 : 0);

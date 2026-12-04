@@ -45,7 +45,7 @@ namespace Game.EditorTests
         {
             live = new ArmyData { Owner = enemy, Name = "Before capture", Hex = new HexCoord(1, 0), IsAirfield = true };
             live.Members.Add(new UnitData { Owner = enemy, Name = "Observed", Attack = 8, Defense = 3,
-                HitPointsCurrent = 2, HitPointsMax = 7, MoveMax = 5, MoveCurrent = 1, IsAviation = true, Fate = 1, FateMax = 4,
+                HitPointsCurrent = 2, HitPointsMax = 7, MoveMax = 5, MoveCurrent = 1, IsAviation = true, LuckCurrent = 1, LuckMax = 4,
                 CombatRecord = new UnitCombatRecord { BattlesSurvived = 2, DamageDealt = 9, DamageTaken = 5, Kills = 1 } });
             HumanVisualMemory.ObserveArmy(viewer, live, live.Hex);
             Assert.That(HumanVisualMemory.TryGetArmySighting(viewer, live.Id, out var memory), Is.True);

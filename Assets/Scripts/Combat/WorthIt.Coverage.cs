@@ -40,7 +40,7 @@ namespace Game.Combat
                 extraDefense, magnitudesOverride);
 
         // A defender wounded in fewer than this share of exchanges is a brick the roster cannot
-        // wear down within a battle (the coverage gate's meaning). Per exchange, pre-Fate:
+        // wear down within a battle (the coverage gate's meaning). Per exchange, pre-Luck:
         // 5 tokens vs 5 = 0.38, 4 vs 6 = 0.17, 3 vs 6 = 0.09, 3 vs 9 = 0.02.
         public const float CoverageMinHitProbability = 0.10f;
 
@@ -52,7 +52,7 @@ namespace Game.Combat
 
         // The chance one exchange wounds `defender`: attack tokens vs defence tokens (+ hex bonus),
         // 50% per die, success-count subtraction, then the canonical ability modifier chain — the
-        // same exact pre-Fate distribution BattleCombatOdds gives live target selection.
+        // same exact pre-Luck distribution BattleCombatOdds gives live target selection.
         public static float HitProbability(DefenderProfile attacker, DefenderProfile defender,
             float extraDefense = 0f, AbilityMagnitudes? magnitudesOverride = null)
         {

@@ -14,7 +14,7 @@ namespace Game.EditorTests
         public void TokensDurations_UseFullRollAndShortFateReroll()
         {
             Assert.That(TokenSlotUI.FullRollDuration, Is.EqualTo(1f));
-            Assert.That(TokenSlotUI.FateRerollDuration, Is.EqualTo(0.5f));
+            Assert.That(TokenSlotUI.LuckRerollDuration, Is.EqualTo(0.5f));
         }
 
         [Test]

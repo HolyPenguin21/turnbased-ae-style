@@ -62,7 +62,7 @@ namespace Game.Ai.V2
         // A hero is the army's CONTAINER, not a combat equivalent of a body: heroes never act in
         // a ground battle (WorthIt), so their combat power is 0. A hero shapes an army's power
         // only through its slots (CommandRating = capacity, filled by bodies whose power sums).
-        // Its indirect bonuses (initiative, battle Fate, command choice) belong to
+        // Its indirect bonuses (initiative, battle Luck, command choice) belong to
         // HeroRoleEvaluator, never to this scalar.
         public static PowerUnit ToPowerUnit(UnitData u)
         {
@@ -85,7 +85,7 @@ namespace Game.Ai.V2
             return new PowerUnit(p, c.unitTypeTags, c.range, isHero, c.commandRating);
         }
 
-        // The unit's own stat line (hero Fate included) — the value of its hit points and stats
+        // The unit's own stat line (hero Luck included) — the value of its hit points and stats
         // as a unit, NOT army combat power. Only for readers pricing the unit itself, e.g. the
         // repair of a wounded hero (StrategicMaintenancePolicy); army strength reads ToPowerUnit.
         //
@@ -103,7 +103,7 @@ namespace Game.Ai.V2
                        + u.HitPointsCurrent * AiConfigV2.powerHitPointsWeight
                        + u.Initiative * AiConfigV2.powerInitiativeWeight;
             if (u.IsHero)
-                line += u.Fate * AiConfigV2.powerHeroFateWeight;
+                line += u.LuckCurrent * AiConfigV2.powerHeroLuckWeight;
             return Mathf.Max(0f, line) * AbilityMultiplier(u.Abilities);
         }
 
@@ -117,17 +117,17 @@ namespace Game.Ai.V2
         {
             public readonly float BasePower;
             public readonly int Attack, Defense, Range, HitPoints, MoveMax, Initiative,
-                CommandRating, Fate, ActivationApCost;
+                CommandRating, Luck, ActivationApCost;
             public readonly IReadOnlyList<string> EffectiveAbilities;
 
             public ProjectedStrategicLine(float basePower, int attack, int defense,
-                int range, int hitPoints, int moveMax, int initiative, int commandRating, int fate,
+                int range, int hitPoints, int moveMax, int initiative, int commandRating, int luck,
                 int activationApCost, IReadOnlyList<string> effectiveAbilities)
             {
                 BasePower = basePower;
                 Attack = attack; Defense = defense; Range = range;
                 HitPoints = hitPoints; MoveMax = moveMax; Initiative = initiative;
-                CommandRating = commandRating; Fate = fate; ActivationApCost = activationApCost;
+                CommandRating = commandRating; Luck = luck; ActivationApCost = activationApCost;
                 EffectiveAbilities = effectiveAbilities ?? System.Array.Empty<string>();
             }
         }
@@ -151,7 +151,7 @@ namespace Game.Ai.V2
                 [EquipmentStat.Initiative] = c.initiative,
                 [EquipmentStat.ActivationApCost] = c.activationApCost,
                 [EquipmentStat.CommandRating] = c.commandRating,
-                [EquipmentStat.Fate] = c.fate,
+                [EquipmentStat.Luck] = c.luck,
             };
             IReadOnlyList<string> abilities = c.grantedAbilities != null
                 ? new List<string>(c.grantedAbilities) : new List<string>();
@@ -183,7 +183,7 @@ namespace Game.Ai.V2
                        + S(EquipmentStat.HitPoints) * AiConfigV2.powerHitPointsWeight
                        + S(EquipmentStat.Initiative) * AiConfigV2.powerInitiativeWeight;
             if (c.cardType == CardType.Hero)
-                line += S(EquipmentStat.Fate) * AiConfigV2.powerHeroFateWeight;
+                line += S(EquipmentStat.Luck) * AiConfigV2.powerHeroLuckWeight;
 
             // No grants: keep ToPowerUnit as the canonical basePower (avoids any drift from the
             // stat-block recompute above). A hero card carries no combat power (see ToPowerUnit).
@@ -195,7 +195,7 @@ namespace Game.Ai.V2
             return new ProjectedStrategicLine(basePower,
                 S(EquipmentStat.Attack), S(EquipmentStat.Defense),
                 S(EquipmentStat.Range), S(EquipmentStat.HitPoints), S(EquipmentStat.MoveMax),
-                S(EquipmentStat.Initiative), S(EquipmentStat.CommandRating), S(EquipmentStat.Fate),
+                S(EquipmentStat.Initiative), S(EquipmentStat.CommandRating), S(EquipmentStat.Luck),
                 S(EquipmentStat.ActivationApCost), abilities);
         }
 

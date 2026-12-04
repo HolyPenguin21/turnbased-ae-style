@@ -18,7 +18,7 @@ namespace Game.Cards
     //
     // The human path (HexSelectionController + the animated Spend/Accept loop in
     // BattleAttackPopupUI) and the AI path (AiDevelopmentPlanner) both call in here. Presentation
-    // — the popup's tokens animation and the manual Fate button — stays in BattleAttackPopupUI, but
+    // — the popup's tokens animation and the manual Luck button — stays in BattleAttackPopupUI, but
     // it now reads its pool size / required-successes / spend-eligibility from HERE so there is
     // exactly one rule set. Ground Combat, Capture and Aviation are untouched (spec §4).
     //
@@ -44,46 +44,26 @@ namespace Game.Cards
 
         // ---- Challenge rules (shared with BattleAttackPopupUI's interactive loop) ----------
 
-        // Snapshot the hero's full, attachment-adjusted Fate stat before the attempt spends Fate.
+        // Snapshot the hero's full, attachment-adjusted Luck stat before the attempt spends Luck.
         public static int TokenPoolSizeFor(UnitData hero)
-            => Mathf.Max(0, hero?.FateMax ?? 0);
+            => Mathf.Max(0, hero?.LuckMax ?? 0);
 
-        // Misses already occupy places that Fate must cover; only the remaining budget can
+        // Misses already occupy places that Luck must cover; only the remaining budget can
         // extend the row. These slots are presentation only, never rolled/countable successes.
-        public static int FatePreviewCount(bool[] tokens, int fate)
-            => tokens == null ? 0 : Mathf.Max(0, fate - (tokens.Length - CountHits(tokens)));
+        public static int CountLuckPreviewSlots(bool[] tokens, int luck)
+            => tokens == null ? 0 : Mathf.Max(0, luck - ChallengeResolver.CountMisses(tokens));
 
-        // The card's own CardDefinition.fate, reused as the fixed number of guaranteed defender
-        // successes the roll must meet or beat (see CardDefinition.fate's own comment). Never
-        // negative; a 0-fate card auto-succeeds.
+        // The card's CardDefinition.ChallengeDifficulty: the fixed number of guaranteed defender
+        // successes the roll must meet or beat. Never negative; a difficulty-0 card auto-succeeds.
         public static int RequiredSuccesses(CardDefinition card)
-            => Mathf.Max(0, card != null ? card.fate : 0);
+            => Mathf.Max(0, card != null ? card.ChallengeDifficulty : 0);
 
-        public static int CountHits(bool[] tokens)
-        {
-            int n = 0;
-            if (tokens != null)
-                foreach (bool hit in tokens)
-                    if (hit)
-                        n++;
-            return n;
-        }
-
-        public static bool HasMiss(bool[] tokens)
-        {
-            if (tokens != null)
-                foreach (bool hit in tokens)
-                    if (!hit)
-                        return true;
-            return false;
-        }
-
-        // The one condition under which spending a Fate can still change a Research/Production
+        // The one condition under which spending Luck can still change a Research/Production
         // roll — BattleAttackPopupUI's interactive loop gates its Spend button on exactly this:
         // there is a miss to reroll, OR the target isn't met yet and an overflow die could still
-        // help. Fate at 0 → nothing to spend.
-        public static bool CanSpendFate(bool[] tokens, int fate, int required)
-            => fate > 0 && (HasMiss(tokens) || CountHits(tokens) < required);
+        // help. Luck at 0 → nothing to spend.
+        public static bool CanSpendLuck(bool[] tokens, int luck, int required)
+            => luck > 0 && (ChallengeResolver.HasMiss(tokens) || ChallengeResolver.CountHits(tokens) < required);
 
         // ---- eligibility -----------------------------------------------------------------
 
@@ -309,23 +289,23 @@ namespace Game.Cards
             public bool Success;
             public int Successes;
             public int Required;
-            public int FateSpent;
-            public int FateAvailable; // hero.Fate at roll time (never mutated by the roll)
+            public int LuckSpent;
+            public int LuckAvailable; // hero.Luck at roll time (never mutated by the roll)
         }
 
         // Headless adapter for the same session commands used by the popup. Both presentations
-        // spend a local Fate budget; the hero's real Fate is never mutated.
+        // spend a local Luck budget; the hero's real Luck is never mutated.
         //
-        // `maxFateSpend` caps how much of the Hero's pool the roll is willing to burn (default:
+        // `maxLuckSpend` caps how much of the Hero's pool the roll is willing to burn (default:
         // as much as it takes). The policy only ever spends while still BELOW target — an AI
-        // never wastes Fate re-rolling a cosmetic miss once the card is already made.
-        public static ChallengeOutcome RollChallenge(UnitData hero, CardDefinition card, int maxFateSpend = int.MaxValue,
+        // never wastes Luck re-rolling a cosmetic miss once the card is already made.
+        public static ChallengeOutcome RollChallenge(UnitData hero, CardDefinition card, int maxLuckSpend = int.MaxValue,
             Func<int, bool[]> rollTokens = null)
         {
             using var session = new ResearchProductionChallengeSession(hero, card, rollTokens);
             session.Roll();
-            int budget = Mathf.Clamp(maxFateSpend, 0, session.FateAvailable);
-            while (session.FateSpent < budget && !session.Success && session.CanSpend)
+            int budget = Mathf.Clamp(maxLuckSpend, 0, session.LuckAvailable);
+            while (session.LuckSpent < budget && !session.Success && session.CanSpend)
                 session.TrySpend(out _, out _);
             return session.Accept();
         }
@@ -333,22 +313,22 @@ namespace Game.Cards
         // A deterministic estimate of RollChallenge's success probability, for AI card-value
         // scoring (spec §8) — NOT a Monte-Carlo run (the AI arbiter must score the same state the
         // same way every step; UnityEngine.Random would make it jitter).
-        // Each spent Fate supplies one more independent 50/50 attempt at a hit, either rerolling
+        // Each spent Luck point supplies one more independent 50/50 attempt at a hit, either rerolling
         // a miss or extending the pool. Stopping at the target does not change P(hits >= target).
-        public static float EstimateSuccessChance(UnitData hero, CardDefinition card, int maxFateSpend = int.MaxValue)
-            => EstimateSuccessChanceForFate(hero != null ? hero.Fate : 0, card, maxFateSpend,
+        public static float EstimateSuccessChance(UnitData hero, CardDefinition card, int maxLuckSpend = int.MaxValue)
+            => EstimateSuccessChanceForLuck(hero != null ? hero.LuckCurrent : 0, card, maxLuckSpend,
                 TokenPoolSizeFor(hero));
 
-        // Pure projection used by attachment valuation; never change a live hero's Fate.
-        // Omitted baseTokenCount describes a fully replenished hero at the projected Fate stat.
-        public static float EstimateSuccessChanceForFate(int fate, CardDefinition card,
-            int maxFateSpend = int.MaxValue, int? baseTokenCount = null)
+        // Pure projection used by attachment valuation; never change a live hero's Luck.
+        // Omitted baseTokenCount describes a fully replenished hero at the projected Luck stat.
+        public static float EstimateSuccessChanceForLuck(int luck, CardDefinition card,
+            int maxLuckSpend = int.MaxValue, int? baseTokenCount = null)
         {
             int required = RequiredSuccesses(card);
             if (required <= 0)
                 return 1f;
-            int fateAvail = Mathf.Max(0, fate);
-            int tokens = Mathf.Max(0, baseTokenCount ?? fateAvail) + Mathf.Clamp(maxFateSpend, 0, fateAvail);
+            int luckAvail = Mathf.Max(0, luck);
+            int tokens = Mathf.Max(0, baseTokenCount ?? luckAvail) + Mathf.Clamp(maxLuckSpend, 0, luckAvail);
             return BinomialTailAtLeast(tokens, 0.5, required);
         }
 

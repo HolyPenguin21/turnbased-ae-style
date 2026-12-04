@@ -9,14 +9,14 @@ Implemented against upstream `9acade34c0ddaad50c796b4261fd38235c8acf21`.
 - `PlayerSetupData.Tactics` owns a match-only inventory shared by map and battle views.
 - A card costs no AP/resources and is consumed on confirmed application. Selecting, replacing,
   or deselecting a card does not consume it. Each side can apply one card per challenge.
-- The defender decides first using the existing Fate turn order. Tactics are an action inside
-  that decision, alongside Fate. A tactic counts as a changed result and reopens the opponent's
-  response. There is no separate post-Fate phase.
-- A human decision waits for input when either Fate or a legal tactic remains. No hero and zero
-  Fate do not prevent tactic use. A pure suppression card is unavailable against zero effective successes.
+- The defender decides first using the existing decision turn order (`ChallengeDecisionOrder`). Tactics are an action inside
+  that decision, alongside Luck. A tactic counts as a changed result and reopens the opponent's
+  response. There is no separate post-Luck phase.
+- A human decision waits for input when either Luck or a legal tactic remains. No hero and zero
+  Luck do not prevent tactic use. A pure suppression card is unavailable against zero effective successes.
 - Existing result-screen auto-close still applies after both decisions are complete.
 - An added success is guaranteed and may exceed the original tokens pool. Suppression removes
-  existing effective successes and never creates a missed die eligible for a Fate reroll.
+  existing effective successes and never creates a missed die eligible for a Luck reroll.
 - The original tokens remain unchanged. Signed modifiers are carried in `BattleChallengeRollResult`
   into the same rules the engine uses for damage, abilities and Capture/Kill.
 - AddAndSuppressSuccess applies both parts atomically: add own successes and remove opposing
@@ -24,7 +24,7 @@ Implemented against upstream `9acade34c0ddaad50c796b4261fd38235c8acf21`.
   successes; pure SuppressSuccess remains unavailable against zero.
 - In Research/Production, AddSuccess increases the operator's successes; SuppressSuccess reduces
   the fixed resistance of this attempt. The combined card does both. The product definition remains
-  unchanged. Payment, blueprint quota handling, output minting and temporary Fate restoration keep
+  unchanged. Payment, blueprint quota handling, output minting and temporary Luck restoration keep
   their existing owners.
 
 ## Presentation
@@ -49,8 +49,8 @@ handler and `UIDragUtility` as hand cards. Invalid drops and stale callbacks pre
 
 Preview modifiers are rebuilt from the current tokens and committed session modifiers through
 `TacticRules.Apply`; replacement never reverses an already-clamped suppression by arithmetic.
-Fate rerolls remain real and are not refunded when the staged card is returned. A pending card keeps
-the decision open even after the last useful Fate spend. Accept validates and commits only the final
+Luck rerolls remain real and are not refunded when the staged card is returned. A pending card keeps
+the decision open even after the last useful Luck spend. Accept validates and commits only the final
 card through the existing battle/production session, consumes it exactly once and completes the
 participant's decision. A committed battle tactic counts as an action for the opponent's response.
 Closing the presentation before Accept drops the reservation without changing the inventory.
@@ -59,14 +59,14 @@ the staged artwork, and returning the preview restores that committed image with
 A returned card is revealed in the hand window even if staging the last visible card had shortened
 that window. Normal-card additions/removals settle an in-progress flip before mutating its lists.
 The human response temporarily takes precedence over an AI hand being watched on the map; closing
-the challenge restores the watched AI hand and its counters. Repeated Fate callbacks cannot spend
+the challenge restores the watched AI hand and its counters. Repeated Luck callbacks cannot spend
 again after a spend or Accept until the next decision window opens.
 
 Click selection followed by a click on the slot also stages a card. An invalid interaction displays
 the standard `GameTurnController.ShowSpawnHint` / `PopupPanelUI` information window. The info window
-covers the hand and blocks Accept, Fate and OK; dismissing it cannot also accept the challenge in
+covers the hand and blocks Accept, Luck and OK; dismissing it cannot also accept the challenge in
 the same frame. Closing a decision, rebuilding the hand, disabling a view or opening an info window
-cancels an active drag. The staged card survives the temporary closure around a Fate animation.
+cancels an active drag. The staged card survives the temporary closure around a Luck animation.
 
 UI uses existing scene prefabs and creates the draggable slot image at runtime. No new scene
 assignments or GUID changes are required.
@@ -94,7 +94,7 @@ The critical-encounter flag is captured when the encounter opens and survives in
 counterattacks and casualties. Critical means a player citadel fight, or a fight between substantial
 hero-led field forces, using the existing hostile-power significance bar. Neutral fights are excluded.
 
-AI follows the existing Fate policy first, then evaluates one tactic against the resulting tokens.
+AI follows the existing Luck policy first, then evaluates one tactic against the resulting tokens.
 It preserves cards outside critical encounters and when no meaningful result changes. It can prevent
 a lethal hit, fully block damage, secure a kill, enable ShockAttack, or improve Capture/Kill to escape
 or capture. Bodyguard/armor and damage abilities are included in this comparison. The same policy is
@@ -109,7 +109,7 @@ Tactic spending does not debit AP or resources and cannot consume the bank's res
 
 ## Verification and remaining editor checks
 
-Focused EditMode tests cover zero-Fate response order, playing after the last Fate, wrong-side and
+Focused EditMode tests cover zero-Luck response order, playing after the last Luck, wrong-side and
 foreign-card rejection, exactly-once consumption, success-pool overflow, suppression clamping,
 real engine damage, Capture/Kill, all five authored effects in production, combined effects for both
 sides including zero opposing successes, authored content and stronger cards securing critical AI kills.
@@ -117,7 +117,7 @@ Additional Unity-only tests cover the human coroutine wait and match-setup clear
 uses EventSystem dispatch through the actual `CardUI` in the ordinary map hand and battle column,
 checking staging, replacement, return, consumption on Accept, invalid-drop information, modal
 blocking and decision closure during a drag. Presentation tests also cover the overlapping flip
-wave, empty slots, interrupted transitions, Fate persistence and production previews. Its C# signatures compile against verification references; execution requires
+wave, empty slots, interrupted transitions, Luck persistence and production previews. Its C# signatures compile against verification references; execution requires
 Unity.
 
 Verification outside Unity uses the repository's reference-assembly/stub approach. It does not

@@ -14,7 +14,7 @@ namespace Game.Ai.V2
     // ===========================================================================================
     //  ONE place that answers "is this hero better used commanding a field force, or kept for
     //  base / research / production support?". Reads ONLY canonical data already on the unit —
-    //  CommandRating, Attack/Defense/HitPoints/Initiative, Fate, MoveMax, and the granted
+    //  CommandRating, Attack/Defense/HitPoints/Initiative, Luck, MoveMax, and the granted
     //  Researcher / Assembler / ApBonus support abilities. Never a card or display name.
     //
     //  The result is a PREFERENCE, not a prohibition: RaidAssembly / Housekeeping fall back to a
@@ -33,7 +33,7 @@ namespace Game.Ai.V2
     public static class HeroRoleEvaluator
     {
         // Combat-leadership merit from canonical hero data: CommandRating (leadership capacity)
-        // plus the hero's own AiPower contribution (HitPoints / Initiative / Fate —
+        // plus the hero's own AiPower contribution (HitPoints / Initiative / Luck —
         // heroes carry no Attack/Defense). Higher = better field commander.
         public static float CombatLeadershipScore(UnitData hero) =>
             hero == null || !hero.IsHero ? 0f
@@ -119,13 +119,13 @@ namespace Game.Ai.V2
         // "Which hero should lead THIS formation" has one answer for every caller — same-hex
         // assembly (GroundCombatDonorPolicy), Housekeeping's commander reorder and bench pick, the
         // strike-force planner. A hero never fights; it decides how many bodies fit (CommandRating)
-        // and adds its initiative and Fate to every battle (WorthIt.SideCommander). So the hero is
+        // and adds its initiative and Luck to every battle (WorthIt.SideCommander). So the hero is
         // judged by the fight its formation would have:
         //   1. win chance of the best bodies that fit under it against the opposition
         //      (differences within one Monte-Carlo trial are a tie);
         //   2. body slots — capacity is the lasting value when the fight does not separate them
         //      (no known opposition, or a win either way);
-        //   3. the static field-command signals: role, combat leadership, CommandRating, Fate;
+        //   3. the static field-command signals: role, combat leadership, CommandRating, Luck;
         //   4. a caller-supplied stable key.
 
         // What one hero would make of a formation.
@@ -268,20 +268,20 @@ namespace Game.Ai.V2
             public readonly int RolePreference;
             public readonly float Leadership;
             public readonly int CommandRating;
-            public readonly int Fate;
+            public readonly int Luck;
             public readonly int StableKey;
             // 1 for a Rapid Reaction hero that is not a support operator, when the caller asked for
             // it (Raid / Active Defence: a Rapid commander costs no activation AP every turn).
             public readonly int RapidPreference;
 
             public CommandCandidate(CommandProjection projection, int rolePreference, float leadership,
-                int commandRating, int fate, int stableKey, int rapidPreference = 0)
+                int commandRating, int luck, int stableKey, int rapidPreference = 0)
             {
                 Projection = projection;
                 RolePreference = rolePreference;
                 Leadership = leadership;
                 CommandRating = commandRating;
-                Fate = fate;
+                Luck = luck;
                 StableKey = stableKey;
                 RapidPreference = rapidPreference;
             }
@@ -294,12 +294,12 @@ namespace Game.Ai.V2
             int rapid = preferRapid && hero != null && hero.HasAbility(UnitAbilities.RapidReaction)
                 && Classify(hero) != HeroOperationalRole.SupportOperator ? 1 : 0;
             return rapid == 0 ? c : new CommandCandidate(c.Projection, c.RolePreference, c.Leadership,
-                c.CommandRating, c.Fate, c.StableKey, rapid);
+                c.CommandRating, c.Luck, c.StableKey, rapid);
         }
 
         public static CommandCandidate Candidate(HeroProfile hero, CommandProjection projection) =>
             new CommandCandidate(projection, hero.RolePreference, hero.Leadership,
-                hero.CommandRating, hero.Commander.Fate, hero.StableKey);
+                hero.CommandRating, hero.Commander.LuckCurrent, hero.StableKey);
 
         public static int RolePreference(HeroOperationalRole role) =>
             role == HeroOperationalRole.Flexible ? 1 : 0;
@@ -324,7 +324,7 @@ namespace Game.Ai.V2
             if (c != 0) return c;
             c = b.CommandRating.CompareTo(a.CommandRating);
             if (c != 0) return c;
-            c = b.Fate.CompareTo(a.Fate);
+            c = b.Luck.CompareTo(a.Luck);
             if (c != 0) return c;
             return a.StableKey.CompareTo(b.StableKey);
         }
@@ -333,7 +333,7 @@ namespace Game.Ai.V2
         // hero with the active skill is the better commander") — the same order, but command
         // capacity counts only up to the bodies the formation actually has to seat
         // (`neededBodySlots`): beyond that a bigger Command seats nobody, and the commander's own
-        // battle stats — Fate, then initiative — decide before leadership and raw CommandRating.
+        // battle stats — Luck, then initiative — decide before leadership and raw CommandRating.
         public static int CompareCandidates(CommandCandidate a, CommandCandidate b, int neededBodySlots)
         {
             float dw = b.Projection.WinChance - a.Projection.WinChance;
@@ -345,7 +345,7 @@ namespace Game.Ai.V2
             if (c != 0) return c;
             c = b.RolePreference.CompareTo(a.RolePreference);
             if (c != 0) return c;
-            c = b.Fate.CompareTo(a.Fate);
+            c = b.Luck.CompareTo(a.Luck);
             if (c != 0) return c;
             c = b.Projection.Commander.Initiative.CompareTo(a.Projection.Commander.Initiative);
             if (c != 0) return c;

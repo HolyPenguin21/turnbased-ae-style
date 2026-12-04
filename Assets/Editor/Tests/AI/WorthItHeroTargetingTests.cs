@@ -97,7 +97,7 @@ namespace Game.EditorTests
             float withHero = WorthIt.WinChance(
                 new List<WorthIt.DefenderProfile> { Body(3, 2, 4), Hero(10) }, enemy);
             Assert.That(withHero, Is.LessThanOrEqualTo(alone + 0.05f),
-                "a fate-less hero standing behind one body must not raise the army's win chance");
+                "a luck-less hero standing behind one body must not raise the army's win chance");
             Assert.That(withHero, Is.LessThan(0.5f), "one body against two equal ones is not a favourite");
         }
     }

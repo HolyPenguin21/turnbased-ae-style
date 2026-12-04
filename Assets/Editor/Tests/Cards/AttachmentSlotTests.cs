@@ -15,7 +15,7 @@ namespace Game.EditorTests
         {
             cardType = hero ? CardType.Hero : CardType.Unit,
             attack = 5, defenseRating = 3, range = 2,
-            hitPoints = 10, moveMax = 6, fate = 4, initiative = 2, activationApCost = 2,
+            hitPoints = 10, moveMax = 6, luck = 4, initiative = 2, activationApCost = 2,
             commandRating = 5,
             unitTypeTags = new List<UnitTypeTag> { bio ? UnitTypeTag.Bio : UnitTypeTag.Mechanical },
             grantedAbilities = new List<string> { "r1s4", UnitAbilities.CeramicArmor },
@@ -42,7 +42,7 @@ namespace Game.EditorTests
             {
                 Attack = host.attack, Defense = host.defenseRating,
                 Range = host.range, HitPointsMax = host.hitPoints, HitPointsCurrent = host.hitPoints,
-                MoveMax = host.moveMax, MoveCurrent = host.moveMax, FateMax = host.fate, Fate = host.fate,
+                MoveMax = host.moveMax, MoveCurrent = host.moveMax, LuckMax = host.luck, LuckCurrent = host.luck,
                 Initiative = host.initiative, ActivationApCost = host.activationApCost,
                 CommandRating = host.commandRating, IsHero = host.cardType == CardType.Hero, OriginatingCard = host,
             };
@@ -76,23 +76,23 @@ namespace Game.EditorTests
                     var expected = EquipmentSystem.Project(host, equipment, mutator);
                     var body = Body(host);
                     int wound = host.hitPoints > 1 ? 1 : 0;
-                    int spentFate = host.fate > 0 ? 1 : 0;
+                    int spentLuck = host.luck > 0 ? 1 : 0;
                     body.HitPointsCurrent -= wound;
-                    body.Fate -= spentFate;
+                    body.LuckCurrent -= spentLuck;
                     EquipmentSystem.ApplyAttachments(body, equipment, mutator);
                     string context = $"{item.authoredKey}/{host.authoredKey}/{other?.authoredKey}";
                     Assert.That(new[] { body.Attack, body.Defense, body.Range,
                         body.HitPointsMax, body.MoveMax, body.Initiative, body.ActivationApCost,
-                        body.CommandRating, body.FateMax }, Is.EqualTo(new[] {
+                        body.CommandRating, body.LuckMax }, Is.EqualTo(new[] {
                         expected.Stats[EquipmentStat.Attack], expected.Stats[EquipmentStat.Defense],
                         expected.Stats[EquipmentStat.Range],
                         expected.Stats[EquipmentStat.HitPoints], expected.Stats[EquipmentStat.MoveMax],
                         expected.Stats[EquipmentStat.Initiative], expected.Stats[EquipmentStat.ActivationApCost],
-                        expected.Stats[EquipmentStat.CommandRating], expected.Stats[EquipmentStat.Fate] }), context);
+                        expected.Stats[EquipmentStat.CommandRating], expected.Stats[EquipmentStat.Luck] }), context);
                     Assert.That(body.Abilities, Is.EquivalentTo(expected.Abilities), context);
                     Assert.That(body.HitPointsCurrent,
                         Is.EqualTo(System.Math.Max(1, body.HitPointsMax - wound)), context);
-                    Assert.That(body.Fate, Is.EqualTo(System.Math.Max(0, body.FateMax - spentFate)), context);
+                    Assert.That(body.LuckCurrent, Is.EqualTo(System.Math.Max(0, body.LuckMax - spentLuck)), context);
                     cases++;
                 }
                 Assert.That(cases, Is.GreaterThan(0), item.authoredKey);
@@ -284,20 +284,20 @@ namespace Game.EditorTests
             var equipment = Attachment(AttachmentSlot.Equipment, EquipmentStat.Defense, -20);
             equipment.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.HitPoints, amount = 3 });
             equipment.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.MoveMax, amount = 2 });
-            equipment.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.Fate, amount = 1 });
+            equipment.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.Luck, amount = 1 });
             equipment.equipment.clearAbilityFamilies.Add(AbilityFamily.Recce);
             equipment.equipment.addAbilities.Add(UnitAbilities.RapidReaction);
             var legacy = Body(); var actual = Body();
             legacy.HitPointsCurrent = actual.HitPointsCurrent = 4;
             legacy.MoveCurrent = actual.MoveCurrent = 1;
-            legacy.Fate = actual.Fate = 1;
+            legacy.LuckCurrent = actual.LuckCurrent = 1;
             EquipmentSystem.Apply(equipment.equipment, legacy);
             EquipmentSystem.ApplyAttachments(actual, equipment, null);
             Assert.That(actual.Defense, Is.EqualTo(legacy.Defense).And.EqualTo(1));
             Assert.That(actual.HitPointsMax, Is.EqualTo(legacy.HitPointsMax));
             Assert.That(actual.HitPointsCurrent, Is.EqualTo(legacy.HitPointsCurrent).And.EqualTo(7));
             Assert.That(actual.MoveCurrent, Is.EqualTo(legacy.MoveCurrent).And.EqualTo(3));
-            Assert.That(actual.Fate, Is.EqualTo(legacy.Fate).And.EqualTo(2));
+            Assert.That(actual.LuckCurrent, Is.EqualTo(legacy.LuckCurrent).And.EqualTo(2));
             Assert.That(actual.ActivationApCost, Is.EqualTo(legacy.ActivationApCost).And.Zero);
             Assert.That(actual.Abilities, Is.EquivalentTo(legacy.Abilities));
         }
@@ -309,7 +309,7 @@ namespace Game.EditorTests
             var mutator = Attachment(AttachmentSlot.Mutator);
             var unit = Body();
             EquipmentSystem.ApplyAttachments(unit, null, mutator);
-            unit.HitPointsCurrent = 4; unit.MoveCurrent = 1; unit.Fate = 1;
+            unit.HitPointsCurrent = 4; unit.MoveCurrent = 1; unit.LuckCurrent = 1;
             unit.Attack += 3; unit.Defense -= 2;
             unit.BerserkStacks = 3; unit.BerserkDefenseLost = 2; unit.IsHidden = true;
             unit.Abilities.Add("runtime-only");
@@ -322,7 +322,7 @@ namespace Game.EditorTests
             Assert.That(unit.Defense, Is.EqualTo(1));
             Assert.That(unit.HitPointsCurrent, Is.EqualTo(4));
             Assert.That(unit.MoveCurrent, Is.EqualTo(1));
-            Assert.That(unit.Fate, Is.EqualTo(1));
+            Assert.That(unit.LuckCurrent, Is.EqualTo(1));
             Assert.That(unit.BerserkStacks, Is.EqualTo(3));
             Assert.That(unit.BerserkDefenseLost, Is.EqualTo(2));
             Assert.That(unit.IsHidden, Is.True);
@@ -331,16 +331,16 @@ namespace Game.EditorTests
 
         [TestCase(EquipmentStat.HitPoints)]
         [TestCase(EquipmentStat.MoveMax)]
-        [TestCase(EquipmentStat.Fate)]
+        [TestCase(EquipmentStat.Luck)]
         public void IncreasingMaximumPreservesPreviouslySpentAmount(EquipmentStat stat)
         {
             var unit = Body();
             EquipmentSystem.ApplyAttachments(unit, null, Attachment(AttachmentSlot.Mutator));
-            unit.HitPointsCurrent -= 3; unit.MoveCurrent -= 3; unit.Fate -= 3;
+            unit.HitPointsCurrent -= 3; unit.MoveCurrent -= 3; unit.LuckCurrent -= 3;
             EquipmentSystem.ApplyAttachments(unit, Attachment(AttachmentSlot.Equipment, stat, 2), null);
             Assert.That(unit.HitPointsMax - unit.HitPointsCurrent, Is.EqualTo(3));
             Assert.That(unit.MoveMax - unit.MoveCurrent, Is.EqualTo(3));
-            Assert.That(unit.FateMax - unit.Fate, Is.EqualTo(3));
+            Assert.That(unit.LuckMax - unit.LuckCurrent, Is.EqualTo(3));
         }
 
         [Test]
@@ -359,7 +359,7 @@ namespace Game.EditorTests
         [Test]
         [TestCase(EquipmentStat.HitPoints)]
         [TestCase(EquipmentStat.MoveMax)]
-        [TestCase(EquipmentStat.Fate)]
+        [TestCase(EquipmentStat.Luck)]
         public void ConflictingMaximumChangesPreserveConsumptionInEitherInstallationOrder(EquipmentStat stat)
         {
             var equipment = Attachment(AttachmentSlot.Equipment, stat, 5);
@@ -367,37 +367,37 @@ namespace Game.EditorTests
             var forward = Body(); var reverse = Body();
             forward.HitPointsCurrent = reverse.HitPointsCurrent = 4;
             forward.MoveCurrent = reverse.MoveCurrent = 2;
-            forward.Fate = reverse.Fate = 1;
+            forward.LuckCurrent = reverse.LuckCurrent = 1;
             EquipmentSystem.ApplyAttachments(forward, equipment, mutator);
             EquipmentSystem.ApplyAttachments(reverse, null, mutator);
             EquipmentSystem.ApplyAttachments(reverse, equipment, null);
             Assert.That(forward.HitPointsCurrent, Is.EqualTo(reverse.HitPointsCurrent));
             Assert.That(forward.MoveCurrent, Is.EqualTo(reverse.MoveCurrent));
-            Assert.That(forward.Fate, Is.EqualTo(reverse.Fate));
+            Assert.That(forward.LuckCurrent, Is.EqualTo(reverse.LuckCurrent));
             Assert.That(forward.HitPointsMax - forward.HitPointsCurrent, Is.EqualTo(6));
             Assert.That(forward.MoveMax - forward.MoveCurrent, Is.EqualTo(4));
-            Assert.That(forward.FateMax - forward.Fate, Is.EqualTo(3));
+            Assert.That(forward.LuckMax - forward.LuckCurrent, Is.EqualTo(3));
         }
 
         [TestCase(EquipmentStat.MoveMax)]
-        [TestCase(EquipmentStat.Fate)]
+        [TestCase(EquipmentStat.Luck)]
         public void RefillClearsConsumptionHiddenByAnAttachmentMaximumClamp(EquipmentStat stat)
         {
             var unit = Body();
-            unit.MoveCurrent = 1; unit.Fate = 0; unit.HitPointsCurrent = 4;
+            unit.MoveCurrent = 1; unit.LuckCurrent = 0; unit.HitPointsCurrent = 4;
             // The first attachment clamps the spent resource at a smaller maximum.
             EquipmentSystem.ApplyAttachments(unit, Attachment(AttachmentSlot.Equipment, stat, 2, replace: true), null);
             if (stat == EquipmentStat.MoveMax) unit.ReplenishMoveForNewTurn();
-            else unit.ReplenishFateForNewBattle();
+            else unit.RefillLuckAfterBattle();
             // Spending after the refill must still survive a later increase.
             if (stat == EquipmentStat.MoveMax) unit.MoveCurrent--;
-            else unit.Fate--;
+            else unit.LuckCurrent--;
             var mutator = Attachment(AttachmentSlot.Mutator, stat, 4);
             Assert.That(EquipmentSystem.CurrentAfterAttachment(unit, stat, 6), Is.EqualTo(5));
             EquipmentSystem.ApplyAttachments(unit, null, mutator);
-            Assert.That(stat == EquipmentStat.MoveMax ? unit.MoveCurrent : unit.Fate, Is.EqualTo(5));
+            Assert.That(stat == EquipmentStat.MoveMax ? unit.MoveCurrent : unit.LuckCurrent, Is.EqualTo(5));
             Assert.That(unit.HitPointsCurrent, Is.EqualTo(4), "Refill must not heal HP");
-            Assert.That(stat == EquipmentStat.MoveMax ? unit.Fate : unit.MoveCurrent,
+            Assert.That(stat == EquipmentStat.MoveMax ? unit.LuckCurrent : unit.MoveCurrent,
                 Is.EqualTo(stat == EquipmentStat.MoveMax ? 0 : 1), "Other consumption must survive");
         }
 
@@ -406,18 +406,18 @@ namespace Game.EditorTests
         {
             var unit = Body(Host(hero: true));
             EquipmentSystem.ApplyAttachments(unit, null, Attachment(AttachmentSlot.Mutator));
-            unit.Fate = 1;
+            unit.LuckCurrent = 1;
             var mobility = Attachment(AttachmentSlot.Equipment, EquipmentStat.MoveMax, 2);
             var delta = EquipmentUpgradeValuation.EquipmentDeltaParts(mobility, unit);
             Assert.That(delta.Combat, Is.Zero);
-            // Speed alone (no route known): the move proxy on the hero reference line. Nothing for Fate -
+            // Speed alone (no route known): the move proxy on the hero reference line. Nothing for Luck -
             // the spent point is neither healed nor read as a gain.
             float eRef = EquipmentEfficiency.Base((int)System.Math.Round(AiConfigV2.equipHeroArmyAttackDefault),
                 unit.Defense, unit.HitPointsMax, 2);
             float expected = AiConfigV2.equipCardValuePerE * AiConfigV2.equipMoveFactor * eRef * 2f
                 * (3f / unit.MoveMax) / AiConfigV2.equipmentUpgradePersistence;
             Assert.That(delta.Tactical, Is.EqualTo(expected).Within(0.0001f));
-            Assert.That(unit.Fate, Is.EqualTo(1));
+            Assert.That(unit.LuckCurrent, Is.EqualTo(1));
         }
 
         [Test]

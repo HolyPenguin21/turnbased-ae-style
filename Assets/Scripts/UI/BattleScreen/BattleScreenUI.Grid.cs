@@ -181,7 +181,7 @@ namespace Game.UI
         // still points at the unit that just acted and the grid still highlights its legal
         // targets — see the user's own report: still able to attack with that unit while the
         // outcome popup sits on top. attackPopup covers the equivalent case for its own duel (a
-        // click during Fate spending shouldn't start ANOTHER attack with the same still-current
+        // click during Luck spending shouldn't start ANOTHER attack with the same still-current
         // unit); roundStartPopup/battleContactPopup are the other two sub-popups that can show
         // while _currentActingUnit is left stale from before them.
         private bool AnyBattlePopupShowing => _isPresentingAttack ||

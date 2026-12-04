@@ -98,7 +98,7 @@ namespace Game.Campaign
                 if (AbilityParams.TryGetRecce(ability, out int radius, out _)) value += Math.Min(3, radius) * .3;
             return value;
         }
-        private static double HeroValue(AiPower.ProjectedStrategicLine line) => Math.Max(0, line.CommandRating - 2) + line.Fate * .35 + line.Initiative * .15;
+        private static double HeroValue(AiPower.ProjectedStrategicLine line) => Math.Max(0, line.CommandRating - 2) + line.Luck * .35 + line.Initiative * .15;
         private static AiPower.PowerUnit Power(Host h)
         { var l = h.Line; return new AiPower.PowerUnit(l.BasePower, h.Card.unitTypeTags, l.Range, h.Card.cardType == CardType.Hero, l.CommandRating); }
         private static double Formations(List<Host> hosts)
@@ -157,7 +157,7 @@ namespace Game.Campaign
                 void Text(string v) { v = v ?? ""; key.Append(v.Length).Append(':').Append(v).Append('|'); }
                 Text(c.authoredKey); Text(((int)c.cardType).ToString());
                 foreach (int value in new[] { c.attack, c.defenseRating, c.hitPoints, c.initiative, c.range,
-                    c.commandRating, c.fate, c.moveMax, c.activationApCost, c.isAviation ? 1 : 0, (int)c.attachmentSlot }) key.Append(value).Append(',');
+                    c.commandRating, c.luck, c.moveMax, c.activationApCost, c.isAviation ? 1 : 0, (int)c.attachmentSlot }) key.Append(value).Append(',');
                 Text(c.requiredBuildingAbility);
                 foreach (var tag in c.unitTypeTags ?? new List<UnitTypeTag>()) key.Append((int)tag).Append(','); key.Append('|');
                 foreach (var ability in c.grantedAbilities ?? new List<string>()) Text(ability); key.Append('|');

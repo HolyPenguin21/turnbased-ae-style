@@ -97,7 +97,7 @@ namespace Game.Ai.V2
             : "return a garrison hero to the local garrison";
 
         // A container with two or more heroes is led by its best commander (BestCommander) so its
-        // capacity, initiative and Fate follow it; a garrison's whole hero order is restored in one
+        // capacity, initiative and Luck follow it; a garrison's whole hero order is restored in one
         // reorder (a right first hero can hide a wrong tail).
         private static IEnumerable<VState> CommanderReorders(VState state, List<int> armyIds,
             IReadOnlyList<WorthIt.DefendingArmy> context)
@@ -716,7 +716,7 @@ namespace Game.Ai.V2
                     hero.AsCommander.WithSupport(otherHeroes.Select(u => u.CombatProfile)),
                     bodies, context, 0f),
                 HeroRoleEvaluator.RolePreference(hero.HeroRole), hero.HeroCombatLeadership,
-                hero.CommandRating, hero.AsCommander.Fate, hero.Key);
+                hero.CommandRating, hero.AsCommander.LuckCurrent, hero.Key);
 
         // Destinations for a released member: viable field armies, then occupied weaker ones, then
         // the garrison, then empty shells.

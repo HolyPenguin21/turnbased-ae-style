@@ -53,11 +53,11 @@ namespace Game.Cards
                     maximum += ReadStats(host)[stat] - host.AttachmentApplied.Value.Stats[stat];
                 int spent = SpentResource(host, stat);
                 int current = candidate != null ? CurrentAfterAttachment(host, stat, maximum)
-                    : stat == EquipmentStat.HitPoints ? host.HitPointsCurrent : host.Fate;
+                    : stat == EquipmentStat.HitPoints ? host.HitPointsCurrent : host.LuckCurrent;
                 return Mathf.Max(0, spent - (maximum - current));
             }
             return new EquipmentConsumption(armed, PredictSlots(baseline, null, mutator),
-                Excess(EquipmentStat.HitPoints), Excess(EquipmentStat.Fate));
+                Excess(EquipmentStat.HitPoints), Excess(EquipmentStat.Luck));
         }
 
         public static bool ConsumeAfterAttack(UnitData host)
@@ -105,7 +105,7 @@ namespace Game.Cards
             if (unit.AttachmentBase.HasValue) return;
             var stats = ReadStats(unit);
             // Compatibility for old/unarmed bodies without a recorded baseline. Only the two
-            // temporary battle stats need an authored fallback; current HP/Fate/MP stay live.
+            // temporary battle stats need an authored fallback; current HP/Luck/MP stay live.
             if (unit.OriginatingCard != null)
             {
                 if (unit.DrillAttackBonus != 0 || unit.BerserkStacks != 0)
@@ -121,7 +121,7 @@ namespace Game.Cards
         // current authored card as its permanent baseline and re-projects both slots from the
         // current attachment cards, so a balance patch reaches units already on the map.
         // Temporary runtime deltas (Berserk/Drill and the like) ride over the new projection via
-        // MergeRuntimeState. Current HP/Fate keep their saved value, capped by the new maximum;
+        // MergeRuntimeState. Current HP/Luck keep their saved value, capped by the new maximum;
         // movement keeps its spending. With unchanged content the result equals the saved body.
         internal static void RebaseOnCatalog(UnitData unit, CardDefinition source)
         {
@@ -130,9 +130,9 @@ namespace Game.Cards
             var baseline = new PredictedEquipmentState(DefinitionStats(source),
                 source.grantedAbilities != null ? new List<string>(source.grantedAbilities) : new List<string>());
             PredictedEquipmentState projected = PredictSlots(baseline, unit.Equipment, unit.Mutator);
-            int hp = unit.HitPointsCurrent, fate = unit.Fate, moveSpent = unit.MovementSpent;
-            int hpMax = unit.HitPointsMax, fateMax = unit.FateMax;
-            int hpSpent = SpentResource(unit, EquipmentStat.HitPoints), fateSpent = SpentResource(unit, EquipmentStat.Fate);
+            int hp = unit.HitPointsCurrent, luck = unit.LuckCurrent, moveSpent = unit.MovementSpent;
+            int hpMax = unit.HitPointsMax, luckMax = unit.LuckMax;
+            int hpSpent = SpentResource(unit, EquipmentStat.HitPoints), luckSpent = SpentResource(unit, EquipmentStat.Luck);
             PredictedEquipmentState next = MergeRuntimeState(unit, projected);
             var stats = next.Stats;
             unit.Attack = stats[EquipmentStat.Attack]; unit.Defense = stats[EquipmentStat.Defense];
@@ -141,8 +141,8 @@ namespace Game.Cards
             unit.CommandRating = stats[EquipmentStat.CommandRating];
             unit.HitPointsMax = stats[EquipmentStat.HitPoints];
             unit.HitPointsCurrent = Mathf.Min(hp, unit.HitPointsMax);
-            unit.FateMax = stats[EquipmentStat.Fate];
-            unit.Fate = Mathf.Min(fate, unit.FateMax);
+            unit.LuckMax = stats[EquipmentStat.Luck];
+            unit.LuckCurrent = Mathf.Min(luck, unit.LuckMax);
             unit.MoveMax = stats[EquipmentStat.MoveMax];
             unit.RestoreMovementSpent(moveSpent);
             ReconcileTemporaryDefenseLoss(unit, projected);
@@ -156,7 +156,7 @@ namespace Game.Cards
             if (unit.AttachmentResources.HasValue)
                 unit.AttachmentResources = new AttachmentResourceState(
                     hpSpent + Mathf.Max(0, unit.HitPointsMax - hpMax), moveSpent,
-                    fateSpent + Mathf.Max(0, unit.FateMax - fateMax), unit);
+                    luckSpent + Mathf.Max(0, unit.LuckMax - luckMax), unit);
         }
 
         private static void Install(CardDefinition attachment, UnitData unit)
@@ -165,14 +165,14 @@ namespace Game.Cards
             bool first = !unit.AttachmentResources.HasValue && unit.Equipment == null && unit.Mutator == null;
             if (first)
                 unit.AttachmentResources = new AttachmentResourceState(unit.HitPointsMax - unit.HitPointsCurrent,
-                    unit.MovementSpent, unit.FateMax - unit.Fate, unit);
+                    unit.MovementSpent, unit.LuckMax - unit.LuckCurrent, unit);
             if (attachment.attachmentSlot == AttachmentSlot.Mutator) unit.Mutator = attachment;
             else unit.Equipment = attachment;
 
             if (first)
             {
                 // Preserve the existing one-Equipment gameplay, including current/max semantics.
-                // Apply retains first-attachment HP/Fate clamp history. Stat overrides operate
+                // Apply retains first-attachment HP/Luck clamp history. Stat overrides operate
                 // on the permanent base, then restore temporary deltas within their floors.
                 int attackDelta = unit.Attack - unit.AttachmentBase.Value.Stats[EquipmentStat.Attack];
                 int defenseDelta = unit.Defense - unit.AttachmentBase.Value.Stats[EquipmentStat.Defense];
@@ -185,7 +185,7 @@ namespace Game.Cards
                     unit.Defense = Mathf.Max(FloorFor(EquipmentStat.Defense), unit.Defense);
                 ReconcileTemporaryDefenseLoss(unit, unit.AttachmentApplied.Value);
                 var usage = unit.AttachmentResources.Value;
-                unit.AttachmentResources = new AttachmentResourceState(usage.HpSpent, usage.MoveSpent, usage.FateSpent, unit);
+                unit.AttachmentResources = new AttachmentResourceState(usage.HpSpent, usage.MoveSpent, usage.LuckSpent, unit);
                 return;
             }
 
@@ -211,7 +211,7 @@ namespace Game.Cards
                 [EquipmentStat.ActivationApCost] = host.grantedAbilities != null
                     && host.grantedAbilities.Contains(UnitAbilities.RapidReaction) ? 0 : host.activationApCost,
                 [EquipmentStat.CommandRating] = host.commandRating,
-                [EquipmentStat.Fate] = host.fate,
+                [EquipmentStat.Luck] = host.luck,
             };
 
         private static Dictionary<EquipmentStat, int> ReadStats(UnitData host)
@@ -225,25 +225,25 @@ namespace Game.Cards
                 [EquipmentStat.Initiative] = host.Initiative,
                 [EquipmentStat.ActivationApCost] = host.ActivationApCost,
                 [EquipmentStat.CommandRating] = host.CommandRating,
-                [EquipmentStat.Fate] = host.FateMax,
+                [EquipmentStat.Luck] = host.LuckMax,
             };
 
         private static void WriteStats(UnitData unit, IReadOnlyDictionary<EquipmentStat, int> stats)
         {
             int hpSpent = SpentResource(unit, EquipmentStat.HitPoints);
             int moveSpent = SpentResource(unit, EquipmentStat.MoveMax);
-            int fateSpent = SpentResource(unit, EquipmentStat.Fate);
+            int luckSpent = SpentResource(unit, EquipmentStat.Luck);
             unit.HitPointsCurrent = Mathf.Clamp(stats[EquipmentStat.HitPoints] - hpSpent,
                 unit.HitPointsCurrent > 0 ? 1 : 0, stats[EquipmentStat.HitPoints]);
             unit.MoveMax = stats[EquipmentStat.MoveMax];
             unit.RestoreMovementSpent(moveSpent);
-            unit.Fate = Mathf.Clamp(stats[EquipmentStat.Fate] - fateSpent, 0, stats[EquipmentStat.Fate]);
-            unit.AttachmentResources = new AttachmentResourceState(hpSpent, moveSpent, fateSpent, unit);
+            unit.LuckCurrent = Mathf.Clamp(stats[EquipmentStat.Luck] - luckSpent, 0, stats[EquipmentStat.Luck]);
+            unit.AttachmentResources = new AttachmentResourceState(hpSpent, moveSpent, luckSpent, unit);
             unit.Attack = stats[EquipmentStat.Attack]; unit.Defense = stats[EquipmentStat.Defense];
             unit.Range = stats[EquipmentStat.Range];
             unit.HitPointsMax = stats[EquipmentStat.HitPoints]; unit.MoveMax = stats[EquipmentStat.MoveMax];
             unit.Initiative = stats[EquipmentStat.Initiative]; unit.ActivationApCost = stats[EquipmentStat.ActivationApCost];
-            unit.CommandRating = stats[EquipmentStat.CommandRating]; unit.FateMax = stats[EquipmentStat.Fate];
+            unit.CommandRating = stats[EquipmentStat.CommandRating]; unit.LuckMax = stats[EquipmentStat.Luck];
         }
 
         // Preserve consumption even when an intermediate attachment lowered a maximum and
@@ -256,8 +256,8 @@ namespace Game.Cards
                     : unit.HitPointsMax - unit.HitPointsCurrent);
             if (stat == EquipmentStat.MoveMax)
                 return unit.MovementSpent;
-            return Mathf.Max(0, usage.HasValue ? usage.Value.FateSpent + usage.Value.LastFate - unit.Fate
-                : unit.FateMax - unit.Fate);
+            return Mathf.Max(0, usage.HasValue ? usage.Value.LuckSpent + usage.Value.LastLuck - unit.LuckCurrent
+                : unit.LuckMax - unit.LuckCurrent);
         }
 
         public static int CurrentAfterAttachment(UnitData unit, EquipmentStat stat, int nextMax)
@@ -268,9 +268,9 @@ namespace Game.Cards
                 return Mathf.Clamp(nextMax - SpentResource(unit, stat),
                     stat == EquipmentStat.HitPoints && unit.HitPointsCurrent > 0 ? 1 : 0, nextMax);
             int current = stat == EquipmentStat.HitPoints ? unit.HitPointsCurrent
-                : stat == EquipmentStat.MoveMax ? unit.MoveCurrent : unit.Fate;
+                : stat == EquipmentStat.MoveMax ? unit.MoveCurrent : unit.LuckCurrent;
             int maximum = stat == EquipmentStat.HitPoints ? unit.HitPointsMax
-                : stat == EquipmentStat.MoveMax ? unit.MoveMax : unit.FateMax;
+                : stat == EquipmentStat.MoveMax ? unit.MoveMax : unit.LuckMax;
             return Mathf.Clamp(current + Mathf.Max(0, nextMax - maximum), 0, nextMax);
         }
 
@@ -282,7 +282,7 @@ namespace Game.Cards
             unit.AttachmentResources = new AttachmentResourceState(
                 stat == EquipmentStat.HitPoints ? unit.HitPointsMax - unit.HitPointsCurrent : SpentResource(unit, EquipmentStat.HitPoints),
                 SpentResource(unit, EquipmentStat.MoveMax),
-                stat == EquipmentStat.Fate ? unit.FateMax - unit.Fate : SpentResource(unit, EquipmentStat.Fate), unit);
+                stat == EquipmentStat.Luck ? unit.LuckMax - unit.LuckCurrent : SpentResource(unit, EquipmentStat.Luck), unit);
         }
 
         // Full projected state, shared by hand UI and AI. Canonical slot order is independent
@@ -728,12 +728,12 @@ namespace Game.Cards
                     unit.RestoreMovementSpent(spent);
                     break;
                 }
-                case EquipmentStat.Fate:
+                case EquipmentStat.Luck:
                 {
-                    int newFateMax = Combine(unit.FateMax, change, FloorFor(EquipmentStat.Fate));
-                    int delta = newFateMax - unit.FateMax;
-                    unit.FateMax = newFateMax;
-                    unit.Fate = Mathf.Clamp(unit.Fate + Mathf.Max(0, delta), 0, newFateMax);
+                    int newLuckMax = Combine(unit.LuckMax, change, FloorFor(EquipmentStat.Luck));
+                    int delta = newLuckMax - unit.LuckMax;
+                    unit.LuckMax = newLuckMax;
+                    unit.LuckCurrent = Mathf.Clamp(unit.LuckCurrent + Mathf.Max(0, delta), 0, newLuckMax);
                     break;
                 }
             }
@@ -811,22 +811,22 @@ namespace Game.Cards
     public sealed class EquipmentConsumption
     {
         // Exact detached save reconstruction; no planning, registration or normalization.
-        internal EquipmentConsumption(bool __matchSave, global::Game.Cards.PredictedEquipmentState __Before, global::Game.Cards.PredictedEquipmentState __After, int __HpSpentExcess, int __FateSpentExcess, string __Key)
+        internal EquipmentConsumption(bool __matchSave, global::Game.Cards.PredictedEquipmentState __Before, global::Game.Cards.PredictedEquipmentState __After, int __HpSpentExcess, int __LuckSpentExcess, string __Key)
         {
             Before = __Before;
             After = __After;
             HpSpentExcess = __HpSpentExcess;
-            FateSpentExcess = __FateSpentExcess;
+            LuckSpentExcess = __LuckSpentExcess;
             Key = __Key;
         }
 
         public readonly PredictedEquipmentState Before, After;
-        public readonly int HpSpentExcess, FateSpentExcess;
+        public readonly int HpSpentExcess, LuckSpentExcess;
         public readonly string Key;
         public EquipmentConsumption(PredictedEquipmentState before, PredictedEquipmentState after,
-            int hpSpentExcess = 0, int fateSpentExcess = 0)
+            int hpSpentExcess = 0, int luckSpentExcess = 0)
         {
-            HpSpentExcess = hpSpentExcess; FateSpentExcess = fateSpentExcess;
+            HpSpentExcess = hpSpentExcess; LuckSpentExcess = luckSpentExcess;
             PredictedEquipmentState Freeze(PredictedEquipmentState state) => new PredictedEquipmentState(
                 new System.Collections.ObjectModel.ReadOnlyDictionary<EquipmentStat, int>(
                     state.Stats.ToDictionary(x => x.Key, x => x.Value)),
@@ -835,7 +835,9 @@ namespace Game.Cards
             var key = new System.Text.StringBuilder();
             foreach (var stat in Before.Stats.Keys.OrderBy(x => (int)x))
                 key.Append((int)stat).Append(':').Append(Delta(stat)).Append(';');
-            key.Append("hpSpent:").Append(HpSpentExcess).Append(";fateSpent:").Append(FateSpentExcess).Append(';');
+            // "fateSpent:" is the historical spelling of this key part: simulation seeds and keys
+            // already saved derive from it, so it stays as is.
+            key.Append("hpSpent:").Append(HpSpentExcess).Append(";fateSpent:").Append(LuckSpentExcess).Append(';');
             foreach (string tag in Before.Abilities.Except(After.Abilities).OrderBy(x => x, System.StringComparer.Ordinal))
                 key.Append('-').Append(tag.Length).Append(':').Append(tag);
             foreach (string tag in After.Abilities.Except(Before.Abilities).OrderBy(x => x, System.StringComparer.Ordinal))
@@ -850,11 +852,11 @@ namespace Game.Cards
             return Mathf.Clamp(current + delta - HpSpentExcess, current > 0f ? 1f : 0f, nextMaximum);
         }
         public EquipmentConsumption AfterHpRefill() => HpSpentExcess == 0 ? this
-            : new EquipmentConsumption(Before, After, 0, FateSpentExcess);
-        // Equipment valuation carries maximum HP but current (already spent) Fate.
+            : new EquipmentConsumption(Before, After, 0, LuckSpentExcess);
+        // Equipment valuation carries maximum HP but current (already spent) Luck.
         public PredictedEquipmentState Apply(PredictedEquipmentState current) => new PredictedEquipmentState(
             current.Stats.ToDictionary(x => x.Key, x => x.Value + Delta(x.Key)
-                - (x.Key == EquipmentStat.Fate ? FateSpentExcess : 0)), ApplyAbilities(current.Abilities));
+                - (x.Key == EquipmentStat.Luck ? LuckSpentExcess : 0)), ApplyAbilities(current.Abilities));
         public IReadOnlyList<string> ApplyAbilities(IEnumerable<string> current)
         {
             var result = EquipmentSystem.MergeAbilities(Before.Abilities, After.Abilities,
@@ -865,16 +867,16 @@ namespace Game.Cards
 
     internal readonly struct AttachmentResourceState
     {
-        internal readonly int HpSpent, MoveSpent, FateSpent, LastHp, LastMove, LastFate;
-        internal AttachmentResourceState(int hpSpent, int moveSpent, int fateSpent, UnitData unit)
+        internal readonly int HpSpent, MoveSpent, LuckSpent, LastHp, LastMove, LastLuck;
+        internal AttachmentResourceState(int hpSpent, int moveSpent, int luckSpent, UnitData unit)
         {
-            HpSpent = hpSpent; MoveSpent = moveSpent; FateSpent = fateSpent;
-            LastHp = unit.HitPointsCurrent; LastMove = unit.MoveCurrent; LastFate = unit.Fate;
+            HpSpent = hpSpent; MoveSpent = moveSpent; LuckSpent = luckSpent;
+            LastHp = unit.HitPointsCurrent; LastMove = unit.MoveCurrent; LastLuck = unit.LuckCurrent;
         }
-        internal AttachmentResourceState(int hpSpent, int moveSpent, int fateSpent, int lastHp, int lastMove, int lastFate)
+        internal AttachmentResourceState(int hpSpent, int moveSpent, int luckSpent, int lastHp, int lastMove, int lastLuck)
         {
-            HpSpent = hpSpent; MoveSpent = moveSpent; FateSpent = fateSpent;
-            LastHp = lastHp; LastMove = lastMove; LastFate = lastFate;
+            HpSpent = hpSpent; MoveSpent = moveSpent; LuckSpent = luckSpent;
+            LastHp = lastHp; LastMove = lastMove; LastLuck = lastLuck;
         }
     }
 

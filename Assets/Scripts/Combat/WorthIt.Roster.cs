@@ -13,18 +13,18 @@ namespace Game.Combat
     // mechanics SimulateOneBattle applies: splash, bodyguard, drill, healing, explosion, hero death.
     public static partial class WorthIt
     {
-        // One armed exchange as the real battle resolves it: both pools rolled, then the Fate duel
-        // (FateDuelOrder — defender first, sides alternate while anyone spends; each
+        // One armed exchange as the real battle resolves it: both pools rolled, then the Luck duel
+        // (ChallengeDecisionOrder — defender first, sides alternate while anyone spends; each
         // spend rerolls the first miss with an ordinary die; only attackers stop after a failed
-        // reroll), every spend decided by the ONE policy FateDuelAi owns. Returns the damage after
+        // reroll), every spend decided by the ONE policy AiLuckSpendPolicy owns. Returns the damage after
         // the canonical ability modifier chain.
         private static BattleSimExchangeOutcome ResolveExchange(BattleUnit actor, BattleUnit target,
-            ref int actorFate, ref int targetFate, System.Random rng, AbilityMagnitudes magnitudes)
+            ref int actorLuck, ref int targetLuck, System.Random rng, AbilityMagnitudes magnitudes)
         {
             return BattleSimulationKernel.ResolveExchange(
                 Mathf.RoundToInt(actor.Attack), Mathf.RoundToInt(target.Defense),
                 actor.Abilities, target.TypeTags, target.Abilities,
-                ref actorFate, ref targetFate,
+                ref actorLuck, ref targetLuck,
                 Mathf.Max(1, Mathf.CeilToInt(target.Hp)),
                 magnitudes, rng);
         }
@@ -56,7 +56,7 @@ namespace Game.Combat
             public int Initiative;
             public float Hp;
             public bool IsHero;
-            public int HeroFate;
+            public int HeroLuckMax;
             public bool IsSummoned;
             // Attack range (-1: unknown). Positions do not exist here, so a Range-1 (or unknown)
             // attacker is the one that stands within reach of a Counterattack answer.
@@ -95,7 +95,7 @@ namespace Game.Combat
             unit.Defense += change.Delta(EquipmentStat.Defense);
             unit.Initiative += change.Delta(EquipmentStat.Initiative);
             unit.Range += change.Delta(EquipmentStat.Range);
-            unit.HeroFate = Mathf.Max(0, unit.HeroFate + change.Delta(EquipmentStat.Fate));
+            unit.HeroLuckMax = Mathf.Max(0, unit.HeroLuckMax + change.Delta(EquipmentStat.Luck));
             unit.Hp = change.RemainingHitPoints(unit.Hp, unit.MaxHp, out unit.MaxHp);
             unit.Abilities = change.ApplyAbilities(unit.Abilities);
             unit.Consumption = null;
@@ -140,7 +140,7 @@ namespace Game.Combat
                 Hp = hp,
                 MaxHp = Mathf.Max(hp, p.MaxHitPoints),
                 IsHero = p.IsHero,
-                HeroFate = p.FateMax,
+                HeroLuckMax = p.LuckMax,
                 IsSummoned = p.IsSummoned,
                 Range = p.Range,
                 InSandstorm = inSandstorm,
@@ -164,14 +164,14 @@ namespace Game.Combat
                 list.Add(new BattleUnit
                 {
                     Attack = m.Attack,
-                    Defense = m.IsHero ? Mathf.Max(0, m.FateMax) : m.Defense,
+                    Defense = BattleRules.BaseDefensePool(m),
                     Abilities = m.Abilities.ToList(),
                     TypeTags = m.TypeTags.ToList(),
                     Initiative = m.IsHero ? m.Initiative : m.Initiative + initiativeBonus,
                     Hp = Mathf.Max(1f, m.HitPointsCurrent),
                     MaxHp = Mathf.Max(1f, m.HitPointsMax),
                     IsHero = m.IsHero,
-                    HeroFate = Mathf.Max(0, m.FateMax),
+                    HeroLuckMax = Mathf.Max(0, m.LuckMax),
                     IsSummoned = m.IsSummoned,
                     Range = m.Range,
                     Consumption = EquipmentSystem.Consumption(m),
@@ -279,21 +279,21 @@ namespace Game.Combat
         }
 
         private static void TransferCommanderAfterHeroDeath(List<BattleUnit> side, int deadHeroIndex,
-            ref int sideFate)
+            ref int sideLuck)
         {
             if (deadHeroIndex < 0 || deadHeroIndex >= side.Count || !side[deadHeroIndex].IsHero)
                 return;
 
             // Only the first living hero is Commander. If another hero was targeted first, command
             // does not change. If Commander died, remove its Initiative bonus from every actor and
-            // immediately transfer command/Fate to the next living hero.
+            // immediately transfer command/Luck to the next living hero.
             int firstAlive = FirstLivingHeroIndex(side);
             int oldBonus = side[deadHeroIndex].Initiative;
             if (firstAlive >= 0 && firstAlive < deadHeroIndex)
                 return;
 
             int newBonus = firstAlive >= 0 ? side[firstAlive].Initiative : 0;
-            sideFate = firstAlive >= 0 ? side[firstAlive].HeroFate : 0;
+            sideLuck = firstAlive >= 0 ? side[firstAlive].HeroLuckMax : 0;
             int delta = newBonus - oldBonus;
             for (int i = 0; i < side.Count; i++)
             {
@@ -456,7 +456,7 @@ namespace Game.Combat
         // victim's pending turn (ShockAttack).
         private static bool ApplyRosterHit(List<BattleUnit> list, int index, BattleUnit actor,
             BattleSimExchangeOutcome exchange, bool hitSideIsAttacker, System.Random rng,
-            AbilityMagnitudes magnitudes, SimulationScratch scratch, ref int attackerFate, ref int defenderFate,
+            AbilityMagnitudes magnitudes, SimulationScratch scratch, ref int attackerLuck, ref int defenderLuck,
             List<BattleUnit> attackers, List<BattleUnit> defenders)
         {
             BattleUnit target = list[index];
@@ -475,9 +475,9 @@ namespace Game.Combat
             if (target.IsHero && target.Hp <= 0f)
             {
                 if (hitSideIsAttacker)
-                    TransferCommanderAfterHeroDeath(attackers, index, ref attackerFate);
+                    TransferCommanderAfterHeroDeath(attackers, index, ref attackerLuck);
                 else
-                    TransferCommanderAfterHeroDeath(defenders, index, ref defenderFate);
+                    TransferCommanderAfterHeroDeath(defenders, index, ref defenderLuck);
             }
 
             if (exchange.Damage > 0)
@@ -489,9 +489,9 @@ namespace Game.Combat
                 if (commanderBefore >= 0 && list[commanderBefore].Hp <= 0f)
                 {
                     if (hitSideIsAttacker)
-                        TransferCommanderAfterHeroDeath(attackers, commanderBefore, ref attackerFate);
+                        TransferCommanderAfterHeroDeath(attackers, commanderBefore, ref attackerLuck);
                     else
-                        TransferCommanderAfterHeroDeath(defenders, commanderBefore, ref defenderFate);
+                        TransferCommanderAfterHeroDeath(defenders, commanderBefore, ref defenderLuck);
                 }
             }
             return suppressesTurn;
@@ -533,7 +533,7 @@ namespace Game.Combat
 
         private static void ApplyRosterExplosion(BattleUnit actor, List<BattleUnit> attackers,
             List<BattleUnit> defenders, bool actorIsAttacker, int actorIndex, System.Random rng, AbilityMagnitudes magnitudes,
-            SimulationScratch scratch, ref int attackerFate, ref int defenderFate)
+            SimulationScratch scratch, ref int attackerLuck, ref int defenderLuck)
         {
             var pool = new List<(bool attacking, int index)>();
             for (int i = 0; i < attackers.Count; i++)
@@ -549,13 +549,13 @@ namespace Game.Combat
                 var victim = pool[i];
                 var side = victim.attacking ? attackers : defenders;
                 BattleUnit target = side[victim.index];
-                int offensiveFate = actorIsAttacker == victim.attacking ? 0
-                    : actorIsAttacker ? attackerFate : defenderFate;
-                int targetFate = victim.attacking ? attackerFate : defenderFate;
-                var exchange = ResolveExchange(actor, target, ref offensiveFate, ref targetFate, rng, magnitudes);
+                int offensiveLuck = actorIsAttacker == victim.attacking ? 0
+                    : actorIsAttacker ? attackerLuck : defenderLuck;
+                int targetLuck = victim.attacking ? attackerLuck : defenderLuck;
+                var exchange = ResolveExchange(actor, target, ref offensiveLuck, ref targetLuck, rng, magnitudes);
                 if (actorIsAttacker != victim.attacking)
-                { if (actorIsAttacker) attackerFate = offensiveFate; else defenderFate = offensiveFate; }
-                if (victim.attacking) attackerFate = targetFate; else defenderFate = targetFate;
+                { if (actorIsAttacker) attackerLuck = offensiveLuck; else defenderLuck = offensiveLuck; }
+                if (victim.attacking) attackerLuck = targetLuck; else defenderLuck = targetLuck;
                 float hp = target.Hp;
                 int attack = Mathf.RoundToInt(target.Attack), defense = Mathf.RoundToInt(target.Defense);
                 BattleSimulationKernel.ApplyPrimaryOutcome(exchange, actor.Abilities, target.Abilities,
@@ -564,8 +564,8 @@ namespace Game.Combat
                 side[victim.index] = target;
                 if (target.IsHero && hp <= 0)
                 {
-                    if (victim.attacking) TransferCommanderAfterHeroDeath(side, victim.index, ref attackerFate);
-                    else TransferCommanderAfterHeroDeath(side, victim.index, ref defenderFate);
+                    if (victim.attacking) TransferCommanderAfterHeroDeath(side, victim.index, ref attackerLuck);
+                    else TransferCommanderAfterHeroDeath(side, victim.index, ref defenderLuck);
                 }
                 if (suppressed && !scratch.Acted.Contains(victim)) scratch.Suppressed.Add(victim);
             }

@@ -98,7 +98,7 @@ namespace Game.Cards
                 : card.tacticEffect == TacticEffect.SuppressSuccess ? suppress : $"{suppress} / {add}";
         }
 
-        // Suppression removes only successes present at play time. Fate never rerolls a suppressed
+        // Suppression removes only successes present at play time. Luck never rerolls a suppressed
         // success: modifiers are separate from the original rolled tokens.
         public static void Apply(CardDefinition card, bool defenderSide, int opposingSuccesses,
             ref int attackerModifier, ref int defenderModifier)

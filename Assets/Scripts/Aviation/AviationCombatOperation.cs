@@ -87,7 +87,7 @@ namespace Game.Aviation
             UnitData defenderHero, int attackerPool, int defenderPool, bool critical, string title, HexCoord hex)
             => new ChallengeRequest(attacker, attackerHero, defender, defenderHero,
                 new BattleChallengeSession(BattleChallengeMode.GroundCombat, attacker, defender,
-                    attackerPool, defenderPool, attackerHero?.Fate ?? 0, defenderHero?.Fate ?? 0,
+                    attackerPool, defenderPool, attackerHero?.LuckCurrent ?? 0, defenderHero?.LuckCurrent ?? 0,
                     _magnitudes, rollTokens: _rollTokens, tacticsCritical: critical), critical, title, hex);
 
         private static void RequireCompleted(bool completed)
@@ -187,7 +187,7 @@ namespace Game.Aviation
                 StealthSystem.ExitStealth(target);
                 UnitData hero = reaction.AaArmy?.Members.Find(unit => unit.IsHero);
                 using var challenge = Challenge(reaction.AaUnit, hero, target, null, reaction.AaUnit.Attack * 2,
-                    target.IsHero ? target.FateMax : target.Defense, critical, "ANTI AIR ATTACK", airHex);
+                    target.IsHero ? target.LuckMax : target.Defense, critical, "ANTI AIR ATTACK", airHex);
                 yield return challenge;
                 RequireCompleted(challenge.IsCompleted);
                 using (VisionSystem.BeginMutation())
@@ -245,7 +245,7 @@ namespace Game.Aviation
                     StealthSystem.ExitStealth(target);
                     UnitData hero = target.IsHero ? target : targetArmy.Members.Find(unit => unit.IsHero);
                     using var challenge = Challenge(aircraft, null, target, hero, aircraft.Attack,
-                        target.IsHero ? target.FateMax : target.Defense,
+                        target.IsHero ? target.LuckMax : target.Defense,
                         TacticBattleContext.IsCritical(targetArmy.Hex, airArmy, targetArmy), "AIR ATTACK", targetArmy.Hex);
                     yield return challenge;
                     RequireCompleted(challenge.IsCompleted);
@@ -289,7 +289,7 @@ namespace Game.Aviation
                     var defender = target.Combatant();
                     var hero = target.IsStructure ? defender : target.Hero;
                     using var challenge = Challenge(attack.Actor, null, defender, hero, ExplosionAttack.AttackTokens,
-                        defender.IsHero ? defender.FateMax : defender.Defense, critical,
+                        defender.IsHero ? defender.LuckMax : defender.Defense, critical,
                         $"EXPLOSION ({index}/{attack.Targets.Count})", attack.Hex);
                     yield return challenge;
                     RequireCompleted(challenge.IsCompleted);

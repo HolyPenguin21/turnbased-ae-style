@@ -138,7 +138,7 @@ namespace Game.Ai.V2
                 ? preview.Score : float.NegativeInfinity;
         }
 
-        // Fate forecasts use the same real airfield and known strike service as deployment.
+        // Luck forecasts use the same real airfield and known strike service as deployment.
         // This read-only context contains only the map/turn consumed by sortie projection.
         internal static float OperatorAviationOutputValue(WorldSnapshot snap, GenerationStep source)
         {
@@ -148,7 +148,7 @@ namespace Game.Ai.V2
             if (card?.isAviation != true || snap?.Map == null || root == null) return 0f;
             var ctx = new AiTurnContext { Map = snap.Map, TurnNumber = snap.TurnNumber };
             // The frame's own enumeration of this snapshot when there is one (Development's
-            // verdicts price this forecast once per Fate-bearing recipient).
+            // verdicts price this forecast once per Luck-bearing recipient).
             var objectives = ReconObjectiveEvaluator.FrameOrEnumerate(snap).Where(o => o != null).ToList();
             var targets = KnownStrikeTargets(snap, player, root, ctx, objectives);
             var projected = ProjectedAircraft(card, player);

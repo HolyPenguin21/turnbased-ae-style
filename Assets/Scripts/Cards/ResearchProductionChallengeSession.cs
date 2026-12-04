@@ -4,7 +4,7 @@ using Game.Units;
 
 namespace Game.Cards
 {
-    // One attempt owns its tokens, modifiers and temporary Fate. It never writes the live hero.
+    // One attempt owns its tokens, modifiers and temporary Luck. It never writes the live hero.
     public sealed class ResearchProductionChallengeSession : IDisposable
     {
         private readonly UnitData _hero;
@@ -24,16 +24,16 @@ namespace Game.Cards
         }
         public int TokenPoolSize { get; }
         public int BaseRequired { get; }
-        public int FateAvailable { get; }
-        public int FateRemaining { get; private set; }
-        public int FateSpent => FateAvailable - FateRemaining;
+        public int LuckAvailable { get; }
+        public int LuckRemaining { get; private set; }
+        public int LuckSpent => LuckAvailable - LuckRemaining;
         public int SuccessModifier { get; private set; }
         public int DifficultyModifier { get; private set; }
         public bool TacticUsed { get; private set; }
         public bool IsAccepted { get; private set; }
         public bool IsCancelled { get; private set; }
         public bool IsTerminal => IsAccepted || IsCancelled;
-        public int Successes => Math.Max(0, ResearchProductionSystem.CountHits(_tokens) + SuccessModifier);
+        public int Successes => Math.Max(0, ChallengeResolver.CountHits(_tokens) + SuccessModifier);
         public int Required => Math.Max(0, BaseRequired + DifficultyModifier);
         public bool Success => Successes >= Required;
         public ResearchProductionSystem.ChallengeOutcome Result => IsAccepted ? _result
@@ -45,7 +45,7 @@ namespace Game.Cards
             _hero = hero;
             BaseRequired = ResearchProductionSystem.RequiredSuccesses(card);
             TokenPoolSize = ResearchProductionSystem.TokenPoolSizeFor(hero);
-            FateRemaining = FateAvailable = Math.Max(0, hero?.Fate ?? 0);
+            LuckRemaining = LuckAvailable = Math.Max(0, hero?.LuckCurrent ?? 0);
             _rollTokens = rollTokens ?? ChallengeResolver.RollTokens;
         }
 
@@ -58,8 +58,8 @@ namespace Game.Cards
 
         public bool CanSpend => CanSpendWithModifiers(SuccessModifier, DifficultyModifier);
         public bool CanSpendWithModifiers(int successModifier, int difficultyModifier)
-            => !IsTerminal && _initialized && ResearchProductionSystem.CanSpendFate(_tokens,
-                FateRemaining, Math.Max(0, BaseRequired + difficultyModifier) - successModifier);
+            => !IsTerminal && _initialized && ResearchProductionSystem.CanSpendLuck(_tokens,
+                LuckRemaining, Math.Max(0, BaseRequired + difficultyModifier) - successModifier);
 
         public bool TrySpend(out int index, out bool appended)
             => TrySpendWithModifiers(SuccessModifier, DifficultyModifier, out index, out appended);
@@ -70,14 +70,14 @@ namespace Game.Cards
             try
             {
                 bool hit = _rollTokens(1)[0];
-                index = Array.IndexOf(_tokens, false);
+                index = ChallengeResolver.FirstMiss(_tokens);
                 if (index < 0)
                 {
                     appended = true; index = _tokens.Length;
                     Array.Resize(ref _tokens, index + 1);
                 }
                 _tokens[index] = hit;
-                FateRemaining--;
+                LuckRemaining--;
                 return true;
             }
             catch { Cancel(); throw; }
@@ -88,7 +88,7 @@ namespace Game.Cards
             if (IsAccepted) return _result;
             if (IsCancelled || !_initialized) throw new InvalidOperationException("The challenge cannot be accepted.");
             _result = new ResearchProductionSystem.ChallengeOutcome { Success = Success, Successes = Successes,
-                Required = Required, FateSpent = FateSpent, FateAvailable = FateAvailable };
+                Required = Required, LuckSpent = LuckSpent, LuckAvailable = LuckAvailable };
             IsAccepted = true;
             return _result;
         }

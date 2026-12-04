@@ -97,9 +97,9 @@ namespace Game.EditorTests
             var routes = new System.Collections.Generic.Dictionary<HexCoord, int> { [hex] = 7 };
             var effects = StrategicEffectRegistry.Resolve(new[] { UnitAbilities.Heal }, 0);
             var before = new PredictedEquipmentState(new System.Collections.Generic.Dictionary<EquipmentStat, int> {
-                [EquipmentStat.HitPoints] = 10, [EquipmentStat.Fate] = 4 }, new[] { UnitAbilities.Heal });
+                [EquipmentStat.HitPoints] = 10, [EquipmentStat.Luck] = 4 }, new[] { UnitAbilities.Heal });
             var after = new PredictedEquipmentState(new System.Collections.Generic.Dictionary<EquipmentStat, int> {
-                [EquipmentStat.HitPoints] = 8, [EquipmentStat.Fate] = 3 }, Array.Empty<string>());
+                [EquipmentStat.HitPoints] = 8, [EquipmentStat.Luck] = 3 }, Array.Empty<string>());
             var consumption = new EquipmentConsumption(before, after, 2, 1);
             var snapshot = new ArmySnapshot {
                 Owner = owner, ArmyId = -1, NonHeroMovementSpent = movement, AllyAuraEffects = effects,
@@ -127,7 +127,7 @@ namespace Game.EditorTests
             Assert.AreEqual(5f, retainedConsumption.RemainingHitPoints(9, 10, out float maximum));
             Assert.AreEqual(8f, maximum);
             var applied = retainedConsumption.Apply(before);
-            Assert.AreEqual(2, applied.Stats[EquipmentStat.Fate]);
+            Assert.AreEqual(2, applied.Stats[EquipmentStat.Luck]);
             Assert.IsEmpty(applied.Abilities);
         }
 

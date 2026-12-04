@@ -280,7 +280,7 @@ namespace Game.Ai.V2
                 return new List<MaterializationPlan>();
 
             // Resolve the exact source anew: prior card plays may change operator eligibility,
-            // affordability or Fate. The demand identifies an output, not a frozen recipient.
+            // affordability or Luck. The demand identifies an output, not a frozen recipient.
             GenerationStep live = GenerationSource.Enumerate(player, root, ctx, hand,
                 reservation.ClaimedGeneratorUses, reservation.TriedGeneratorCards)
                 .FirstOrDefault(x => x.CardKey == g.CardKey);

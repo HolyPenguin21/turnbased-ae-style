@@ -93,8 +93,8 @@ namespace Game.EditorTests
             }
         }
 
-        private static EfficiencyStats S(int a, int d, int hp, int r, int move = 3, int ini = 1, int ap = 1, int fate = 0) =>
-            new EfficiencyStats(a, d, hp, r, move, ini, ap, fate);
+        private static EfficiencyStats S(int a, int d, int hp, int r, int move = 3, int ini = 1, int ap = 1, int luck = 0) =>
+            new EfficiencyStats(a, d, hp, r, move, ini, ap, luck);
 
         // Iron Concord reference infantry.
         private static readonly EfficiencyStats Scout = S(2, 1, 4, 2);
@@ -199,8 +199,8 @@ namespace Game.EditorTests
         {
             var ctx = new EfficiencyContext { IsHero = true, CommandsFieldArmy = false,
                 OperatorOutputs = new (float Utility, float CostIfSuccess, float PBefore, float PAfter)[0] };
-            Assert.That(U(S(0, 1, 5, 1, fate: 3), S(0, 1, 5, 1, fate: 4), ctx,
-                new[] { UnitAbilities.Researcher }).Fate, Is.Zero);
+            Assert.That(U(S(0, 1, 5, 1, luck: 3), S(0, 1, 5, 1, luck: 4), ctx,
+                new[] { UnitAbilities.Researcher }).Luck, Is.Zero);
         }
 
         [TestCase(AttachmentSlot.Equipment, ResearchProductionMode.Production)]
@@ -209,13 +209,13 @@ namespace Game.EditorTests
             AttachmentSlot slot, ResearchProductionMode mode)
         {
             var player = new PlayerSetupData();
-            var hero = new UnitData { IsHero = true, Fate = 3, FateMax = 3 };
+            var hero = new UnitData { IsHero = true, LuckCurrent = 3, LuckMax = 3 };
             var host = new CardData(new CardDefinition { cardType = CardType.Unit,
                 attack = 3, defenseRating = 1, hitPoints = 4, range = 2, initiative = 1,
                 moveMax = 3, activationApCost = 1,
                 unitTypeTags = new List<UnitTypeTag> { UnitTypeTag.Bio, UnitTypeTag.Infantry } });
             var output = new CardDefinition { authoredKey = "test.operator.output", cardType = CardType.Equipment,
-                attachmentSlot = slot, fate = 4, apCost = 1, activationApCost = 1,
+                attachmentSlot = slot, luck = 4, apCost = 1, activationApCost = 1,
                 resourceCost = new ResourceCost { human = 1 }, equipment = new EquipmentGrant {
                     hostTypeTags = new List<UnitTypeTag> { UnitTypeTag.Infantry },
                     hostKinds = new List<EquipmentHostKind> { EquipmentHostKind.Unit } } };
@@ -229,23 +229,23 @@ namespace Game.EditorTests
             Assert.That(forecast.Count, Is.EqualTo(1), "only one stake fits the shared budget");
             var loss = EquipmentUpgradeValuation.OperatorOutputForecast(snap, null, hero, 3, 2);
             Assert.That(loss.Count, Is.EqualTo(1));
-            Assert.That(loss[0].PAfter, Is.LessThan(loss[0].PBefore), "an empty staged alternative must not hide a Fate loss");
+            Assert.That(loss[0].PAfter, Is.LessThan(loss[0].PBefore), "an empty staged alternative must not hide a Luck loss");
             Assert.That(forecast[0].PAfter, Is.GreaterThan(forecast[0].PBefore));
             Assert.That(forecast[0].PBefore, Is.EqualTo(22f / 64).Within(0.000001f));
             Assert.That(forecast[0].PAfter, Is.EqualTo(848f / 1024).Within(0.000001f),
-                "A Fate upgrade improves both the initial pool and the reroll budget.");
+                "A Luck upgrade improves both the initial pool and the reroll budget.");
             Assert.That(EquipmentUpgradeValuation.IsOperatorForecast, Is.False,
                 "nested forecast scope must end before the next ordinary recipient evaluation");
             Assert.That(EquipmentUpgradeValuation.OperatorOutputForecast(snap, null, hero, 3, 5).Count,
                 Is.EqualTo(forecast.Count), "a second ordinary evaluation cannot inherit nested suppression");
-            Assert.That(hero.Fate, Is.EqualTo(3), "projection never mutates the operator");
-            Assert.That(hero.FateMax, Is.EqualTo(3));
+            Assert.That(hero.LuckCurrent, Is.EqualTo(3), "projection never mutates the operator");
+            Assert.That(hero.LuckMax, Is.EqualTo(3));
             Assert.That(snap.Economy.SpendableStockpile.Human, Is.EqualTo(1f), "forecast never spends the bank");
-            string fullFateKey = DevelopmentAdmission.OperatorForecastFacts(snap, player);
-            hero.FateMax++;
-            Assert.That(DevelopmentAdmission.OperatorForecastFacts(snap, player), Is.Not.EqualTo(fullFateKey),
-                "Changing the initial pool invalidates the cache even if remaining Fate is unchanged.");
-            hero.FateMax--;
+            string fullLuckKey = DevelopmentAdmission.OperatorForecastFacts(snap, player);
+            hero.LuckMax++;
+            Assert.That(DevelopmentAdmission.OperatorForecastFacts(snap, player), Is.Not.EqualTo(fullLuckKey),
+                "Changing the initial pool invalidates the cache even if remaining Luck is unchanged.");
+            hero.LuckMax--;
             string before = DevelopmentAdmission.OperatorForecastFacts(snap, player);
             snap.Economy.SpendableStockpile = default;
             Assert.That(EquipmentUpgradeValuation.OperatorOutputForecast(snap, null, hero, 3, 5), Is.Empty,
@@ -260,31 +260,31 @@ namespace Game.EditorTests
             snap.Self.ActionPoints = 0;
             Assert.That(EquipmentUpgradeValuation.OperatorOutputForecast(snap, null, hero, 3, 5), Is.Empty);
             snap.Self.ActionPoints = 12;
-            var other = new UnitData { IsHero = true, Fate = 8, FateMax = 8 };
+            var other = new UnitData { IsHero = true, LuckCurrent = 8, LuckMax = 8 };
             snap.Development.ForecastSources = new[] {
                 new GenerationStep { Hero = hero, CardDef = output, Mode = mode },
                 new GenerationStep { Hero = other, CardDef = output, Mode = mode } };
             Assert.That(EquipmentUpgradeValuation.OperatorOutputForecast(snap, null, hero, 3, 5), Is.Empty,
                 "an already better operator removes the marginal success gain");
             snap.Development.ForecastSources = new[] { new GenerationStep { Hero = hero, CardDef = output, Mode = mode } };
-            output.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.Fate, amount = 1 });
+            output.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.Luck, amount = 1 });
             Assert.That(EquipmentUpgradeValuation.OperatorOutputForecast(snap, null, hero, 3, 5), Is.Empty,
                 "a genome must not recursively finance itself");
         }
 
         // The Development verdict store shares a non-hero recipient's verdict between the ordinary
-        // and the nested Fate look-ahead pass: that is valid only while both passes price it alike.
+        // and the nested Luck look-ahead pass: that is valid only while both passes price it alike.
         [Test]
         public void ForecastLeafVerdictOfANonHeroEqualsTheOrdinaryVerdict()
         {
             var player = new PlayerSetupData();
-            var hero = new UnitData { IsHero = true, Fate = 3, FateMax = 3 };
+            var hero = new UnitData { IsHero = true, LuckCurrent = 3, LuckMax = 3 };
             var host = new CardData(new CardDefinition { cardType = CardType.Unit,
                 attack = 3, defenseRating = 1, hitPoints = 4, range = 2, initiative = 1,
                 moveMax = 3, activationApCost = 1,
                 unitTypeTags = new List<UnitTypeTag> { UnitTypeTag.Bio, UnitTypeTag.Infantry } });
             var output = new CardDefinition { authoredKey = "test.operator.shared", cardType = CardType.Equipment,
-                attachmentSlot = AttachmentSlot.Equipment, fate = 4, apCost = 1, activationApCost = 1,
+                attachmentSlot = AttachmentSlot.Equipment, luck = 4, apCost = 1, activationApCost = 1,
                 resourceCost = new ResourceCost { human = 1 }, equipment = new EquipmentGrant {
                     hostTypeTags = new List<UnitTypeTag> { UnitTypeTag.Infantry },
                     hostKinds = new List<EquipmentHostKind> { EquipmentHostKind.Unit } } };
@@ -460,15 +460,15 @@ namespace Game.EditorTests
         {
             var op = new[] { UnitAbilities.Researcher };
             var ctx = new EfficiencyContext { IsHero = true, ArmyAttack = 0f };
-            Assert.That(U(S(0, 0, 6, 0, fate: 3), S(0, 0, 6, 0, fate: 4), ctx, op).Fate,
-                Is.EqualTo(AiConfigV2.equipOperatorFateValue).Within(1e-5f), "operator: a plain value per Fate point");
-            Assert.That(U(S(0, 0, 6, 0, fate: 3), S(0, 0, 6, 0, fate: 4), ctx, None).Fate,
+            Assert.That(U(S(0, 0, 6, 0, luck: 3), S(0, 0, 6, 0, luck: 4), ctx, op).Luck,
+                Is.EqualTo(AiConfigV2.equipOperatorLuckValue).Within(1e-5f), "operator: a plain value per Luck point");
+            Assert.That(U(S(0, 0, 6, 0, luck: 3), S(0, 0, 6, 0, luck: 4), ctx, None).Luck,
                 Is.Zero, "a hero that operates nothing gains no operator value");
-            Assert.That(U(S(0, 0, 6, 0, fate: 3), S(0, 0, 6, 0, fate: 2), ctx, op).Fate,
-                Is.LessThan(0f), "losing Fate is a signed loss");
+            Assert.That(U(S(0, 0, 6, 0, luck: 3), S(0, 0, 6, 0, luck: 2), ctx, op).Luck,
+                Is.LessThan(0f), "losing Luck is a signed loss");
             var ordered = new EfficiencyContext { IsHero = true, ArmyAttack = 0f,
                 OperatorOutputs = new[] { (0.5f, 0.15f, 0.64f, 0.91f) } };
-            Assert.That(U(S(0, 0, 6, 0, fate: 3), S(0, 0, 6, 0, fate: 4), ordered, op).Fate,
+            Assert.That(U(S(0, 0, 6, 0, luck: 3), S(0, 0, 6, 0, luck: 4), ordered, op).Luck,
                 Is.EqualTo((0.91f - 0.64f) * (0.5f - 0.15f)).Within(1e-5f));
         }
 
@@ -535,19 +535,19 @@ namespace Game.EditorTests
         public void HeroFateIsValuedByRole()
         {
             var operatorAb = new[] { UnitAbilities.Researcher };
-            float perPoint = AiConfigV2.equipHeroFateFactor * 4f * AiConfigV2.equipCardValuePerE;   // ArmyAttack 4
+            float perPoint = AiConfigV2.equipHeroLuckFactor * 4f * AiConfigV2.equipCardValuePerE;   // ArmyAttack 4
             EfficiencyContext Hero(bool commandsField) => new EfficiencyContext
                 { IsHero = true, ArmyAttack = 4f, CommandsFieldArmy = commandsField };
             // A garrison operator: operator value only, no battle-commander value.
-            Assert.That(U(S(0, 0, 6, 0, fate: 3), S(0, 0, 6, 0, fate: 4), Hero(false), operatorAb).Fate,
-                Is.EqualTo(AiConfigV2.equipOperatorFateValue).Within(1e-5f));
+            Assert.That(U(S(0, 0, 6, 0, luck: 3), S(0, 0, 6, 0, luck: 4), Hero(false), operatorAb).Luck,
+                Is.EqualTo(AiConfigV2.equipOperatorLuckValue).Within(1e-5f));
             // An operator that really leads a field army with fighters holds both roles.
-            Assert.That(U(S(0, 0, 6, 0, fate: 3), S(0, 0, 6, 0, fate: 4), Hero(true), operatorAb).Fate,
-                Is.EqualTo(AiConfigV2.equipOperatorFateValue + perPoint).Within(1e-5f));
+            Assert.That(U(S(0, 0, 6, 0, luck: 3), S(0, 0, 6, 0, luck: 4), Hero(true), operatorAb).Luck,
+                Is.EqualTo(AiConfigV2.equipOperatorLuckValue + perPoint).Within(1e-5f));
             // An ordinary hero is a commander only.
-            Assert.That(U(S(0, 0, 6, 0, fate: 3), S(0, 0, 6, 0, fate: 4), Hero(false), None).Fate,
+            Assert.That(U(S(0, 0, 6, 0, luck: 3), S(0, 0, 6, 0, luck: 4), Hero(false), None).Luck,
                 Is.EqualTo(perPoint).Within(1e-5f));
-            Assert.That(U(S(0, 0, 6, 0, fate: 3), S(0, 0, 6, 0, fate: 4), Hero(true), None).Fate,
+            Assert.That(U(S(0, 0, 6, 0, luck: 3), S(0, 0, 6, 0, luck: 4), Hero(true), None).Luck,
                 Is.EqualTo(perPoint).Within(1e-5f));
         }
 
@@ -733,13 +733,13 @@ namespace Game.EditorTests
         public void DisposableOutputForecastValuesResupplyWithinOneSharedBudget()
         {
             var player = new PlayerSetupData();
-            var hero = new UnitData { IsHero = true, Fate = 3, FateMax = 3 };
+            var hero = new UnitData { IsHero = true, LuckCurrent = 3, LuckMax = 3 };
             var host = new CardData(new CardDefinition { cardType = CardType.Unit,
                 attack = 1, defenseRating = 1, hitPoints = 4, range = 2, initiative = 1,
                 moveMax = 3, activationApCost = 1,
                 unitTypeTags = new List<UnitTypeTag> { UnitTypeTag.Bio, UnitTypeTag.Infantry } });
             var output = new CardDefinition { authoredKey = "test.resupply", cardType = CardType.Equipment,
-                attachmentSlot = AttachmentSlot.Equipment, fate = 4, apCost = 1, activationApCost = 1,
+                attachmentSlot = AttachmentSlot.Equipment, luck = 4, apCost = 1, activationApCost = 1,
                 grantedAbilities = new List<string> { UnitAbilities.SingleUse },
                 resourceCost = new ResourceCost { human = 1 }, equipment = new EquipmentGrant {
                     hostTypeTags = new List<UnitTypeTag> { UnitTypeTag.Infantry },
@@ -764,22 +764,22 @@ namespace Game.EditorTests
         public void ResearcherFateForecastCanReachOnlyAFundedCompatibleStaffedAssembler()
         {
             var player = new PlayerSetupData();
-            var researcher = new UnitData { IsHero = true, Fate = 3, FateMax = 3 };
+            var researcher = new UnitData { IsHero = true, LuckCurrent = 3, LuckMax = 3 };
             researcher.Abilities.Add(UnitAbilities.Researcher); researcher.TypeTags.Add(UnitTypeTag.Bio);
-            var assembler = new UnitData { IsHero = true, Fate = 3, FateMax = 3 };
+            var assembler = new UnitData { IsHero = true, LuckCurrent = 3, LuckMax = 3 };
             assembler.Abilities.Add(UnitAbilities.Assembler); assembler.TypeTags.Add(UnitTypeTag.Bio);
             var host = new CardData(new CardDefinition { cardType = CardType.Unit,
                 attack = 1, defenseRating = 1, hitPoints = 4, range = 2, initiative = 1,
                 moveMax = 3, activationApCost = 1,
                 unitTypeTags = new List<UnitTypeTag> { UnitTypeTag.Bio, UnitTypeTag.Infantry } });
-            var genome = new CardDefinition { authoredKey = "test.fate.genome", cardType = CardType.Equipment,
-                attachmentSlot = AttachmentSlot.Mutator, fate = 4, apCost = 1, activationApCost = 1,
+            var genome = new CardDefinition { authoredKey = "test.luck.genome", cardType = CardType.Equipment,
+                attachmentSlot = AttachmentSlot.Mutator, luck = 4, apCost = 1, activationApCost = 1,
                 resourceCost = new ResourceCost { human = 1 }, equipment = new EquipmentGrant {
                     hostTypeTags = new List<UnitTypeTag> { UnitTypeTag.Bio },
                     hostKinds = new List<EquipmentHostKind> { EquipmentHostKind.Hero } } };
-            genome.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.Fate, amount = 2 });
+            genome.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.Luck, amount = 2 });
             var output = new CardDefinition { authoredKey = "test.assembler.output", cardType = CardType.Equipment,
-                attachmentSlot = AttachmentSlot.Equipment, fate = 5, apCost = 1, activationApCost = 1,
+                attachmentSlot = AttachmentSlot.Equipment, luck = 5, apCost = 1, activationApCost = 1,
                 resourceCost = new ResourceCost { materials = 1 }, equipment = new EquipmentGrant {
                     hostTypeTags = new List<UnitTypeTag> { UnitTypeTag.Infantry },
                     hostKinds = new List<EquipmentHostKind> { EquipmentHostKind.Unit } } };
@@ -795,16 +795,16 @@ namespace Game.EditorTests
             IReadOnlyList<(float Utility, float CostIfSuccess, float PBefore, float PAfter)> Forecast() =>
                 EquipmentUpgradeValuation.OperatorOutputForecast(snap, null, researcher, 3, 5);
             var forecast = Forecast();
-            Assert.That(forecast.Count, Is.EqualTo(1), "one genome leads to at most two non-Fate outputs");
+            Assert.That(forecast.Count, Is.EqualTo(1), "one genome leads to at most two non-Luck outputs");
             Assert.That(forecast[0].PAfter, Is.GreaterThan(forecast[0].PBefore));
-            Assert.That(assembler.Fate, Is.EqualTo(3)); Assert.That(assembler.FateMax, Is.EqualTo(3));
+            Assert.That(assembler.LuckCurrent, Is.EqualTo(3)); Assert.That(assembler.LuckMax, Is.EqualTo(3));
             Assert.That(assembler.Mutator, Is.Null); Assert.That(snap.Economy.SpendableStockpile.Human, Is.EqualTo(1));
             string key = DevelopmentAdmission.OperatorForecastFacts(snap, player);
             assembler.Mutator = genome;
             Assert.That(Forecast(), Is.Empty);
             Assert.That(DevelopmentAdmission.OperatorForecastFacts(snap, player), Is.Not.EqualTo(key));
             assembler.Mutator = null; assembler.TypeTags.Clear(); assembler.TypeTags.Add(UnitTypeTag.Mechanical);
-            Assert.That(Forecast(), Is.Empty, "Vessels cannot acquire an organic Fate path");
+            Assert.That(Forecast(), Is.Empty, "Vessels cannot acquire an organic Luck path");
             assembler.TypeTags.Clear(); assembler.TypeTags.Add(UnitTypeTag.Bio);
             snap.Self.Hand = new[] { host, new CardData(genome) };
             Assert.That(Forecast(), Is.Empty, "a genome already in hand supersedes making a second one");
@@ -815,7 +815,7 @@ namespace Game.EditorTests
             snap.Development.ForecastActionPoints = 1;
             Assert.That(Forecast(), Is.Empty);
             snap.Development.ForecastActionPoints = null;
-            var better = new UnitData { IsHero = true, Fate = 8, FateMax = 8 };
+            var better = new UnitData { IsHero = true, LuckCurrent = 8, LuckMax = 8 };
             snap.Development.ForecastSources = new[] { research, production,
                 new GenerationStep { Hero = better, CardDef = genome, Mode = ResearchProductionMode.Research } };
             Assert.That(Forecast(), Is.Empty, "a better existing researcher removes marginal production value");

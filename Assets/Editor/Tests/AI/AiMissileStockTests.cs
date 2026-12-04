@@ -252,7 +252,7 @@ namespace Game.EditorTests
         {
             var infantry = Infantry(10);
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 100, maxHitPoints: 100,
-                isHero: true, fateMax: 20, isGroundCombatant: false);
+                isHero: true, luckMax: 20, isGroundCombatant: false);
             float ordinary = GroundCombatAirSupport.MissileStockValue(Snapshot(Sighting(infantry)), Aircraft(), target);
             var snap = Snapshot(Sighting(infantry.Concat(new[] { hero }).ToArray()));
             Assert.That(GroundCombatAirSupport.MissileStockValue(snap, Aircraft(), target), Is.EqualTo(ordinary).Within(.001f));
@@ -298,7 +298,7 @@ namespace Game.EditorTests
             Assert.That(hero.HasAbility(UnitAbilities.Assembler), Is.True);
             var blueprint = Read(AttachmentContentTestData.NeutralPath, "neutral.tactic.tactical-missile");
             var genome = Read(AttachmentContentTestData.NeutralPath, "neutral.mutator." + genomeKey);
-            Assert.That(blueprint.fate, Is.EqualTo(6));
+            Assert.That(blueprint.luck, Is.EqualTo(6));
             Assert.That(ResearchProductionSystem.AttemptApCost(blueprint), Is.EqualTo(6));
             Assert.That(blueprint.resourceCost.energy, Is.EqualTo(5));
             Assert.That(blueprint.resourceCost.materials, Is.EqualTo(6));
@@ -318,7 +318,7 @@ namespace Game.EditorTests
             snap.Development.ForecastSources = new[] { source };
             var stock = snap.Economy.SpendableStockpile;
             EquipmentSystem.ApplyAttachments(hero, null, genome);
-            Assert.That(hero.Fate, Is.EqualTo(heroDef.fate + gain));
+            Assert.That(hero.LuckCurrent, Is.EqualTo(heroDef.luck + gain));
             var afterSource = Source();
             var after = Score(afterSource);
             float utility = NonCombatCardPlayer.OperatorAviationServiceValue(snap, source, service);
@@ -408,7 +408,7 @@ namespace Game.EditorTests
             var operatorArmy = new ArmyData { Owner = owner }; operatorArmy.Members.Add(hero);
             ArmyRegistry.Register(operatorArmy);
             var blueprint = new CardDefinition { cardType = CardType.Tactic, authoredKey = "test.missile-production",
-                fate = 0, apCost = 0, resourceCost = new ResourceCost() };
+                luck = 0, apCost = 0, resourceCost = new ResourceCost() };
             var source = new GenerationStep { CardDef = missile, BlueprintDef = blueprint, Hero = hero,
                 Mode = ResearchProductionMode.Production, FacilityHex = default, SuccessChance = 1f, CardKey = "ready-missile" };
             var snap = Snapshot(Sighting(scenario == "low_value" ? Infantry(1) : MixedArmy(),
@@ -441,7 +441,7 @@ namespace Game.EditorTests
             }
             if (scenario == "tried_with_alternative") snap.Development.ForecastSources = new[] { source,
                 new GenerationStep { CardDef = missile, BlueprintDef = new CardDefinition {
-                    cardType = CardType.Tactic, authoredKey = "test.alternative-missile", fate = 0, apCost = 0,
+                    cardType = CardType.Tactic, authoredKey = "test.alternative-missile", luck = 0, apCost = 0,
                     resourceCost = new ResourceCost() }, Hero = hero, Mode = source.Mode,
                     FacilityHex = source.FacilityHex, SuccessChance = 1f, CardKey = "untried-missile" } };
             if (scenario == "retry_state_unknown") {
@@ -475,7 +475,7 @@ namespace Game.EditorTests
             var operatorArmy = new ArmyData { Owner = owner }; operatorArmy.Members.Add(hero);
             ArmyRegistry.Register(operatorArmy);
             var source = new GenerationStep { CardDef = missile, Hero = hero, Mode = ResearchProductionMode.Production,
-                BlueprintDef = new CardDefinition { cardType = CardType.Tactic, fate = 0, apCost = 0, resourceCost = new ResourceCost() },
+                BlueprintDef = new CardDefinition { cardType = CardType.Tactic, luck = 0, apCost = 0, resourceCost = new ResourceCost() },
                 FacilityHex = default, SuccessChance = 1f, CardKey = "ready-missile" };
             var snap = Snapshot(Sighting(MixedArmy())); snap.Map = world.Map;
             var hostDef = new CardDefinition { cardType = CardType.Unit, authoredKey = "test.reserve",
@@ -908,7 +908,7 @@ namespace Game.EditorTests
             var operators = new ArmyData { Owner = owner }; operators.Members.Add(hero); ArmyRegistry.Register(operators);
             var blueprint = Read(AttachmentContentTestData.NeutralPath, "neutral.tactic.tactical-missile");
             // Make only the roll deterministic. The real blueprint's attempt and output prices remain.
-            blueprint.fate = 0;
+            blueprint.luck = 0;
             var cards = UnityEngine.ScriptableObject.CreateInstance<FactionCardCatalog>();
             var catalog = UnityEngine.ScriptableObject.CreateInstance<ResearchProductionCatalog>();
             try

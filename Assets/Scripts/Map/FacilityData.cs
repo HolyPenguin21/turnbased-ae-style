@@ -20,14 +20,14 @@ namespace Game.Map
         public Sprite DetailArt;
 
         // Runtime copy of the same five building-card values shown by CardUI for a Facility:
-        // Level / Defense / Structure Points / Fate. UpgradeLevel remains the
+        // Level / Defense / Structure Points / Luck. UpgradeLevel remains the
         // existing zero-based progression counter; Level is its one-based presentation value.
         public int UpgradeLevel;
         public int Level => UpgradeLevel + 1;
         public int StructurePointsCurrent;
         public int StructurePointsMax;
         public int Defense;
-        public int Fate;
+        public int LuckCurrent;
         // Anti-air stats, read only when Abilities carries UnitAbilities.AntiAir (AntiAirRules):
         // the card's Attack and radius, floored at 1 exactly like a spawned unit's.
         public int Attack;
@@ -56,7 +56,7 @@ namespace Game.Map
                 StructurePointsCurrent = definition.hitPoints,
                 StructurePointsMax = definition.hitPoints,
                 Defense = definition.defenseRating,
-                Fate = definition.fate,
+                LuckCurrent = definition.luck,
                 Attack = definition.attack,
                 AntiAirRadius = Mathf.Max(1, definition.antiAirRadius),
             };

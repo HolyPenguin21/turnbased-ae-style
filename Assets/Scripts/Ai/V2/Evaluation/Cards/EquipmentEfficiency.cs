@@ -26,13 +26,13 @@ namespace Game.Ai.V2
     // ===========================================================================================
     internal readonly struct EfficiencyStats
     {
-        public readonly int Attack, Defense, HitPoints, Range, Move, Initiative, ActivationAp, Fate;
+        public readonly int Attack, Defense, HitPoints, Range, Move, Initiative, ActivationAp, Luck;
 
         public EfficiencyStats(int attack, int defense, int hitPoints, int range, int move,
-            int initiative, int activationAp, int fate)
+            int initiative, int activationAp, int luck)
         {
             Attack = attack; Defense = defense; HitPoints = hitPoints; Range = range; Move = move;
-            Initiative = initiative; ActivationAp = activationAp; Fate = fate;
+            Initiative = initiative; ActivationAp = activationAp; Luck = luck;
         }
     }
 
@@ -85,7 +85,7 @@ namespace Game.Ai.V2
             return copy;
         }
         public int RouteLength;                   // 0: no known route (speed uses the proxy)
-        // A hero is valued as a COMMANDER (battle Fate) only when it stands at the head of a field army with
+        // A hero is valued as a COMMANDER (battle Luck) only when it stands at the head of a field army with
         // fighters, or is not a Research/Production operator at all. An operator in a garrison is valued as an
         // operator; both roles count only for a hero that really holds both.
         public bool CommandsFieldArmy = true;
@@ -103,7 +103,7 @@ namespace Game.Ai.V2
         public float DetectionRelevance;          // 0 unless a hidden target is actually known
         public int HideStrength = AiConfigV2.equipHideStrengthDefault;
         public float StealthRisk = AiConfigV2.equipStealthRiskFloor;
-        // Witnessed expected outputs of a Fate-lifted operator: (utility, cost if success, P before, P after).
+        // Witnessed expected outputs of a Luck-lifted operator: (utility, cost if success, P before, P after).
         public IReadOnlyList<(float Utility, float CostIfSuccess, float PBefore, float PAfter)> OperatorOutputs;
     }
 
@@ -178,10 +178,10 @@ namespace Game.Ai.V2
             flat += AiConfigV2.equipActivationApValue * (before.ActivationAp - after.ActivationAp);
             if (ctx.IsHero)
             {
-                float dFate = after.Fate - before.Fate;
-                flat += dFate * AiConfigV2.equipHeroFateFactor * ctx.ArmyAttack;
-                if (ctx.IsFacilityOperator && dFate > 0f)
-                    flat += dFate * AiConfigV2.equipOperatorFateGain;
+                float dLuck = after.Luck - before.Luck;
+                flat += dLuck * AiConfigV2.equipHeroLuckFactor * ctx.ArmyAttack;
+                if (ctx.IsFacilityOperator && dLuck > 0f)
+                    flat += dLuck * AiConfigV2.equipOperatorLuckGain;
             }
             sum[(int)Group.Flat] += flat;
 

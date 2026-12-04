@@ -105,22 +105,22 @@ namespace Game.EditorTests
 
             // 2026-11-25 (owner, stand A23: "if the army does not gather 7 fighters, the hero with the
             // active skill is the better commander") — a free army seats only the bodies it has: a
-            // bigger Command seats nobody more, the commander's Fate and initiative decide.
+            // bigger Command seats nobody more, the commander's Luck and initiative decide.
             Case("A05_FewBodies_TheBetterFighterCommands",
-                "a free field army of two heroes and one body -> the hero with the better Fate/initiative commands", s =>
+                "a free field army of two heroes and one body -> the hero with the better Luck/initiative commands", s =>
             {
                 UnitData small = s.Hero(HeroPick.SmallCommand);
                 UnitData big = s.Hero(HeroPick.BigCommand);
                 if (big.CommandRating <= small.CommandRating)
                     Assert.Ignore("no command difference between the deck's heroes");
-                if (small.Fate == big.Fate && small.Initiative == big.Initiative)
+                if (small.LuckCurrent == big.LuckCurrent && small.Initiative == big.Initiative)
                     Assert.Ignore("the deck's heroes fight alike");
                 UnitData mid = s.Body(BodyPick.Mid);
                 // A one-body garrison has nothing to give: the army seats its one body only.
                 s.Garrison(s.Body(BodyPick.Strong));
                 s.Field(small, big, mid);
                 s.EndTurn();
-                bool smallBetter = small.Fate > big.Fate || small.Fate == big.Fate && small.Initiative > big.Initiative;
+                bool smallBetter = small.LuckCurrent > big.LuckCurrent || small.LuckCurrent == big.LuckCurrent && small.Initiative > big.Initiative;
                 s.ExpectCommands(smallBetter ? small : big, mid, "capacity beyond the seated bodies decides nothing");
             });
 
@@ -1468,14 +1468,14 @@ namespace Game.EditorTests
         public void HeroRoleReport()
         {
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("faction | hero | CR | move | fate | init | power | leadership | Support tag | vocation | role");
+            sb.AppendLine("faction | hero | CR | move | luck | init | power | leadership | Support tag | vocation | role");
             var owner = new Game.Players.PlayerSetupData();
             foreach (Game.Cards.FactionCardCatalog catalog in HousekeepingStand.Catalog.catalogs.Where(c => c != null))
                 foreach (Game.Cards.CardDefinition c in catalog.ForType(Game.Cards.CardType.Hero)
                              .OrderBy(c => c.displayName, StringComparer.Ordinal))
                 {
                     UnitData u = UnitData.FromDefinition(c, owner);
-                    sb.AppendLine($"{catalog.faction} | {c.displayName} | {u.CommandRating} | {u.MoveMax} | {u.Fate} | "
+                    sb.AppendLine($"{catalog.faction} | {c.displayName} | {u.CommandRating} | {u.MoveMax} | {u.LuckCurrent} | "
                         + $"{u.Initiative} | {AiPower.ToPowerUnit(u).BasePower:0.#} | "
                         + $"{HeroRoleEvaluator.CombatLeadershipScore(u):0.##} | {(Game.Ai.AiArmyRoles.IsGarrisonHero(u) ? "yes" : "-")} | "
                         + $"{(HeroRoleEvaluator.HasSupportVocation(u) ? "yes" : "-")} | {HeroRoleEvaluator.Classify(u)}");

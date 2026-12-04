@@ -22,7 +22,7 @@ namespace Game.Ai.V2
         public int OwnArmyId;
         public int EnemyArmyId;
         public HexCoord EnemyHex;
-        // Fingerprints of the whole contact (including observed Fate) and our roster, as observed
+        // Fingerprints of the whole contact (including observed Luck) and our roster, as observed
         // when we withdrew (refreshed whenever the fight is re-evaluated and still unwinnable).
         public int EnemyFingerprint;
         public int OwnFingerprint;

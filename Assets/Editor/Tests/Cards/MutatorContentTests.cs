@@ -37,10 +37,10 @@ namespace Game.EditorTests
         [TestCase("enhanced-senses", "Initiative:2,MoveMax:-1", "r1s4,CeramicArmor")]
         [TestCase("wanderer-strain", "MoveMax:2,Defense:-1,Attack:1", UnitAbilities.R1S4)]
         [TestCase("chameleon-tissue", "MoveMax:-1,Defense:1,HitPoints:1", UnitAbilities.Stealth4)]
-        [TestCase("fortunate-genome", "Fate:2", "")]
-        [TestCase("ghost-genome", "Fate:1", UnitAbilities.Stealth4)]
-        [TestCase("hunter-genome", "Fate:1", UnitAbilities.R1S4)]
-        [TestCase("reflex-genome", "Fate:1", UnitAbilities.RapidReaction)]
+        [TestCase("fortunate-genome", "Luck:2", "")]
+        [TestCase("ghost-genome", "Luck:1", UnitAbilities.Stealth4)]
+        [TestCase("hunter-genome", "Luck:1", UnitAbilities.R1S4)]
+        [TestCase("reflex-genome", "Luck:1", UnitAbilities.RapidReaction)]
         public void AuthoredEffectsMatchDesignAndApplyToRealHost(string slug, string stats, string skill)
         {
             CardDefinition card = Mutator(slug);
@@ -60,7 +60,7 @@ namespace Game.EditorTests
             Assert.That(body.MoveMax, Is.EqualTo(predicted.Stats[EquipmentStat.MoveMax]));
             Assert.That(body.Initiative, Is.EqualTo(predicted.Stats[EquipmentStat.Initiative]));
             Assert.That(body.ActivationApCost, Is.EqualTo(predicted.Stats[EquipmentStat.ActivationApCost]));
-            Assert.That(body.FateMax, Is.EqualTo(predicted.Stats[EquipmentStat.Fate]));
+            Assert.That(body.LuckMax, Is.EqualTo(predicted.Stats[EquipmentStat.Luck]));
             Assert.That(body.Attack, Is.EqualTo(predicted.Stats[EquipmentStat.Attack]));
             Assert.That(body.Range, Is.EqualTo(predicted.Stats[EquipmentStat.Range]));
             Assert.That(body.CommandRating, Is.EqualTo(host.commandRating));
@@ -113,7 +113,7 @@ namespace Game.EditorTests
                     Assert.That(change.stat == EquipmentStat.CommandRating,
                         Is.False, change.stat.ToString());
                     Assert.That(change.amount, Is.InRange(-1, change.stat == EquipmentStat.HitPoints && !hero ? 3 : 2));
-                    if (hero) Assert.That(change.stat, Is.EqualTo(EquipmentStat.Fate));
+                    if (hero) Assert.That(change.stat, Is.EqualTo(EquipmentStat.Luck));
                 }
                 Assert.That(c.apCost, Is.EqualTo(1));
                 Assert.That(c.activationApCost, Is.EqualTo(1));

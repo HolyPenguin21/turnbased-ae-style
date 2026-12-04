@@ -39,6 +39,9 @@ for k,v in j.items():
 def rt(k):return re.sub(r'(AiPersistentState|MissionIntentState\.(?:PersistentState|IntentState))<string>',r'\1<MatchAiObjectiveData>',k)
 def m(k,decode=False):return ('Read' if decode else 'Write')+str(idx[k])
 def fields(k):return j[k].get('fields',[])
+# 'name' is the JSON/DTO member (stable in save files); optional 'modelName' is the game model member
+# it maps to when the model was renamed (e.g. FateMax in files, LuckMax in WorthIt.DefenderProfile).
+def member(f):return f.get('modelName',f['name'])
 def call(k,x,dec=False):return f'{m(k,dec)}({x}, c)'
 def dtofield(k,f):return f'public {names[f["type"]]} {f["name"]};'
 
@@ -65,7 +68,7 @@ for k,v in j.items():
  if v['kind']!='object' or not any(f.get('readOnly')for f in fields(k)) or not v.get('file'):continue
  ident=(v['file'],v['insert'])
  if ident in seen:continue
- seen.add(ident);fs=v['originalFields'];ctor='\n        // Exact detached save reconstruction; no planning, registration or normalization.\n        internal '+v['name']+'(bool __matchSave, '+', '.join(f['type']+' __'+f['name'] for f in fs)+')\n        {\n'+''.join('            '+f['name']+' = __'+f['name']+';\n'for f in fs)+'        }\n'
+ seen.add(ident);fs=v['originalFields'];ctor='\n        // Exact detached save reconstruction; no planning, registration or normalization.\n        internal '+v['name']+'(bool __matchSave, '+', '.join(f['type']+' __'+member(f) for f in fs)+')\n        {\n'+''.join('            '+member(f)+' = __'+member(f)+';\n'for f in fs)+'        }\n'
  mods.setdefault(v['file'],[]).append((v['insert'],ctor,v['name']))
 for file,edits in mods.items():
  p=repo/file;s=p.read_text()
@@ -108,7 +111,7 @@ for k,v in j.items():
     if ft=='int':out+=['            c.Record'+label+'(value.'+fname+');']
     elif j[ft]['kind']=='nullable' and j[ft]['args'][0]=='int':out+=['            if (value.'+fname+'.HasValue) c.Record'+label+'(value.'+fname+'.Value);']
     elif j[ft]['kind']in['list','array']:out+=['            if (value.'+fname+' != null) foreach (int id in value.'+fname+') c.Record'+label+'(id);']
-  out+=['            return new '+n+' { HasData = true, '+', '.join(f['name']+' = '+call(f['type'],'value.'+f['name'])for f in fields(k))+' };']
+  out+=['            return new '+n+' { HasData = true, '+', '.join(f['name']+' = '+call(f['type'],'value.'+member(f))for f in fields(k))+' };']
  elif kind=='dict':
   a,b=v['args'];out+=['            return new '+n+' { HasData = value != null, Entries = value == null ? new List<'+n+'.Entry>() : value.Select(x => new '+n+'.Entry { Key = '+call(a,'x.Key')+', Value = '+call(b,'x.Value')+' }).ToList() };']
  else:
@@ -135,7 +138,7 @@ for k,v in j.items():
     fs=fields(k)
     # Raid phase setter invalidates its cycle clock, so restore that clock last.
     if v.get('name')=='RaidIntent':fs=sorted(fs,key=lambda f:f['name']=='ReinforcementRequestedTurn')
-    out+=['            return new '+t+' { '+', '.join(f['name']+' = '+call(f['type'],'data.'+f['name'],True)for f in fs)+' };']
+    out+=['            return new '+t+' { '+', '.join(member(f)+' = '+call(f['type'],'data.'+f['name'],True)for f in fs)+' };']
   elif kind=='dict':
    a,b=v['args'];out+=['            Required(data.Entries); if (!data.HasData) { if (data.Entries.Count != 0) throw Invalid("Absent dictionary has entries"); return null; }','            var result = new Dictionary<'+rt(a)+', '+rt(b)+'>();','            foreach (var entry in data.Entries) { Required(entry); result.Add('+call(a,'entry.Key',True)+', '+call(b,'entry.Value',True)+'); }','            return result;']
   else:

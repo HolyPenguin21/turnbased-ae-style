@@ -306,7 +306,7 @@ namespace Game.EditorTests
                 var human = new PlayerSetupData { IsHuman = true };
                 var neutralPlayer = new PlayerSetupData { IsNeutral = true };
                 var hex = new HexCoord(3, 1);
-                var hero = new UnitData { Owner = human, IsHero = true, HitPointsCurrent = 1, HitPointsMax = 1, Fate = 2, FateMax = 2 };
+                var hero = new UnitData { Owner = human, IsHero = true, HitPointsCurrent = 1, HitPointsMax = 1, LuckCurrent = 2, LuckMax = 2 };
                 var army = new ArmyData { Owner = human, Hex = hex }; army.Members.Add(hero); ArmyRegistry.Register(army);
                 HexEventRegistry.Set(hex, new EventDefinition { grantsRandomCollectionCard = true }, "Library guard",
                     new System.Collections.Generic.List<(CardDefinition, int)> { (card, 1) }, neutralPlayer, null);

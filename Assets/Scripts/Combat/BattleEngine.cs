@@ -37,19 +37,19 @@ namespace Game.Combat
     {
         public readonly bool[] AttackerTokens;
         public readonly bool[] DefenderTokens;
-        public readonly int AttackerFateRemaining;
-        public readonly int DefenderFateRemaining;
+        public readonly int AttackerLuckRemaining;
+        public readonly int DefenderLuckRemaining;
         public readonly int AttackerModifier;
         public readonly int DefenderModifier;
 
         public BattleChallengeRollResult(bool[] attackerTokens, bool[] defenderTokens,
-            int attackerFateRemaining, int defenderFateRemaining,
+            int attackerLuckRemaining, int defenderLuckRemaining,
             int attackerModifier = 0, int defenderModifier = 0)
         {
             AttackerTokens = attackerTokens ?? Array.Empty<bool>();
             DefenderTokens = defenderTokens ?? Array.Empty<bool>();
-            AttackerFateRemaining = Mathf.Max(0, attackerFateRemaining);
-            DefenderFateRemaining = Mathf.Max(0, defenderFateRemaining);
+            AttackerLuckRemaining = Mathf.Max(0, attackerLuckRemaining);
+            DefenderLuckRemaining = Mathf.Max(0, defenderLuckRemaining);
             AttackerModifier = attackerModifier;
             DefenderModifier = defenderModifier;
         }
@@ -348,7 +348,7 @@ namespace Game.Combat
         private static string DescribeSides(ArmyData army) => army == null ? "none"
             : DescribeForLog(army) + " {" + string.Join("; ", System.Linq.Enumerable.Select(army.Members,
                 m => m == null ? "?" : $"{m.Name}#{m.RuntimeId} a{m.Attack} d{m.Defense} hp{m.HitPointsCurrent}/{m.HitPointsMax}"
-                    + $" range={m.Range} initiative={m.Initiative} fate={m.Fate}/{m.FateMax}"
+                    + $" range={m.Range} initiative={m.Initiative} luck={m.LuckCurrent}/{m.LuckMax}"
                     + $" skills=[{string.Join(",", m.Abilities.OrderBy(a => a))}]")) + "}";
 
         // Diagnostics only (playtest 2026-11-06: a Citadel fought with buildingDefense=0 and the
@@ -647,7 +647,7 @@ namespace Game.Combat
             UnitData attackerHero = null, UnitData defenderHero = null, bool completeAttack = true,
             UnitData creditedAttacker = null, bool defenderIsUnit = true)
         {
-            ApplyFateState(attackerHero, defenderHero, roll);
+            ApplyRemainingLuck(attackerHero, defenderHero, roll);
             BattleRules.GroundAttackOutcome outcome = BattleRules.ResolveGroundAttack(
                 roll.AttackerTokens, roll.DefenderTokens, attacker, defender, magnitudes, roll.AttackerModifier, roll.DefenderModifier);
             // No grid and no rounds here (air strikes / AA fire): Bodyguard, Counterattack and Drill
@@ -831,19 +831,17 @@ namespace Game.Combat
             BattleState state, BattleChallengeRollResult roll, UnitData hero, ArmyData heroArmy,
             ArmyData hunterArmy)
         {
-            ApplyFateState(hunterArmy?.Commander, hero, roll);
+            ApplyRemainingLuck(hunterArmy?.Commander, hero, roll);
             CaptureKillOutcome outcome = BattleRules.ResolveCaptureKill(
                 roll.AttackerTokens, roll.DefenderTokens, roll.AttackerModifier, roll.DefenderModifier);
             return ApplyCaptureKillOutcome(state, outcome, hero, heroArmy, hunterArmy);
         }
 
-        public static void ApplyFateState(UnitData attackerHero, UnitData defenderHero,
+        public static void ApplyRemainingLuck(UnitData attackerHero, UnitData defenderHero,
             BattleChallengeRollResult roll)
         {
-            if (attackerHero != null)
-                attackerHero.Fate = Mathf.Clamp(roll.AttackerFateRemaining, 0, attackerHero.FateMax);
-            if (defenderHero != null)
-                defenderHero.Fate = Mathf.Clamp(roll.DefenderFateRemaining, 0, defenderHero.FateMax);
+            attackerHero?.SetRemainingLuck(roll.AttackerLuckRemaining);
+            defenderHero?.SetRemainingLuck(roll.DefenderLuckRemaining);
         }
 
         public static BattleCaptureKillApplication ApplyCaptureKillOutcome(BattleState state,
@@ -939,12 +937,12 @@ namespace Game.Combat
             }
         }
 
-        public static void ReplenishFate(ArmyData army)
+        public static void RefillArmyLuckAfterBattle(ArmyData army)
         {
             if (army == null)
                 return;
             foreach (UnitData unit in army.Members)
-                unit.ReplenishFateForNewBattle();
+                unit.RefillLuckAfterBattle();
         }
 
         public static BattleEncounterFinalization FinalizeEncounter(BattleState state,
@@ -969,8 +967,8 @@ namespace Game.Combat
             if (attackerEmpty != defenderEmpty)
                 HandleBuildingOnArmyDefeat(attackerEmpty ? state.Defender : state.Attacker,
                     attackerEmpty ? state.Attacker : state.Defender, hexSelectionController);
-            ReplenishFate(state.Attacker);
-            ReplenishFate(state.Defender);
+            RefillArmyLuckAfterBattle(state.Attacker);
+            RefillArmyLuckAfterBattle(state.Defender);
 
             // Determine which side actually won while battle-only summons still exist. A side may
             // legitimately finish the tactical battle with Hero + summoned combatants: stripping

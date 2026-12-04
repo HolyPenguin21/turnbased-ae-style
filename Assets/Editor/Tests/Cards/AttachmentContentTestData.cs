@@ -53,7 +53,7 @@ namespace Game.EditorTests
             attachmentSlot = string.IsNullOrEmpty(Scalar(block, "attachmentSlot"))
                 ? AttachmentSlot.Equipment : (AttachmentSlot)Number(block, "attachmentSlot"),
             faction = (Faction)Number(block, "faction"), apCost = Number(block, "apCost"),
-            activationApCost = Number(block, "activationApCost"), fate = Number(block, "fate"),
+            activationApCost = Number(block, "activationApCost"), luck = Number(block, "luck"),
             resourceCost = new ResourceCost { human = Number(block, "human"), energy = Number(block, "energy"),
                 materials = Number(block, "materials"), tech = Number(block, "tech") },
             attack = Number(block, "attack"), defenseRating = Number(block, "defenseRating"),

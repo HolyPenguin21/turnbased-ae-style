@@ -155,7 +155,7 @@ namespace Game.EditorTests
         public void CombatOpportunityAnalyzer_LoneHeroTarget_YieldsItsHexEvenWhenItEscapes()
         {
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 10);
+                isGroundCombatant: false, isHero: true, luckMax: 10);
             WorldSnapshot snap = SnapshotWithNeutralSighting(armyId: 3, hex: new HexCoord(3, 0),
                 defenders: new List<WorthIt.DefenderProfile> { hero }, withOwnArmy: true);
 

@@ -250,7 +250,7 @@ namespace Game.EditorTests
         }
 
         // 2026-11-07 playtest (Ysolde T26): E6 M9 T5 bought one Tactical Missile, but three upgrades
-        // in the card rounds (a Fate genome on a garrison hero among them) spent T to 0 before the
+        // in the card rounds (a Luck genome on a garrison hero among them) spent T to 0 before the
         // strike was asked. An upgrade outside the fist leaves the strike what it needs of the
         // resources the upgrade itself spends; the fist's own upgrades are never held back.
         [Test]

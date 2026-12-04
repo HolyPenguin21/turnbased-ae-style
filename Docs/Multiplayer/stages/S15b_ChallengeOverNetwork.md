@@ -50,7 +50,7 @@ namespace Game.Multiplayer
     {
         public int Mode; public byte[] AttackerUnit, DefenderUnit;          // DTO юнита сейва
         public string AttackerOwnerId, DefenderOwnerId;
-        public int AttackerPool, DefenderPool, AttackerFate, DefenderFate;
+        public int AttackerPool, DefenderPool, AttackerLuck, DefenderLuck;
         public bool DefenderRetreating, TacticsCritical;
         public byte[] AttackerTactics, DefenderTactics;                     // DTO руки тактик
         public int Seed;
@@ -78,11 +78,11 @@ namespace Game.Multiplayer
 ```
 
 ## 4. Шаги
-1. **Сериализация ввода:** `ChallengeInput` ↔ `byte[]` (`Kind:byte, DefenderSide:bool, CardRuntimeId:long, Spent:bool`).
+1. **Сериализация ввода:** `ChallengeInput` ↔ `byte[]` (`Kind:byte, DefenderSide:bool, CardRuntimeId:long`; флага расхода нет — `EndDecisionTurn` берёт его из сессии).
 2. **`EncounterSetupCodec`:** вынести из `MatchWorldCapture`/`MatchWorldCodec` запись и чтение одного юнита и руки тактик в
    `internal static` методы (сейв вызывает их же); `BuildSession` строит отсоединённые `UnitData`, владельцев берёт из своего
    мира по `PlayerId` (только для правил тактик), тактики — из DTO, сессию — `new BattleChallengeSession(mode, att, def, pools,
-   fate, magnitudes из своего GameConfig, retreating, new SeededTokenRoller(seed).Roll, tacticsCritical)`.
+   luck, magnitudes из своего GameConfig, retreating, new SeededTokenRoller(seed).Roll, tacticsCritical)`.
 3. **Авторитет** (машина, где идёт ход; ветка `ChallengeRequest`, участник `RemoteHuman`):
    ```text
    seed = new System.Random().Next()
@@ -116,7 +116,7 @@ namespace Game.Multiplayer
 ## 5. Тесты
 | Тест | Дано → Действие → Ожидание |
 |---|---|
-| `EncounterSetupCodecTests.ChallengeRoundTrip` | юниты/руки → bytes → сессия; пулы, судьба, тактики по RuntimeId равны |
+| `EncounterSetupCodecTests.ChallengeRoundTrip` | юниты/руки → bytes → сессия; пулы, удача (Luck), тактики по RuntimeId равны |
 | `ChallengeMirrorTests.MirrorMatchesAuthority` (две сессии в одном процессе, фиктивный транспорт) | поток вводов авторитета → зеркало: digest на каждом шаге равны, итог равен |
 | `…RemoteInputGoesThroughAuthority` | ввод зеркала не исполняется локально до `EncounterStep` |
 | `ChallengeResyncTests.CorruptedMirrorRecovers` | debug-хук меняет жетон у зеркала после шага → `ResyncRequest` → пересборка → `Resynced`; авторитет снимает паузу только после него; следующий ввод зеркала принят |
@@ -124,7 +124,7 @@ namespace Game.Multiplayer
 | `…RestartedMirrorRecovers` | новое зеркало из повторного `EncounterOpen` + журнала → `Resynced` |
 
 ## 6. Ожидаемый результат
-A наносит авиаудар по армии B → у B попап испытания, B играет тактику/тратит судьбу, A видит это; итог одинаков.
+A наносит авиаудар по армии B → у B попап испытания, B играет тактику/тратит удачу (Luck), A видит это; итог одинаков.
 
 ## 7. Критерии приёмки
 - [ ] Итог испытания в мир применяется только на авторитете (тест: мир зеркала неизменен).

@@ -84,8 +84,8 @@ namespace Game.EditorTests
             session.Roll(); session.Roll();
             Assert.That(draws, Is.EqualTo(2), "one initial roll");
             Assert.That(session.TrySpend(false, out _, out _), Is.False);
-            Assert.That(session.TryNextFateTurn(out bool defending), Is.True); Assert.That(defending, Is.True);
-            Assert.That(session.TryNextFateTurn(out defending), Is.True); Assert.That(defending, Is.True);
+            Assert.That(session.TryBeginDecisionTurn(out bool defending), Is.True); Assert.That(defending, Is.True);
+            Assert.That(session.TryBeginDecisionTurn(out defending), Is.True); Assert.That(defending, Is.True);
             Assert.That(session.TrySpend(false, out _, out _), Is.False);
         }
         [Test]
@@ -143,10 +143,10 @@ namespace Game.EditorTests
             BattleEngine.EncounterFinalized += handler;
             try
             {
-                var first = BattleEngine.FinalizeEncounter(e.State, null); actor.Fate = 0;
+                var first = BattleEngine.FinalizeEncounter(e.State, null); actor.LuckCurrent = 0;
                 var again = BattleEngine.FinalizeEncounter(e.State, null);
                 Assert.That(again.Survivor, Is.SameAs(first.Survivor));
-                Assert.That(notices, Is.EqualTo(1)); Assert.That(actor.Fate, Is.Zero);
+                Assert.That(notices, Is.EqualTo(1)); Assert.That(actor.LuckCurrent, Is.Zero);
             }
             finally { BattleEngine.EncounterFinalized -= handler; }
         }
@@ -192,15 +192,15 @@ namespace Game.EditorTests
         {
             var e = Create(out var actor, out _, out _);
             e.State.Defender.Members.Clear();
-            actor.IsHero = true; actor.Fate = 0; actor.FateMax = 3;
+            actor.IsHero = true; actor.LuckCurrent = 0; actor.LuckMax = 3;
             if (applyFirst) BattleEncounterCoordinator.Apply(e.State);
             Assert.That(BattleEncounterCoordinator.TryAcknowledge(e.State, out var first), Is.True);
-            Assert.That(actor.Fate, Is.EqualTo(3));
-            actor.Fate = 1;
+            Assert.That(actor.LuckCurrent, Is.EqualTo(3));
+            actor.LuckCurrent = 1;
             Assert.That(BattleEncounterCoordinator.TryAcknowledge(e.State, out var again), Is.False);
             Assert.That(BattleEncounterCoordinator.Apply(e.State).Survivor, Is.SameAs(first.Survivor));
             Assert.That(again.Survivor, Is.SameAs(first.Survivor));
-            Assert.That(actor.Fate, Is.EqualTo(1));
+            Assert.That(actor.LuckCurrent, Is.EqualTo(1));
         }
         [Test]
         public void RawHitAndPositiveDamageHaveDifferentExplicitMeanings()
@@ -318,39 +318,39 @@ namespace Game.EditorTests
         public void LegacyStandaloneFinishUsesTheCurrentEncounterReceipt()
         {
             var e = Create(out var actor, out _, out _); e.State.Defender.Members.Clear();
-            actor.IsHero = true; actor.FateMax = 3; actor.Fate = 0;
+            actor.IsHero = true; actor.LuckMax = 3; actor.LuckCurrent = 0;
             var first = BattleEngine.FinalizeStandaloneCaptureKill(e.State.Attacker, e.State.Defender, null);
-            Assert.That(actor.Fate, Is.EqualTo(3)); actor.Fate = 1;
+            Assert.That(actor.LuckCurrent, Is.EqualTo(3)); actor.LuckCurrent = 1;
             Assert.That(BattleEngine.FinalizeStandaloneCaptureKill(e.State.Attacker, e.State.Defender, null).Survivor,
                 Is.SameAs(first.Survivor));
-            Assert.That(actor.Fate, Is.EqualTo(1));
+            Assert.That(actor.LuckCurrent, Is.EqualTo(1));
             var next = new BattleState(default, e.State.Attacker, e.State.Defender, new BattleGrid(), 18);
             BattleEngine.FinalizeStandaloneCaptureKill(next.Attacker, next.Defender, null);
-            Assert.That(actor.Fate, Is.EqualTo(3), "a newly created encounter has a new receipt");
+            Assert.That(actor.LuckCurrent, Is.EqualTo(3), "a newly created encounter has a new receipt");
         }
         [Test]
         public void LegacyFinishInReverseRolesKeepsTheSameReceipt()
         {
             var e = Create(out _, out var foe, out _); e.State.Attacker.Members.Clear();
-            var hero = new UnitData { Owner = foe.Owner, IsHero = true, HitPointsCurrent = 3, FateMax = 3 };
+            var hero = new UnitData { Owner = foe.Owner, IsHero = true, HitPointsCurrent = 3, LuckMax = 3 };
             e.State.Defender.Members.Add(hero);
-            BattleEncounterCoordinator.Apply(e.State); hero.Fate = 1;
+            BattleEncounterCoordinator.Apply(e.State); hero.LuckCurrent = 1;
             var result = BattleEngine.FinalizeStandaloneCaptureKill(e.State.Defender, e.State.Attacker, null);
-            Assert.That(hero.Fate, Is.EqualTo(1)); Assert.That(result.Survivor, Is.SameAs(e.State.Defender));
+            Assert.That(hero.LuckCurrent, Is.EqualTo(1)); Assert.That(result.Survivor, Is.SameAs(e.State.Defender));
             Assert.That(result.AttackerHere, Is.True, "legacy hunter orientation is preserved");
         }
         [Test]
         public void StaleLegacyPairCannotReplaceTheCurrentEncounter()
         {
             var e = Create(out var actor, out var foe, out _); e.State.Defender.Members.Clear();
-            actor.IsHero = true; actor.FateMax = 3;
+            actor.IsHero = true; actor.LuckMax = 3;
             BattleEncounterCoordinator.Apply(e.State);
             var nextArmy = new ArmyData { Owner = foe.Owner };
             nextArmy.Members.Add(foe);
             var next = new BattleState(default, e.State.Attacker, nextArmy, new BattleGrid(), 19);
-            actor.Fate = 1;
+            actor.LuckCurrent = 1;
             Assert.That(BattleEngine.FinalizeStandaloneCaptureKill(e.State.Attacker, e.State.Defender, null).Survivor, Is.Null);
-            Assert.That(actor.Fate, Is.EqualTo(1));
+            Assert.That(actor.LuckCurrent, Is.EqualTo(1));
             Assert.That(BattleEncounterCoordinator.TryAcknowledge(next, out _), Is.False);
         }
         [Test]

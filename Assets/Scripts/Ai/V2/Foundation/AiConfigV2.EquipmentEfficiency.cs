@@ -45,10 +45,10 @@ namespace Game.Ai.V2
         public const float equipInitiativeFactor = 0.2f;     // x A x delta Initiative
         // 1 AP saved per activation: 2 E per AP x 3 turns x 0.5 share of turns the army moves.
         public const float equipActivationApValue = 3f;
-        public const float equipHeroFateFactor = 0.5f;       // x mean army Attack, per Fate point
+        public const float equipHeroLuckFactor = 0.5f;       // x mean army Attack, per Luck point
         public const float equipHeroArmyAttackDefault = 4f;  // when the hero is alone
-        // +1 Fate of a facility operator lifts every later Challenge: ~+0.15 success x 3 outputs x 3 E.
-        public const float equipOperatorFateGain = 1.4f;
+        // +1 Luck of a facility operator lifts every later Challenge: ~+0.15 success x 3 outputs x 3 E.
+        public const float equipOperatorLuckGain = 1.4f;
 
         // ---- price of E ---------------------------------------------------------------------------
         // A unit costs ~0.5 AP per E; 1 AP = cardScorePerApEquivalent card units.
@@ -68,7 +68,7 @@ namespace Game.Ai.V2
         public const float equipHexDefenseOffensePerPoint = 0.1f;
 
         // ---- signed utility U (2026-10-08 calibration) -------------------------------------------------
-        // U = equipCombatCardScale x dC + AP + move + vision + detection + stealth + Fate + AA, in
+        // U = equipCombatCardScale x dC + AP + move + vision + detection + stealth + Luck + AA, in
         // CARD-SCORE units over a three-owner-turn reserve horizon (see Docs/equipment-utility-calibration-2026-10-08.md).
         public const float equipCombatCardScale = 1.10f;      // card score per unit of C (mean CombatBody / C of the anchors)
         // C = body scale x (sum over contacts of P(alive) x damage dealt / target HP). The scale makes the
@@ -93,9 +93,9 @@ namespace Game.Ai.V2
         public const float equipStealthRiskWeight = 0.9f, equipStealthRiskFloor = 0.35f;
         public const float equipStealthUseScout = 1f, equipStealthUseReserve = 0.25f;
         public const int equipEvalTargetCap = 24;             // profiles priced per pair (stride sample above)
-        // Owner decision (2026-10-08): +1 Fate of a Research/Production OPERATOR lifts every later Challenge, which
-        // makes stronger equipment possible - a plain card-score value per Fate point (old flat 1.4 E x 0.075 = 0.105,
+        // Owner decision (2026-10-08): +1 Luck of a Research/Production OPERATOR lifts every later Challenge, which
+        // makes stronger equipment possible - a plain card-score value per Luck point (old flat 1.4 E x 0.075 = 0.105,
         // raised). Replaced by the witnessed-output formula whenever a context supplies real expected outputs.
-        public const float equipOperatorFateValue = 0.15f;
+        public const float equipOperatorLuckValue = 0.15f;
     }
 }

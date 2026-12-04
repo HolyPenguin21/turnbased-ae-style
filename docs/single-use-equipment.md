@@ -29,7 +29,7 @@ Aircraft returning to hand carry their current slots, so a spent bomb does not r
 
 EquipmentSystem rebuilds the host from its original attachment baseline and remaining
 Mutator. Overrides and removed/replaced abilities are restored by that composition,
-while existing wounds, spent movement/Fate and temporary combat changes are retained.
+while existing wounds, spent movement/Luck and temporary combat changes are retained.
 The baseline survives an empty slot so re-arming during a battle cannot bake Drill or
 Berserk into permanent stats. Living hosts remain alive if losing a maximum-HP bonus
 would otherwise reduce current HP to zero, following the existing attachment rules.

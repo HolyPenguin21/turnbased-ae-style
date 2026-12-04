@@ -17,14 +17,14 @@ namespace Game.Combat
     //    (FromLiveUnit) or an enemy's fog-honest remembered roster (AiMapMemory).
     //  · Estimate / WinChance — MonteCarloTrials complete battles (SimulateOneBattle): each round a
     //    shuffle-then-Initiative turn order, every living actor rolls real tokens (50% per die)
-    //    against a random living enemy, the canonical ability-modifier chain, and the Fate duel of
-    //    every exchange (ResolveExchange, spending decided by FateDuelAi). Each side may have a
+    //    against a random living enemy, the canonical ability-modifier chain, and the Luck duel of
+    //    every exchange (ResolveExchange, spending decided by AiLuckSpendPolicy). Each side may have a
     //    commander (SideCommander — ArmyData.Commander, the army's first hero): its Initiative is
-    //    added to every combatant of its side and its Fate buys rerolls. No grid positions, only
+    //    added to every combatant of its side and its Luck buys rerolls. No grid positions, only
     //    the approach step: a Range-1 body spends a turn closing in before it reaches the enemy
     //    front row (BattleUnit.NeedsApproach), which is what ranged rosters win on.
     //  · EstimateSequential — a hex held by several armies: one battle per defending army,
-    //    strongest first, wounds carry over, Fate refills.
+    //    strongest first, wounds carry over, Luck refills.
     //  · HexDefenseBonus — terrain + Base-building defence, added to the DEFENDER's tokens only,
     //    exactly as BattleScreenUI.Combat's BeginAttack does in a real fight.
     //  · CanDamageAll — the coverage gate: every known defender must have at least one attacker
@@ -195,7 +195,7 @@ namespace Game.Combat
         public static DefenderProfile FromLiveUnit(UnitData unit) =>
             new DefenderProfile(unit.Defense, unit.HasAbility(UnitAbilities.CeramicArmor), unit.TypeTags.ToList(),
                 unit.Attack, unit.HitPointsCurrent, unit.Initiative, unit.Abilities.ToList(),
-                unit.HitPointsMax, unit.IsGroundCombatant, unit.IsHero, unit.FateMax, unit.IsSummoned,
+                unit.HitPointsMax, unit.IsGroundCombatant, unit.IsHero, unit.LuckMax, unit.IsSummoned,
                 unit.Range, EquipmentSystem.Consumption(unit), ExplosionAttack.IsSingleUseUnit(unit),
                 canDisruptBuilding: !unit.IsAviation && !unit.IsPrisoner);
 
@@ -204,7 +204,7 @@ namespace Game.Combat
         {
             if (p.SingleUseUnit)
                 return new DefenderProfile(p.Defense, p.HasCeramicArmor, p.TypeTags, p.Attack, 0f,
-                    p.Initiative, p.Abilities, p.MaxHitPoints, p.IsGroundCombatant, p.IsHero, p.FateMax,
+                    p.Initiative, p.Abilities, p.MaxHitPoints, p.IsGroundCombatant, p.IsHero, p.LuckMax,
                     p.IsSummoned, p.Range, p.Consumption, true, p.CanDisruptBuilding);
             EquipmentConsumption c = p.Consumption;
             if (c == null) return p;
@@ -214,7 +214,7 @@ namespace Game.Combat
                 abilities.Contains(UnitAbilities.CeramicArmor), p.TypeTags,
                 p.Attack + c.Delta(EquipmentStat.Attack), hp,
                 p.Initiative + c.Delta(EquipmentStat.Initiative), abilities, maxHp,
-                p.IsGroundCombatant, p.IsHero, p.FateMax + c.Delta(EquipmentStat.Fate),
+                p.IsGroundCombatant, p.IsHero, p.LuckMax + c.Delta(EquipmentStat.Luck),
                 p.IsSummoned, p.Range + c.Delta(EquipmentStat.Range), canDisruptBuilding: p.CanDisruptBuilding);
         }
 
@@ -343,7 +343,7 @@ namespace Game.Combat
                 : AnyGroundCombatant(WithBattleSummons(units)));
 
         // Hero-only contacts have no tactical actors, but their Capture/Kill challenge is not a
-        // guaranteed success. Use the canonical pools, Fate policy/order and outcome resolver.
+        // guaranteed success. Use the canonical pools, Luck policy/order and outcome resolver.
         // Pure observed inputs, deterministic RNG and a separate exact cache mode; no live lookup.
         public static BattleEstimate EstimateCaptureKill(IReadOnlyCollection<DefenderProfile> attackers,
             SideCommander attackerCommander, IReadOnlyList<DefendingArmy> heroArmies)
@@ -351,29 +351,29 @@ namespace Game.Combat
             int bodyCount = attackers?.Count(p => !p.IsHero && p.IsGroundCombatant) ?? 0;
             if (bodyCount == 0)
                 return new BattleEstimate(0f, 0f, 0f);
-            var targets = new List<(int pool, int fate)>();
+            var targets = new List<(int pool, int luck)>();
             foreach (DefendingArmy army in heroArmies ?? System.Array.Empty<DefendingArmy>())
             {
                 bool firstHero = true;
                 foreach (DefenderProfile hero in army.Units.Where(p => p.IsHero))
                 {
-                    targets.Add((hero.FateMax, firstHero && army.Commander.Present
-                        ? army.Commander.Fate : hero.FateMax));
+                    targets.Add((hero.LuckMax, firstHero && army.Commander.Present
+                        ? army.Commander.LuckCurrent : hero.LuckMax));
                     firstHero = false;
                 }
             }
             if (targets.Count == 0)
                 return new BattleEstimate(1f, 1f, 0f);
             int hunterPool = BattleRules.CaptureKillHunterPool(bodyCount);
-            int hunterFate = attackerCommander.Present ? attackerCommander.Fate : 0;
-            int seed = unchecked(hunterPool * 397 + hunterFate);
+            int hunterLuck = attackerCommander.Present ? attackerCommander.LuckCurrent : 0;
+            int seed = unchecked(hunterPool * 397 + hunterLuck);
             foreach (var target in targets)
-                seed = unchecked((seed * 31 + target.pool) * 31 + target.fate);
+                seed = unchecked((seed * 31 + target.pool) * 31 + target.luck);
             return CachedEstimate(3, seed, AbilityMagnitudes.Default,
                 key =>
                 {
-                    key.Add(hunterPool); key.Add(hunterFate); key.Add(targets.Count);
-                    foreach (var target in targets) { key.Add(target.pool); key.Add(target.fate); }
+                    key.Add(hunterPool); key.Add(hunterLuck); key.Add(targets.Count);
+                    foreach (var target in targets) { key.Add(target.pool); key.Add(target.luck); }
                 },
                 () =>
                 {
@@ -381,13 +381,13 @@ namespace Game.Combat
                     int wins = 0;
                     for (int trial = 0; trial < MonteCarloTrials; trial++)
                     {
-                        int fate = hunterFate;
+                        int luck = hunterLuck;
                         bool won = true;
                         foreach (var target in targets)
                         {
-                            int heroFate = target.fate;
+                            int heroLuck = target.luck;
                             if (BattleSimulationKernel.ResolveCaptureKill(hunterPool, target.pool,
-                                    ref fate, ref heroFate, rng) == CaptureKillOutcome.Escaped)
+                                    ref luck, ref heroLuck, rng) == CaptureKillOutcome.Escaped)
                                 won = false;
                         }
                         if (won) wins++;
@@ -399,8 +399,8 @@ namespace Game.Combat
         // A hex held by several armies is taken the way the real rules take it: one battle per
         // defending army, strongest defender first (BattleInitiator.FindEnemyAt — the army the
         // attacker is least likely to beat), the surviving attacker carrying its wounds into the
-        // next battle (ResolveHexAfterVictory) while both sides' Fate refills for every battle
-        // (ReplenishFateForNewBattle). The attack wins only by winning every battle; the hex
+        // next battle (ResolveHexAfterVictory) while both sides' Luck refills for every battle
+        // (RefillLuckAfterBattle). The attack wins only by winning every battle; the hex
         // defence bonus applies to every defending army. A single army is exactly Estimate().
         public static BattleEstimate EstimateSequential(IReadOnlyCollection<DefenderProfile> attackerUnits,
             SideCommander attackerCommander, IReadOnlyList<DefendingArmy> defendingArmies,

@@ -26,8 +26,8 @@ namespace Game.EditorTests
     // The bonus-weight table of docs/ai-v2-equipment-efficiency-table.md, example by example.
     public class AiEquipmentEfficiencyTests
     {
-        private static EfficiencyStats S(int a, int d, int hp, int r, int move = 3, int ini = 1, int ap = 1, int fate = 0) =>
-            new EfficiencyStats(a, d, hp, r, move, ini, ap, fate);
+        private static EfficiencyStats S(int a, int d, int hp, int r, int move = 3, int ini = 1, int ap = 1, int luck = 0) =>
+            new EfficiencyStats(a, d, hp, r, move, ini, ap, luck);
 
         private static readonly EfficiencyStats Scout = S(2, 1, 4, 2);
         private static readonly EfficiencyStats MedTank = S(5, 4, 6, 2);
@@ -139,15 +139,15 @@ namespace Game.EditorTests
         [Test]
         public void HeroFate_ScalesWithTheArmyAndTheOperatorRole()
         {
-            var hero = S(0, 0, 6, 0, fate: 4);
-            var heroAfter = S(0, 0, 6, 0, fate: 5);
+            var hero = S(0, 0, 6, 0, luck: 4);
+            var heroAfter = S(0, 0, 6, 0, luck: 5);
             Assert.That(D(hero, heroAfter, ctx: new EfficiencyContext { IsHero = true }).Total,
                 Is.EqualTo(2f).Within(1e-4f));
             Assert.That(D(hero, heroAfter, ctx: new EfficiencyContext { IsHero = true, ArmyAttack = 6f }).Total,
                 Is.EqualTo(3f).Within(1e-4f));
             Assert.That(D(hero, heroAfter, ctx: new EfficiencyContext { IsHero = true, IsFacilityOperator = true }).Total,
-                Is.EqualTo(2f + AiConfigV2.equipOperatorFateGain).Within(1e-4f));
-            Assert.That(D(Scout, S(2, 1, 4, 2, fate: 1)).Total, Is.Zero, "Fate of an ordinary unit is not used");
+                Is.EqualTo(2f + AiConfigV2.equipOperatorLuckGain).Within(1e-4f));
+            Assert.That(D(Scout, S(2, 1, 4, 2, luck: 1)).Total, Is.Zero, "Luck of an ordinary unit is not used");
         }
 
         [Test]

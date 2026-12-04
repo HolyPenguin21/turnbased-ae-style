@@ -61,7 +61,7 @@ namespace Game.UI
                 return;
             }
 
-            // Identity (whose hero, whose Fate, whose movement gets zeroed) must come from actual
+            // Identity (whose hero, whose Luck, whose movement gets zeroed) must come from actual
             // army membership, NOT from which grid row the attacker currently stands in — a unit
             // can advance into the opposing side's own rows to reach melee range, at which point
             // "row group" and "owning army" disagree. See OwningArmy's own comment and
@@ -82,12 +82,12 @@ namespace Game.UI
                 ? _battleEngine?.FindInterceptingBodyguard(attacker, defender) : null;
 
             var session = new BattleChallengeSession(BattleChallengeMode.GroundCombat, attacker, defender,
-                attacker.Attack, (defender.IsHero ? defender.FateMax : defender.Defense) + defense.TotalBonus,
-                attackerHero?.Fate ?? 0, defenderHero?.Fate ?? 0, engine.Magnitudes,
+                attacker.Attack, (defender.IsHero ? defender.LuckMax : defender.Defense) + defense.TotalBonus,
+                attackerHero?.LuckCurrent ?? 0, defenderHero?.LuckCurrent ?? 0, engine.Magnitudes,
                 defenderIsRetreating, tacticsCritical: _tacticsCritical);
             if (_presentationSuppressed)
             {
-                // Off-screen fight: the popup's own headless equivalent (roll, AI Fate/tactic
+                // Off-screen fight: the popup's own headless equivalent (roll, AI Luck/tactic
                 // decisions, accept), then the exact callback the popup's Ok would fire.
                 BattleChallengeRollResult roll;
                 using (session)
@@ -107,7 +107,7 @@ namespace Game.UI
             }
 
             // Heroes on the tactical grid are ordinary attack targets. Their base defense pool
-            // is FateMax (resolved by BattleAttackPopupUI/BattleCombatOdds); Capture/Kill remains
+            // is LuckMax (resolved by BattleAttackPopupUI/BattleCombatOdds); Capture/Kill remains
             // a separate post-combat/hero-only encounter mechanic.
             attackPopup.Begin(attacker, attackerHero, defender, defenderHero,
                 ResolveCatalog(attacker.Owner)?.logo, ResolveCatalog(defender.Owner)?.logo,
@@ -284,7 +284,7 @@ namespace Game.UI
                 (card, owner) => hexSelectionController.SpawnUnit(
                     card.displayName, owner, card.moveMax, card.activationApCost, false,
                     card.commandRating, card.art, card.grantedAbilities, card.attack, card.range,
-                    card.hitPoints, card.initiative, card.fate, card.defenseRating,
+                    card.hitPoints, card.initiative, card.luck, card.defenseRating,
                     card.unitTypeTags, card.detailArt,
                     card.apCost, card.resourceCost, catalogDefinition: card));
 
@@ -421,12 +421,12 @@ namespace Game.UI
                 if (_battleState != targetOnlyState || !BattleEncounterCoordinator.TryAcknowledge(targetOnlyState, out var finalization, hexSelectionController)) return;
                 // This hero-only encounter never goes through OnBattleOutcomeAcknowledged (see
                 // this method's own comment — attackPopup IS the entire encounter), so unlike a
-                // normal battle it never got that method's own Fate replenish either. Without
-                // this, a hero who spent Fate defending here (e.g. an Escaped outcome) stayed
+                // normal battle it never got that method's own Luck replenish either. Without
+                // this, a hero who spent Luck defending here (e.g. an Escaped outcome) stayed
                 // permanently short on a LATER Capture Kill attempt against the same hero —
-                // FateMax stayed correct as the roll's own pool size (see BeginCaptureKill), but
-                // the actual current Fate available to spend during the duel never recovered
-                // (see the project owner's own report: the defending side's Fate wasn't full on
+                // LuckMax stayed correct as the roll's own pool size (see BeginCaptureKill), but
+                // the actual current Luck available to spend during the duel never recovered
+                // (see the project owner's own report: the defending side's Luck wasn't full on
                 // a second capture attempt). Both sides, same as OnBattleOutcomeAcknowledged.
                 HexCoord hunterHex = hunterArmy.Hex;
 
@@ -438,7 +438,7 @@ namespace Game.UI
                 PlayDefeatedArmyMarker(targetArmy, targetMarkerAtStart);
 
                 // Same "what's left on this hex" resolution as a normal battle, but the engine
-                // has already handled Fate, roster cleanup, building transfer, vision and restack.
+                // has already handled Luck, roster cleanup, building transfer, vision and restack.
                 ResolveHexAfterVictory(hunterHex, finalization.Survivor);
             };
             RunCaptureKillSequence(sequence, finishEncounter, suppressAiThoughts: true);

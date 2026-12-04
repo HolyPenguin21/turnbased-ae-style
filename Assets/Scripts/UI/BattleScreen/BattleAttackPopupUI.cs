@@ -15,24 +15,24 @@ namespace Game.UI
     // result screen) — one component, two states swapped via rollStateRoot/resultStateRoot.
     //
     // Roll state: both sides' BattleCombatantRowUI, a Roll Token button, and a single shared Accept
-    // button whose meaning depends on whose turn it currently is in the Fate duel (see RunDuel).
+    // button whose meaning depends on whose turn it currently is in the Luck duel (see RunDuel).
     // Per the user's own spec: the defender always gets the first say (Defender's Prerogative);
     // declining there hands the turn to the attacker rather than ending the duel outright — the
     // duel only actually resolves once BOTH sides have declined back-to-back (two declines in a
     // row, not just one), so either side can still react to the other's decline before it's
-    // final. If NEITHER side has any Fate to spend at all, the whole duel phase is skipped and
-    // the result shows immediately off the raw roll. A side with no hero, no Fate, or no miss
+    // final. If NEITHER side has any Luck to spend at all, the whole duel phase is skipped and
+    // the result shows immediately off the raw roll. A side with no hero, no Luck, or no miss
     // left to reroll on ITS OWN turn auto-declines after a short delay instead of forcing a human
     // to click Accept on a turn with nothing to decide (see RunHumanTurn/RunAiTurn). Every roll's
     // outcome (success counts, who gets to Spend/Accept next) is only shown/opened once that
     // roll's own flip animation has actually landed — the initial roll via RunRollAndDuel's own
-    // wait, and every later Fate-spend reroll inside the duel via RunHumanTurn/RunAiTurn's own
+    // wait, and every later Luck-spend reroll inside the duel via RunHumanTurn/RunAiTurn's own
     // wait on _rerollAnimDone (both per the user's own request, 2026-08-24).
     //
     // Result state: attacker's own art (standing in for the original's cinematic "scan" insert),
     // a text summary, and the target's outcome with a DESTROYED stamp if it died.
     //
-    // Files: this one (fields, lifecycle, Begin entry points), .Duel (roll + Fate duel), .Result
+    // Files: this one (fields, lifecycle, Begin entry points), .Duel (roll + Luck duel), .Result
     // (resolution and result screen), .ResearchProduction and .Tactics.
     public partial class BattleAttackPopupUI : MonoBehaviour
     {
@@ -55,7 +55,7 @@ namespace Game.UI
         // this fires even on a human's own turn once they've opted in.
         [SerializeField] private Toggle autorollToggle;
         private const string AutorollPrefKey = "BattleAttackPopup.AutorollEnabled";
-        // How long the AI "thinks" before accepting a roll instead of spending Fate on it (see
+        // How long the AI "thinks" before accepting a roll instead of spending Luck on it (see
         // RunAiTurn) — without this it used to resolve in the same frame the roll landed, which
         // read as the AI (most visibly the defender, exercising Defender's Prerogative on the
         // fresh first roll) accepting suspiciously fast, per the user's own report.
@@ -100,22 +100,18 @@ namespace Game.UI
         // processes it.
         private bool _okAlreadyHandled;
 
-        // ---- Fate duel state (see RunDuel) — valid only while _phase == InProgress and only
+        // ---- Luck duel state (see RunDuel) — valid only while _phase == InProgress and only
         // meaningful during a human turn (RunHumanTurn); AI turns never touch these, they just run
         // RunAiTurn synchronously-within-the-coroutine and read the result straight back. ----
         private bool _awaitingHumanDecision;
-        // Which side's turn is currently awaiting a human click — guards OnDefenderSpend/
-        // OnAttackerSpend so a stray click from the SIDE THAT ISN'T CURRENTLY DECIDING (its
+        // Which side's turn is currently awaiting a human click — guards OnSpendClicked so a
+        // stray click from the SIDE THAT ISN'T CURRENTLY DECIDING (its
         // button should be non-interactable anyway, but a click already queued the frame the
         // button was disabled is still possible) can't sneak a reroll in out of turn.
         private bool _defenderTurnActive;
         private bool _humanSpent;
         private bool _humanDeclined;
-        // Whatever the turn that just ran (RunTurn) actually did — read by RunDuel right after
-        // `yield return RunTurn(...)` returns, since a coroutine can't hand back an ordinary
-        // return value.
-        private bool _turnSpent;
-        // Set false right before a Fate-spend reroll's SetTokens call, true once that die's own
+        // Set false right before a Luck-spend reroll's SetTokens call, true once that die's own
         // flip animation lands (or immediately if the row is missing — nothing to wait for).
         // Both RunHumanTurn and RunAiTurn wait on this before re-opening Spend/Accept (human) or
         // re-evaluating whether to keep spending (AI) — every reroll is gated the same way the
@@ -144,29 +140,29 @@ namespace Game.UI
         // Whether the DEFENDER's own army is the one currently retreating (see BattleScreenUI.
         // _retreatingArmy) — the attacker is never the retreating side, since a retreating army's
         // units are excluded from the turn order and can't act (see BattleScreenUI.
-        // OnStartRoundClicked), only get attacked. Feeds FateDuelAi.ShouldSpendFate's own Fate-
-        // conservation rule for that case (see RunAiTurn).
+        // OnStartRoundClicked), only get attacked. Passed on to the session with the rest of the
+        // battle state; the Luck policy does not read it.
         private bool _defenderIsRetreating;
         // GroundCombat only — the ACTUAL tokens-pool sizes the roll uses, resolved once in Begin
         // (attackerPoolSize/defenderPoolSize ?? the plain Attack/Defense+bonus default) and read
         // back by RunRollAndDuel instead of recomputing from _attacker.Attack/_defender.Defense
         // directly. Must stay in lockstep with what attackerRow/defenderRow.SetTokenPoolSize was
         // just told to DISPLAY in Begin — see the bug this fixed: a hero defender's displayed
-        // pool is its FateMax (defenderPoolSize, see BeginAttack's own "target hero" comment),
+        // pool is its LuckMax (defenderPoolSize, see BeginAttack's own "target hero" comment),
         // but the roll used to always fall back to _defender.Defense regardless, which is 0 for
         // every hero card (attack/defenseRating are both 0 in the hero cards' own data — heroes
-        // fight via Fate, not a Defense stat). Rolling 0 tokens for the defender meant no tokens
+        // fight via Luck, not a Defense stat). Rolling 0 tokens for the defender meant no tokens
         // slots at all for that side and a duel forced to whatever the attacker alone rolled,
-        // even though the row up top still correctly showed "Tokens: {FateMax}" (the project
+        // even though the row up top still correctly showed "Tokens: {LuckMax}" (the project
         // owner's own report: "у героя не крутятся кубики... количество кубиков написано, но
         // визуально их нет").
         private int _attackerTokenPoolSize;
         private int _defenderTokenPoolSize;
         // CaptureKill mode only — the hunter's computed tokens-pool size (see BeginCaptureKill;
         // there's no per-unit Attack stat to roll against, unlike Ground Combat) and how many
-        // tokens the target hero rolls (their Fate stat, per the manual: "the target hero receives
-        // a tokens pool equal to his fate"), captured once at OnRollClicked time so a later reroll
-        // spending that same Fate down doesn't change how many tokens were actually in this roll.
+        // tokens the target hero rolls (their Luck stat, per the manual: "the target hero receives
+        // a tokens pool equal to his luck"), captured once at OnRollClicked time so a later reroll
+        // spending that same Luck down doesn't change how many tokens were actually in this roll.
         // Outcome itself (see ResolveCaptureKill) compares actual successes only, not this pool
         // size — per the user's own call, dropping the manual's separate "capture threshold".
         private int _hunterTokenPool;
@@ -174,8 +170,8 @@ namespace Game.UI
         // Presentation mirrors of the domain session below; the popup never mutates them directly.
         private bool[] _attackerTokens;
         private bool[] _defenderTokens;
-        private int _attackerFateRemaining;
-        private int _defenderFateRemaining;
+        private int _attackerLuckRemaining;
+        private int _defenderLuckRemaining;
         private Action<BattleChallengeRollResult> _onResolved;
         private Action<BattleChallengeRollResult> _onCaptureKillResolved;
         private Action _onAnnouncementAcknowledged;
@@ -215,9 +211,9 @@ namespace Game.UI
             if (okButton != null)
                 okButton.onClick.AddListener(OnOkClicked);
             if (attackerRow != null)
-                attackerRow.SpendClicked += OnAttackerSpend;
+                attackerRow.SpendClicked += () => OnSpendClicked(false);
             if (defenderRow != null)
-                defenderRow.SpendClicked += OnDefenderSpend;
+                defenderRow.SpendClicked += () => OnSpendClicked(true);
             if (autorollToggle != null)
             {
                 autorollToggle.SetIsOnWithoutNotify(PlayerPrefs.GetInt(AutorollPrefKey, 0) != 0);
@@ -256,14 +252,14 @@ namespace Game.UI
             }
         }
 
-        // attackerHero/defenderHero are that SIDE's hero if present (may be null) — Fate is a
+        // attackerHero/defenderHero are that SIDE's hero if present (may be null) — Luck is a
         // per-side resource the hero contributes, not something the attacking/defending unit card
         // itself needs to be a hero to use (see BattleCombatantRowUI's own comment); the caller
         // (BattleScreenUI) already has the grid to look these up from.
         // attackerPoolSize/defenderPoolSize (optional): only BeginCaptureKill needs to override
-        // these — its pools are _hunterTokenPool/the target hero's own Fate, nothing to do with
+        // these — its pools are _hunterTokenPool/the target hero's own Luck, nothing to do with
         // Attack/Defense (see BeginCaptureKill's own comment). Ground Combat's default is attacker.
-        // Attack versus defender.Defense (or hero.FateMax) + battlefield defense bonuses, matching
+        // Attack versus defender.Defense (or hero.LuckMax) + battlefield defense bonuses, matching
         // exactly what OnRollClicked itself rolls against, just surfaced before Roll Token is even
         // clicked (see the user's own request to see each side's pool size up front, not just its
         // post-roll success count).
@@ -306,8 +302,8 @@ namespace Game.UI
             _groundAttackPlan = groundAttackPlan;
             _attackerHero = attackerHero;
             _defenderHero = defenderHero;
-            _attackerFateRemaining = Mathf.Max(0, attackerHero?.Fate ?? 0);
-            _defenderFateRemaining = Mathf.Max(0, defenderHero?.Fate ?? 0);
+            _attackerLuckRemaining = Mathf.Max(0, attackerHero?.LuckCurrent ?? 0);
+            _defenderLuckRemaining = Mathf.Max(0, defenderHero?.LuckCurrent ?? 0);
             _defenderIsRetreating = defenderIsRetreating;
             _onResolved = onResolved;
             _onAiThought = onAiThought;
@@ -342,13 +338,13 @@ namespace Game.UI
 
             _attackerTokenPoolSize = attackerPoolSize ?? (attacker?.Attack ?? 0);
             int defenderBaseDefense = defender == null ? 0
-                : (defender.IsHero ? Mathf.Max(0, defender.FateMax) : defender.Defense);
+                : BattleRules.BaseDefensePool(defender);
             _defenderTokenPoolSize = defenderPoolSize ?? (defenderBaseDefense + defenderBonusTokens);
 
             attackerRow?.Setup(attacker, attackerHero, attackerLogo);
             defenderRow?.Setup(defender, defenderHero, defenderLogo);
-            attackerRow?.SetFateDisplay(_attackerFateRemaining);
-            defenderRow?.SetFateDisplay(_defenderFateRemaining);
+            attackerRow?.SetLuckDisplay(_attackerLuckRemaining);
+            defenderRow?.SetLuckDisplay(_defenderLuckRemaining);
             attackerRow?.SetTokenPoolSize(_attackerTokenPoolSize);
             defenderRow?.SetTokenPoolSize(_defenderTokenPoolSize,
                 defenderTerrainBonus, defenderConstructionBonus, defenderBaseDefense);
@@ -436,10 +432,10 @@ namespace Game.UI
         //   - Hunter's pool = 1 + (hunterArmy's own non-hero unit count / 2). The manual also adds
         //     "highest observation strength in hex" — Observation/Recce doesn't exist in this
         //     project yet (see BattleInitiator's own Stealth note), so that term is 0 for now.
-        //   - Target's pool = the hunted hero's own Fate stat (see the manual: "The target hero
-        //     receives a tokens pool equal to his fate").
-        //   - The hunter side gets a Fate row exactly when the hunting army itself has a hero
-        //     along for the ride — that hero's own Fate, same as any Ground Combat attacker (per
+        //   - Target's pool = the hunted hero's own Luck stat (see the manual: "The target hero
+        //     receives a tokens pool equal to his luck").
+        //   - The hunter side gets a Luck row exactly when the hunting army itself has a hero
+        //     along for the ride — that hero's own Luck, same as any Ground Combat attacker (per
         //     the user's own call: no separate "Bounty Hunter" skill gate, unlike the manual's
         //     own rule — this project doesn't have that skill and isn't waiting on it). A
         //     hunting army with no hero at all still has nothing to spend (attackerHero stays
@@ -458,12 +454,12 @@ namespace Game.UI
             var captureSession = CreateCaptureKillSession(hunterArmy, targetHero, magnitudes ?? Magnitudes, tacticsCritical);
             int hunterTokenPool = captureSession.AttackerPoolSize;
 
-            // The manual: "the target hero receives a tokens pool equal to his fate" — his FULL
-            // Fate stat, not whatever he happens to have left after spending some earlier this
+            // The manual: "the target hero receives a tokens pool equal to his luck" — his FULL
+            // Luck stat, not whatever he happens to have left after spending some earlier this
             // same battle (see the user's own correction; RunRollAndDuel below reads the same
-            // FateMax for the actual roll).
+            // LuckMax for the actual roll).
             Begin(hunterFace, hunterHero, targetHero, targetHero, hunterLogo, targetLogo, onResolved, onAiThought,
-                attackerPoolSize: hunterTokenPool, defenderPoolSize: targetHero?.FateMax ?? 0,
+                attackerPoolSize: hunterTokenPool, defenderPoolSize: targetHero?.LuckMax ?? 0,
                 automateHumanSides: automateHumanSides, tacticsCritical: tacticsCritical,
                 challengeTitle: "CAPTURE/KILL CHALLENGE", session: captureSession);
         }
@@ -477,8 +473,8 @@ namespace Game.UI
             UnitData hunterFace = hunterHero ?? hunterArmy?.Members.Find(m => !m.IsHero);
             int hunterUnits = hunterArmy?.Members.FindAll(m => !m.IsHero).Count ?? 0;
             return new BattleChallengeSession(BattleChallengeMode.CaptureKill, hunterFace,
-                targetHero, BattleRules.CaptureKillHunterPool(hunterUnits), targetHero?.FateMax ?? 0,
-                hunterHero?.Fate ?? 0, targetHero?.Fate ?? 0, magnitudes, tacticsCritical: tacticsCritical);
+                targetHero, BattleRules.CaptureKillHunterPool(hunterUnits), targetHero?.LuckMax ?? 0,
+                hunterHero?.LuckCurrent ?? 0, targetHero?.LuckCurrent ?? 0, magnitudes, tacticsCritical: tacticsCritical);
         }
 
         public void Hide()

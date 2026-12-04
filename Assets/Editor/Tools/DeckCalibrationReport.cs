@@ -98,6 +98,6 @@ namespace Game.EditorTools
         private static EfficiencyStats Stats(PredictedEquipmentState state)
             => new EfficiencyStats(state.Stats[EquipmentStat.Attack], state.Stats[EquipmentStat.Defense],
                 state.Stats[EquipmentStat.HitPoints], state.Stats[EquipmentStat.Range], state.Stats[EquipmentStat.MoveMax],
-                state.Stats[EquipmentStat.Initiative], state.Stats[EquipmentStat.ActivationApCost], state.Stats[EquipmentStat.Fate]);
+                state.Stats[EquipmentStat.Initiative], state.Stats[EquipmentStat.ActivationApCost], state.Stats[EquipmentStat.Luck]);
     }
 }

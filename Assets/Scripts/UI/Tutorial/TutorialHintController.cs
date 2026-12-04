@@ -13,7 +13,7 @@ using UnityEngine.UI;
 namespace Game.UI
 {
     // Presentation only. Gameplay publishes committed changes; all legality queries are read-only.
-    // Lives with the turn controller, so hiding the hand for a battle does not stop Fate hints.
+    // Lives with the turn controller, so hiding the hand for a battle does not stop Luck hints.
     public sealed class TutorialHintController : MonoBehaviour
     {
         private sealed class Candidate
@@ -179,7 +179,7 @@ namespace Game.UI
         {
             switch (id)
             {
-                case TutorialHintId.Fate: return 0;
+                case TutorialHintId.Luck: return 0;
                 case TutorialHintId.Tactic: return 1;
                 case TutorialHintId.EditTactic: return 1;
                 case TutorialHintId.AttemptCost: return 1;

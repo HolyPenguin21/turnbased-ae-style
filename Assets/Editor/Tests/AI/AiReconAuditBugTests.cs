@@ -50,7 +50,7 @@ namespace Game.EditorTests
         }
 
         // Perf 2026-11-14 — the operator aviation forecast (Development verdicts) re-enumerated
-        // Recon per Fate-bearing recipient (~200 ms each, late game). It reads the frame's own list
+        // Recon per Luck-bearing recipient (~200 ms each, late game). It reads the frame's own list
         // of the same snapshot; a different snapshot never sees it.
         [Test]
         public void FrameReconList_IsReusedForItsSnapshotOnly()

@@ -132,7 +132,7 @@ namespace Game.EditorTests
             };
             var estimate = new AviationCombatEstimator.AirStrikeEstimate(0f, 2f,
                 new[] { Profile(attack: 2f, hp: 2.5f) }, 9.5f, survivorSourceIndices: new[] { 1 },
-                expectedCurrentFatesAfter: new[] { 0 });
+                expectedCurrentLuckAfter: new[] { 0 });
 
             List<Game.Ai.AiMapMemory.KnownAirSighting> after = GroundCombatAirSupport.AfterStrikeTargets(targets, estimate);
 

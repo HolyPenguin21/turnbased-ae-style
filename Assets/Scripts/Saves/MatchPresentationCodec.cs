@@ -110,7 +110,7 @@ namespace Game.Saves
                     HasOriginalCost = unit.OriginalResourceCost != null, HasRepairCost = unit.RepairResourceCost != null,
                     OriginalCost = Cost(unit.OriginalResourceCost) ?? new ResourceCost(), RepairCost = Cost(unit.RepairResourceCost) ?? new ResourceCost(), IsHero = unit.IsHero,
                     IsPrisoner = unit.IsPrisoner, IsAviation = unit.IsAviation, CommandRating = unit.CommandRating,
-                    Fate = unit.Fate, FateMax = unit.FateMax, Attack = unit.Attack, Defense = unit.Defense, Range = unit.Range,
+                    Fate = unit.LuckCurrent, FateMax = unit.LuckMax, Attack = unit.Attack, Defense = unit.Defense, Range = unit.Range,
                     HitPointsMax = unit.HitPointsMax, HitPointsCurrent = unit.HitPointsCurrent, Row = (int)unit.Row,
                     Initiative = unit.Initiative, AirfieldCapacity = unit.AirfieldCapacity,
                     BattlesSurvived = unit.CombatRecord.BattlesSurvived, DamageDealt = unit.CombatRecord.DamageDealt,
@@ -299,7 +299,7 @@ namespace Game.Saves
                 unit.MoveMax = entry.MoveMax; unit.MoveCurrent = entry.MoveCurrent; unit.ActivationApCost = entry.ActivationApCost; unit.ApCost = entry.ApCost;
                 unit.OriginalResourceCost = entry.HasOriginalCost ? Cost(entry.OriginalCost) : null; unit.RepairResourceCost = entry.HasRepairCost ? Cost(entry.RepairCost) : null;
                 unit.IsHero = entry.IsHero; unit.IsPrisoner = entry.IsPrisoner; unit.IsAviation = entry.IsAviation;
-                unit.CommandRating = entry.CommandRating; unit.Fate = entry.Fate; unit.FateMax = entry.FateMax;
+                unit.CommandRating = entry.CommandRating; unit.LuckCurrent = entry.Fate; unit.LuckMax = entry.FateMax;
                 unit.Attack = entry.Attack; unit.Defense = entry.Defense; unit.Range = entry.Range; unit.HitPointsMax = entry.HitPointsMax;
                 unit.HitPointsCurrent = entry.HitPointsCurrent; unit.Row = (BattleRow)entry.Row; unit.Initiative = entry.Initiative;
                 unit.AirfieldCapacity = entry.AirfieldCapacity;

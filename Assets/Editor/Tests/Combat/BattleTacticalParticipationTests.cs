@@ -563,12 +563,12 @@ namespace Game.EditorTests
             var brynn = new PlayerSetupData { Nickname = "Brynn" };
             var neutral = new PlayerSetupData { Nickname = "Neutral" };
             UnitData Body(PlayerSetupData owner, int id, string name, int attack, int defense, int hp,
-                int initiative, int range, string[] abilities, UnitTypeTag[] tags, bool hero = false, int fate = 0)
+                int initiative, int range, string[] abilities, UnitTypeTag[] tags, bool hero = false, int luck = 0)
             {
                 UnitData u = UnitData.CreateProjection(id);
                 u.Owner = owner; u.Name = name; u.IsHero = hero;
                 u.Attack = attack; u.Defense = defense; u.Range = range; u.Initiative = initiative;
-                u.HitPointsMax = u.HitPointsCurrent = hp; u.Fate = u.FateMax = fate;
+                u.HitPointsMax = u.HitPointsCurrent = hp; u.LuckCurrent = u.LuckMax = luck;
                 u.MoveMax = u.MoveCurrent = 2;
                 foreach (string a in abilities) u.Abilities.Add(a);
                 foreach (UnitTypeTag t in tags) u.TypeTags.Add(t);
@@ -576,7 +576,7 @@ namespace Game.EditorTests
             }
             UnitTypeTag[] bi = { UnitTypeTag.Bio, UnitTypeTag.Infantry }, bio = { UnitTypeTag.Bio };
             UnitData elena = Body(brynn, 38, "Elena Hayes", 0, 0, 7, 2, 0, new[] { UnitAbilities.RapidReaction },
-                new[] { UnitTypeTag.Bio, UnitTypeTag.Hero }, hero: true, fate: 5);
+                new[] { UnitTypeTag.Bio, UnitTypeTag.Hero }, hero: true, luck: 5);
             UnitData radBrute = Body(brynn, 64, "Rad Brute", 5, 2, 6, 2, 1,
                 new[] { UnitAbilities.Regeneration, UnitAbilities.Berserk }, bi);
             UnitData furnace = Body(brynn, 52, "Furnace Bearer", 4, 3, 5, 1, 1,

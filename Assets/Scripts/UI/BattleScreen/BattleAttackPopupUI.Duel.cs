@@ -11,7 +11,7 @@ using UnityEngine.UI;
 
 namespace Game.UI
 {
-    // Ground Combat roll and Fate duel: Roll Token, then alternating defender/attacker turns
+    // Ground Combat roll and Luck duel: Roll Token, then alternating defender/attacker turns
     // (human or AI) until both sides decline back-to-back (see the class comment in BattleAttackPopupUI.cs).
     public partial class BattleAttackPopupUI
     {
@@ -26,7 +26,7 @@ namespace Game.UI
             _challengeSession ??= new BattleChallengeSession(
                 mode, _attacker, _defender,
                 _attackerTokenPoolSize, _defenderTokenPoolSize,
-                _attackerFateRemaining, _defenderFateRemaining,
+                _attackerLuckRemaining, _defenderLuckRemaining,
                 Magnitudes, _defenderIsRetreating, tacticsCritical: _tacticsCritical);
 
             _phase = Phase.InProgress;
@@ -35,7 +35,7 @@ namespace Game.UI
             StartCoroutine(RunRollAndDuel());
         }
 
-        // Rolls, reveals both rows, then runs the Fate duel (see RunDuel) and resolves once it's
+        // Rolls, reveals both rows, then runs the Luck duel (see RunDuel) and resolves once it's
         // actually over — waits for both rows' own flip animation to actually land before opening
         // the duel (per the user's own request, 2026-08-24: Spend/Accept shouldn't become
         // available, and an AI shouldn't react, before the tokens are visibly done spinning).
@@ -55,10 +55,10 @@ namespace Game.UI
                 $"defender={BattleDebugLog.TokenString(_defenderTokens)} ({result.DefenderSuccesses} hits), rawDamage={result.Damage}");
 
             // Wait for the initial roll's own flip animation to actually land before anything
-            // downstream happens — the success counts, the Fate duel, and Spend/Accept becoming
+            // downstream happens — the success counts, the Luck duel, and Spend/Accept becoming
             // interactable all used to fire the instant the tokens were rolled, which let a human
             // click Spend (or an AI decide) while the strip was still visibly mid-flip (per the
-            // user's own request, 2026-08-24). Every later Fate-spend reroll inside the duel gets
+            // user's own request, 2026-08-24). Every later Luck-spend reroll inside the duel gets
             // the same treatment via RunHumanTurn/RunAiTurn's own wait on _rerollAnimDone.
             bool attackerAnimDone = attackerRow == null;
             bool defenderAnimDone = defenderRow == null;
@@ -78,15 +78,15 @@ namespace Game.UI
             Resolve();
         }
 
-        // First-look reaction to the fresh roll, before any Fate is spent — fires for whichever
+        // First-look reaction to the fresh roll, before any Luck is spent — fires for whichever
         // side(s) are AI-controlled, independent of whether that side even has a hero (a hero-less
-        // side still "feels" about its own roll, it just can't act on it with Fate).
+        // side still "feels" about its own roll, it just can't act on it with Luck).
         private void FireRollThought()
         {
             if (_challengeSession == null || _onAiThought == null)
                 return;
             // Equal successes kill the hunted hero, so a tie favors the hunter in Capture/Kill.
-            // These are provisional tokens reactions; Fate and ability modifiers can change the result.
+            // These are provisional tokens reactions; Luck and ability modifiers can change the result.
             bool attackerFavored = _challengeSession.Mode == BattleChallengeMode.CaptureKill
                 ? _challengeSession.ResolveCaptureKillOutcome() != CaptureKillOutcome.Escaped
                 : _challengeSession.RawDamage > 0;
@@ -99,21 +99,21 @@ namespace Game.UI
         private bool IsAiSide(UnitData unit) => unit?.Owner != null && (_automateHumanSides || !Game.Players.PlayerControlRules.IsDecidedHere(unit.Owner));
 
         // Whether a Spend button should ever be interactable for `hero` — needs both a hero AND
-        // Fate to spend from a human's own hand (an AI side spends automatically instead, see
+        // Luck to spend from a human's own hand (an AI side spends automatically instead, see
         // RunAiTurn). NOT the same question as "should this turn pause for Accept" — a human side
         // with no hero (e.g. a CaptureKill hunter army with no hero of its own — see
         // BeginCaptureKill's own note) still has nothing to SPEND, but still clicked Roll Token and
         // still needs to see the result and click Accept themselves.
         private bool CanSpend(UnitData hero) => !_automateHumanSides && IsHumanSide(hero);
 
-        // The Fate duel itself. Defender's Prerogative: the defender always goes first. Declining
-        // (Accept, or an AI/no-Fate side auto-declining — see RunHumanTurn/RunAiTurn) hands the
+        // The Luck duel itself. Defender's Prerogative: the defender always goes first. Declining
+        // (Accept, or an AI/no-Luck side auto-declining — see RunHumanTurn/RunAiTurn) hands the
         // turn to the OTHER side rather than ending the duel — that side still gets its own look
         // at the roll and a chance to spend, since the tokens it would be reacting to just changed.
         // Tracked per side (defenderDone/attackerDone) rather than a single "two declines in a
         // row" counter: a side is done the instant ITS OWN turn ends (RunHumanTurn/RunAiTurn
         // always end in a decline, whether chosen or forced by having nothing left to spend), and
-        // is only reopened when the OTHER side's turn actually spent Fate — declining changes
+        // is only reopened when the OTHER side's turn actually spent Luck — declining changes
         // nothing, so it must never reopen anyone. The duel ends once both sides are done. Per
         // the user's own report: with a plain "two declines in a row" counter, a defender with no
         // hero (permanently nothing to decide, e.g. an army without a hero) still counted as a
@@ -124,7 +124,7 @@ namespace Game.UI
         {
             if (_challengeSession == null || !_challengeSession.HasAnyDecision)
             {
-                // Neither side has any Fate left to spend, so there's no Spend-or-Accept turn for
+                // Neither side has any Luck left to spend, so there's no Spend-or-Accept turn for
                 // anyone to take — but resolving with zero pause right after the tokens land reads as
                 // the roll being skipped entirely. Same beat as RunHumanTurn/RunAiTurn's own
                 // auto-decline (aiAcceptDelay) so this case doesn't feel instant/broken — except
@@ -134,10 +134,10 @@ namespace Game.UI
                 yield break;
             }
 
-            while (_challengeSession.TryNextFateTurn(out bool isDefenderTurn))
+            while (_challengeSession.TryBeginDecisionTurn(out bool isDefenderTurn))
             {
                 yield return RunTurn(isDefenderTurn);
-                _challengeSession.ReportFateTurn(_turnSpent);
+                _challengeSession.EndDecisionTurn();
             }
         }
 
@@ -162,21 +162,18 @@ namespace Game.UI
         // re-offers the SAME choice (Spend again / Accept) rather than ending the turn, per the
         // user's own report: Accept used to silently mean "give up the whole challenge" the moment
         // ANY Spend had happened, when it should just mean "I'm done deciding for THIS turn."
-        // _turnSpent (read by RunDuel once this returns) is true iff at least one Spend landed
-        // ANYWHERE in this turn, not just the last loop iteration.
+        // Whether the turn changed the result is tracked by the session (EndDecisionTurn).
         private IEnumerator RunHumanTurn(bool isDefenderTurn)
         {
-            _tacticCommittedThisTurn = false;
-            bool spentThisTurn = false;
             while (true)
             {
                 UnitData hero = isDefenderTurn ? _defenderHero : _attackerHero;
                 bool[] ownTokens = isDefenderTurn ? _defenderTokens : _attackerTokens;
-                int fateRemaining = isDefenderTurn ? _defenderFateRemaining : _attackerFateRemaining;
+                int luckRemaining = isDefenderTurn ? _defenderLuckRemaining : _attackerLuckRemaining;
                 bool canSpend = CanSpend(hero) && _challengeSession != null
                     && _challengeSession.CanSpend(isDefenderTurn);
 
-                // Nothing this side could possibly do this turn (no hero, no Fate, or no miss
+                // Nothing this side could possibly do this turn (no hero, no Luck, or no miss
                 // left to reroll) — auto-decline after a short beat instead of forcing a click on
                 // a decision that isn't actually one (mirrors RunAiTurn's own aiAcceptDelay pause).
                 if (!canSpend && !(_challengeSession?.HasTactic(isDefenderTurn) == true) && _pendingTactic == null)
@@ -199,7 +196,7 @@ namespace Game.UI
 
                 OpenTacticDecision(isDefenderTurn);
 
-                OfferFateTutorial(isDefenderTurn ? defenderRow : attackerRow, isDefenderTurn, canSpend);
+                OfferLuckTutorial(isDefenderTurn ? defenderRow : attackerRow, isDefenderTurn, canSpend);
 
                 // Diagnostics for the project owner's own report (Ground Combat, 2026-08-26):
                 // the duel sometimes ends before the defender gets to react to/make a reroll.
@@ -208,8 +205,8 @@ namespace Game.UI
                 // logs the exact moment the window opens (and OnAcceptClicked logs the moment it
                 // closes) rather than guessing at a fix blind; compare timestamps/sequence next
                 // time this reproduces.
-                BattleDebugLog.Write($"[FateDuelDiag] Spend/Accept OPEN for {(isDefenderTurn ? "defender" : "attacker")} " +
-                    $"{hero?.Name} (fate={fateRemaining}, tokens={BattleDebugLog.TokenString(ownTokens)})");
+                BattleDebugLog.Write($"[LuckDuelDiag] Spend/Accept OPEN for {(isDefenderTurn ? "defender" : "attacker")} " +
+                    $"{hero?.Name} (luck={luckRemaining}, tokens={BattleDebugLog.TokenString(ownTokens)})");
 
                 yield return new WaitUntil(() => _humanSpent || _humanDeclined);
 
@@ -229,21 +226,19 @@ namespace Game.UI
                 yield return new WaitUntil(() => _rerollAnimDone);
                 RefreshTacticTotals();
 
-                spentThisTurn = true;
-                // A human may keep spending (even all their Fate in one turn) after any reroll,
+                // A human may keep spending (even all their Luck in one turn) after any reroll,
                 // hit or miss; the turn passes to the other side only on Accept, or automatically
-                // once nothing is left to spend (no Fate or no missed die — the canSpend gate above).
+                // once nothing is left to spend (no Luck or no missed die — the canSpend gate above).
             }
-            _turnSpent = spentThisTurn || _tacticCommittedThisTurn;
         }
 
-        // AI path for a whole duel turn — mirrors the human Spend/Accept loop exactly (may spend
-        // more than once), just decided via FateDuelAi.ShouldSpendFate instead of a click. Per the
+        // AI path for a whole decision turn — mirrors the human Spend/Accept loop exactly (may spend
+        // more than once), just decided via BattleChallengeSession.ShouldAiSpend instead of a click. Per the
         // user's own correction: the AI isn't "obligated" to keep rerolling — it evaluates the
         // CURRENT tokens fresh before EVERY reroll (same as a human deciding again after each one).
         // A defender keeps trying an unfavorable result even after a failed reroll; an attacker
         // retains its stop-on-failed-reroll policy.
-        // getting a turn at all only happens because the other side just spent, per RunDuel.
+        // spentThisTurn is kept here only for the AI's spoken reactions (LuckSpendWorthIt/Skip).
         private IEnumerator RunAiTurn(bool isDefenderTurn)
         {
             UnitData hero = isDefenderTurn ? _defenderHero : _attackerHero;
@@ -255,21 +250,17 @@ namespace Game.UI
 
             while (true)
             {
-                bool[] ownTokens = isDefenderTurn ? _defenderTokens : _attackerTokens;
-                int fateRemaining = isDefenderTurn ? _defenderFateRemaining : _attackerFateRemaining;
-                bool isRetreating = isDefenderTurn && _defenderIsRetreating;
-                int defendingUnitHp = _defender != null ? _defender.HitPointsCurrent : int.MaxValue;
+                int luckRemaining = isDefenderTurn ? _defenderLuckRemaining : _attackerLuckRemaining;
                 bool shouldSpend = hero != null && _challengeSession != null
                     && _challengeSession.ShouldAiSpend(isDefenderTurn);
-                BattleDebugLog.Write($"[FateDuelDiag] {(isDefenderTurn ? "defender" : "attacker")} " +
-                    $"{(isDefenderTurn ? _defender?.Name : _attacker?.Name)} (hero {hero?.Name}, fate={fateRemaining}, " +
-                    $"isRetreating={isRetreating}, defendingUnitHp={defendingUnitHp}): " +
+                BattleDebugLog.Write($"[LuckDuelDiag] {(isDefenderTurn ? "defender" : "attacker")} " +
+                    $"{(isDefenderTurn ? _defender?.Name : _attacker?.Name)} (hero {hero?.Name}, luck={luckRemaining}): " +
                     $"attacker={BattleDebugLog.TokenString(_attackerTokens)} defender={BattleDebugLog.TokenString(_defenderTokens)} " +
                     $"-> shouldSpend={shouldSpend}");
                 if (!shouldSpend)
                 {
                     // Skipped entirely for a battle with no human in it at all (2026-08-24) — same
-                    // RunsAutomatically carve-out as RunDuel's own no-Fate-to-spend beat above.
+                    // RunsAutomatically carve-out as RunDuel's own no-Luck-to-spend beat above.
                     if (!RunsAutomatically && aiAcceptDelay > 0f)
                         yield return new WaitForSeconds(aiAcceptDelay);
                     break;
@@ -279,26 +270,16 @@ namespace Game.UI
                     || !_challengeSession.TrySpend(isDefenderTurn, out int rerolledIndex, out bool rerolledHit))
                     break;
                 SyncChallengePresentationState();
-                int remainingAfterSpend = isDefenderTurn ? _defenderFateRemaining : _attackerFateRemaining;
+                int remainingAfterSpend = isDefenderTurn ? _defenderLuckRemaining : _attackerLuckRemaining;
                 // Announce spending when it actually happens, once per turn, before its animation.
                 if (!spentThisTurn)
-                    _onAiThought?.Invoke(acting, AiThoughtCategory.FateSpendWorthIt, opposing?.Name);
+                    _onAiThought?.Invoke(acting, AiThoughtCategory.LuckSpendWorthIt, opposing?.Name);
                 spentThisTurn = true;
-                BattleDebugLog.Write($"[FateDuelDiag] {(isDefenderTurn ? "defender" : "attacker")} {hero.Name} spent Fate " +
+                BattleDebugLog.Write($"[LuckDuelDiag] {(isDefenderTurn ? "defender" : "attacker")} {hero.Name} spent Luck " +
                     $"(remaining={remainingAfterSpend}), rerolled slot {rerolledIndex} -> " +
                     $"{(isDefenderTurn ? _defenderTokens : _attackerTokens)[rerolledIndex]}");
 
-                _rerollAnimDone = isDefenderTurn ? defenderRow == null : attackerRow == null;
-                if (isDefenderTurn)
-                {
-                    defenderRow?.SetTokens(_defenderTokens, rerolledIndex, () => _rerollAnimDone = true);
-                    defenderRow?.SetFateDisplay(_defenderFateRemaining);
-                }
-                else
-                {
-                    attackerRow?.SetTokens(_attackerTokens, rerolledIndex, () => _rerollAnimDone = true);
-                    attackerRow?.SetFateDisplay(_attackerFateRemaining);
-                }
+                PlayRerollAnimation(isDefenderTurn, rerolledIndex);
                 // Wait for this reroll's own flip animation to land before deciding whether to
                 // keep going — matches RunHumanTurn's own reroll gate (see _rerollAnimDone's own
                 // comment): the AI shouldn't react to a die that isn't visibly done spinning yet.
@@ -309,8 +290,7 @@ namespace Game.UI
 
                 RefreshTacticTotals();
 
-                // Failed defensive rerolls still leave a decision while Fate remains.
-                if (!isDefenderTurn && !rerolledHit)
+                if (!AiLuckSpendPolicy.ContinuesAfterReroll(isDefenderTurn, rerolledHit))
                     break;
                 // Loop back — re-evaluate from scratch against the now-updated tokens before
                 // deciding whether another reroll is still worth it.
@@ -324,18 +304,17 @@ namespace Game.UI
             }
 
             if (couldSpend && !spentThisTurn)
-                _onAiThought?.Invoke(acting, AiThoughtCategory.FateSpendSkip, opposing?.Name);
-            _turnSpent = spentThisTurn;
+                _onAiThought?.Invoke(acting, AiThoughtCategory.LuckSpendSkip, opposing?.Name);
         }
 
-        private void OfferFateTutorial(BattleCombatantRowUI row, bool defender, bool canSpend)
+        private void OfferLuckTutorial(BattleCombatantRowUI row, bool defender, bool canSpend)
         {
             if (!canSpend || row?.TutorialSpendButton == null) return;
-            TutorialHintController.Offer(TutorialHintId.Fate, row.TutorialSpendButton.transform as RectTransform,
+            TutorialHintController.Offer(TutorialHintId.Luck, row.TutorialSpendButton.transform as RectTransform,
                 () => this != null && IsShowing && _awaitingHumanDecision && !_humanSpent && !_humanDeclined
                     && _defenderTurnActive == defender && !TacticInputBlocked && !RunsAutomatically && !TacticDragInProgress
                     && (_kind == ChallengeKind.ResearchProduction
-                        ? Game.Players.PlayerControlRules.IsDecidedHere(_rpHero?.Owner) && CanSpendResearchProductionFate()
+                        ? Game.Players.PlayerControlRules.IsDecidedHere(_rpHero?.Owner) && CanSpendResearchProductionLuck()
                         : Game.Players.PlayerControlRules.IsDecidedHere((defender ? _defender : _attacker)?.Owner)
                             && _challengeSession?.CanSpend(defender) == true)
                     && row != null && row.TutorialSpendButton != null && row.TutorialSpendButton.IsInteractable());
@@ -352,7 +331,7 @@ namespace Game.UI
             }
             if (!CommitPendingTactic()) return;
             // See RunHumanTurn's own OPEN log — the matching close, for the same diagnostics.
-            BattleDebugLog.Write($"[FateDuelDiag] Accept clicked for {(_defenderTurnActive ? "defender" : "attacker")} " +
+            BattleDebugLog.Write($"[LuckDuelDiag] Accept clicked for {(_defenderTurnActive ? "defender" : "attacker")} " +
                 $"{(_defenderTurnActive ? _defenderHero?.Name : _attackerHero?.Name)}");
             _humanDeclined = true;
             defenderRow?.SetSpendInteractable(false);
@@ -372,51 +351,42 @@ namespace Game.UI
                 ResolveDamage();
         }
 
-        private void OnDefenderSpend()
+        // Both rows' Spend buttons. Research/Production has its own transition (attacker row only,
+        // including its cancel-on-failure handling); the battle challenge spends through the session.
+        private void OnSpendClicked(bool defenderSide)
         {
-            if (!_awaitingHumanDecision || _humanSpent || _humanDeclined || !_defenderTurnActive || _defenderHero == null
-                || _challengeSession == null || TacticInputBlocked)
-                return;
-            if (!_challengeSession.TrySpend(true, out int rerolledIndex, out _))
-                return;
-            TutorialHintController.Complete(TutorialHintId.Fate);
-            SyncChallengePresentationState();
-            defenderRow?.SetSpendInteractable(false);
-            if (acceptButton != null)
-                acceptButton.interactable = false;
-            _rerollAnimDone = defenderRow == null;
-            defenderRow?.SetTokens(_defenderTokens, rerolledIndex, () => _rerollAnimDone = true);
-            defenderRow?.SetFateDisplay(_defenderFateRemaining);
-            _humanSpent = true;
-            BattleDebugLog.Write($"[FateDuelDiag] defender {_defenderHero.Name} (human) spent Fate " +
-                $"(remaining={_defenderFateRemaining}), rerolled slot {rerolledIndex} -> {_defenderTokens[rerolledIndex]}");
-        }
-
-        private void OnAttackerSpend()
-        {
-            if (!_awaitingHumanDecision || _humanSpent || _humanDeclined) return;
-            if (TacticInputBlocked) return;
+            if (!_awaitingHumanDecision || _humanSpent || _humanDeclined || TacticInputBlocked) return;
             if (_kind == ChallengeKind.ResearchProduction)
             {
-                OnResearchProductionSpend();
+                if (!defenderSide) OnResearchProductionSpend();
                 return;
             }
-            if (!_awaitingHumanDecision || _defenderTurnActive || _attackerHero == null
-                || _challengeSession == null)
+            UnitData hero = defenderSide ? _defenderHero : _attackerHero;
+            if (_defenderTurnActive != defenderSide || hero == null || _challengeSession == null)
                 return;
-            if (!_challengeSession.TrySpend(false, out int rerolledIndex, out _))
+            if (!_challengeSession.TrySpend(defenderSide, out int rerolledIndex, out _))
                 return;
-            TutorialHintController.Complete(TutorialHintId.Fate);
+            TutorialHintController.Complete(TutorialHintId.Luck);
             SyncChallengePresentationState();
-            attackerRow?.SetSpendInteractable(false);
+            (defenderSide ? defenderRow : attackerRow)?.SetSpendInteractable(false);
             if (acceptButton != null)
                 acceptButton.interactable = false;
-            _rerollAnimDone = attackerRow == null;
-            attackerRow?.SetTokens(_attackerTokens, rerolledIndex, () => _rerollAnimDone = true);
-            attackerRow?.SetFateDisplay(_attackerFateRemaining);
+            PlayRerollAnimation(defenderSide, rerolledIndex);
             _humanSpent = true;
-            BattleDebugLog.Write($"[FateDuelDiag] attacker {_attackerHero.Name} (human) spent Fate " +
-                $"(remaining={_attackerFateRemaining}), rerolled slot {rerolledIndex} -> {_attackerTokens[rerolledIndex]}");
+            BattleDebugLog.Write($"[LuckDuelDiag] {(defenderSide ? "defender" : "attacker")} {hero.Name} (human) spent Luck " +
+                $"(remaining={(defenderSide ? _defenderLuckRemaining : _attackerLuckRemaining)}), rerolled slot {rerolledIndex} -> " +
+                $"{(defenderSide ? _defenderTokens : _attackerTokens)[rerolledIndex]}");
+        }
+
+        // Flips only the rerolled token (a plain before/after diff cannot tell "rerolled to the
+        // same value" from "unchanged") and shows the remaining Luck; _rerollAnimDone turns true
+        // when the flip lands, or at once without a row.
+        private void PlayRerollAnimation(bool defenderSide, int rerolledIndex)
+        {
+            var row = defenderSide ? defenderRow : attackerRow;
+            _rerollAnimDone = row == null;
+            row?.SetTokens(defenderSide ? _defenderTokens : _attackerTokens, rerolledIndex, () => _rerollAnimDone = true);
+            row?.SetLuckDisplay(defenderSide ? _defenderLuckRemaining : _attackerLuckRemaining);
         }
 
         private void SyncChallengePresentationState()
@@ -425,29 +395,8 @@ namespace Game.UI
                 return;
             _attackerTokens = _challengeSession.AttackerTokens;
             _defenderTokens = _challengeSession.DefenderTokens;
-            _attackerFateRemaining = _challengeSession.AttackerFateRemaining;
-            _defenderFateRemaining = _challengeSession.DefenderFateRemaining;
-        }
-
-        // Rerolls the first still-missed die found (no per-die selection UI — matches the
-        // reference's single Spend button, not a click-a-die-to-target interaction).
-        // rerolledIndex (out): which slot actually got rerolled, so the caller can force THAT
-        // slot's flip animation regardless of whether the new value happens to match the old one
-        // (see BattleCombatantRowUI.SetTokens's own comment — a plain before/after value diff
-        // can't tell "unchanged" apart from "rerolled back to the same result").
-        private static bool RerollOneMiss(ref bool[] tokens, out int rerolledIndex)
-        {
-            rerolledIndex = -1;
-            if (tokens == null)
-                return false;
-            for (int i = 0; i < tokens.Length; i++)
-                if (!tokens[i])
-                {
-                    tokens[i] = ChallengeResolver.RollTokens(1)[0];
-                    rerolledIndex = i;
-                    return true;
-                }
-            return false;
+            _attackerLuckRemaining = _challengeSession.AttackerLuckRemaining;
+            _defenderLuckRemaining = _challengeSession.DefenderLuckRemaining;
         }
     }
 }

@@ -38,7 +38,7 @@ namespace Game.Combat
     // Geometry/target selection live outside this class; one armed exchange must be identical.
     public static class BattleSimulationKernel
     {
-        // Exact expectation of ONE exchange, without Fate or geometry. Production uses this
+        // Exact expectation of ONE exchange, without Luck or geometry. Production uses this
         // bounded projection; full battle decisions still use WorthIt. The difference of the
         // two fair tokens pools is Binomial(attack + defense, .5) - defense.
         public static float ExpectedExchangeDamage(int attack, int defense,
@@ -160,7 +160,7 @@ namespace Game.Combat
 
         public static BattleSimExchangeOutcome ResolveExchange(int attackPool, int defensePool,
             IEnumerable<string> attackerAbilities, IReadOnlyCollection<UnitTypeTag> defenderTypeTags,
-            IEnumerable<string> defenderAbilities, ref int attackerFate, ref int defenderFate,
+            IEnumerable<string> defenderAbilities, ref int attackerLuck, ref int defenderLuck,
             int defenderHp, AbilityMagnitudes magnitudes, System.Random rng,
             bool defenderIsRetreating = false)
         {
@@ -174,12 +174,13 @@ namespace Game.Combat
             bool[] attackTokens = RollInto(ref _attackBuffers, Mathf.Max(0, attackPool), rng);
             bool[] defenseTokens = RollInto(ref _defenseBuffers, Mathf.Max(0, defensePool), rng);
 
-            ResolveFateDuel(attackTokens, defenseTokens, attackerAbilities, defenderTypeTags,
-                defenderAbilities, ref attackerFate, ref defenderFate, defenderHp,
-                magnitudes, rng, defenderIsRetreating, isCaptureKill: false);
+            // defenderHp and defenderIsRetreating stay in this entry point for its callers; the
+            // Luck policy does not read them.
+            ResolveLuckDuel(attackTokens, defenseTokens, attackerAbilities, defenderTypeTags,
+                defenderAbilities, ref attackerLuck, ref defenderLuck, magnitudes, rng, isCaptureKill: false);
 
-            int attackerSuccesses = CountHits(attackTokens);
-            int defenderSuccesses = CountHits(defenseTokens);
+            int attackerSuccesses = ChallengeResolver.CountHits(attackTokens);
+            int defenderSuccesses = ChallengeResolver.CountHits(defenseTokens);
             int damage = ChallengeResult.ApplyAbilityModifiers(
                 Math.Max(0, attackerSuccesses - defenderSuccesses),
                 attackerAbilities, defenderTypeTags, defenderAbilities, magnitudes);
@@ -201,45 +202,33 @@ namespace Game.Combat
             return tokens;
         }
 
-        private static int CountHits(bool[] tokens)
-        {
-            int hits = 0;
-            for (int i = 0; i < tokens.Length; i++)
-                if (tokens[i]) hits++;
-            return hits;
-        }
-
         public static CaptureKillOutcome ResolveCaptureKill(int hunterPool, int heroPool,
-            ref int hunterFate, ref int heroFate, System.Random rng)
+            ref int hunterLuck, ref int heroLuck, System.Random rng)
         {
             if (rng == null)
                 throw new ArgumentNullException(nameof(rng));
             bool[] hunterTokens = RollTokens(hunterPool, rng);
             bool[] heroTokens = RollTokens(heroPool, rng);
-            ResolveFateDuel(hunterTokens, heroTokens, null, null, null,
-                ref hunterFate, ref heroFate, int.MaxValue, AbilityMagnitudes.Default,
-                rng, defenderIsRetreating: false, isCaptureKill: true);
+            ResolveLuckDuel(hunterTokens, heroTokens, null, null, null,
+                ref hunterLuck, ref heroLuck, AbilityMagnitudes.Default, rng, isCaptureKill: true);
             return BattleRules.ResolveCaptureKill(hunterTokens, heroTokens);
         }
 
-        private static void ResolveFateDuel(bool[] attackTokens, bool[] defenseTokens,
+        private static void ResolveLuckDuel(bool[] attackTokens, bool[] defenseTokens,
             IEnumerable<string> attackerAbilities, IReadOnlyCollection<UnitTypeTag> defenderTypeTags,
-            IEnumerable<string> defenderAbilities, ref int attackerFate, ref int defenderFate,
-            int defenderHp, AbilityMagnitudes magnitudes, System.Random rng,
-            bool defenderIsRetreating, bool isCaptureKill)
+            IEnumerable<string> defenderAbilities, ref int attackerLuck, ref int defenderLuck,
+            AbilityMagnitudes magnitudes, System.Random rng, bool isCaptureKill)
         {
-            if (attackerFate > 0 || defenderFate > 0)
+            if (attackerLuck > 0 || defenderLuck > 0)
             {
-                var order = new FateDuelOrder();
+                var order = new ChallengeDecisionOrder();
                 while (order.TryNext(out bool defenderTurn))
                 {
                     bool spent = defenderTurn
-                        ? RunFateTurn(attackTokens, defenseTokens, defenseTokens, true, ref defenderFate,
-                            attackerAbilities, defenderTypeTags, defenderAbilities, defenderHp,
-                            magnitudes, rng, defenderIsRetreating, isCaptureKill)
-                        : RunFateTurn(attackTokens, defenseTokens, attackTokens, false, ref attackerFate,
-                            attackerAbilities, defenderTypeTags, defenderAbilities, defenderHp,
-                            magnitudes, rng, false, isCaptureKill);
+                        ? RunLuckTurn(attackTokens, defenseTokens, defenseTokens, true, ref defenderLuck,
+                            attackerAbilities, defenderTypeTags, defenderAbilities, magnitudes, rng, isCaptureKill)
+                        : RunLuckTurn(attackTokens, defenseTokens, attackTokens, false, ref attackerLuck,
+                            attackerAbilities, defenderTypeTags, defenderAbilities, magnitudes, rng, isCaptureKill);
                     order.Report(spent);
                 }
             }
@@ -362,25 +351,23 @@ namespace Game.Combat
             return tokens;
         }
 
-        private static bool RunFateTurn(bool[] attackerTokens, bool[] defenderTokens, bool[] ownTokens,
-            bool isDefender, ref int fate, IEnumerable<string> attackerAbilities,
+        private static bool RunLuckTurn(bool[] attackerTokens, bool[] defenderTokens, bool[] ownTokens,
+            bool isDefender, ref int luck, IEnumerable<string> attackerAbilities,
             IReadOnlyCollection<UnitTypeTag> defenderTypeTags, IEnumerable<string> defenderAbilities,
-            int defenderHp, AbilityMagnitudes magnitudes, System.Random rng, bool defenderIsRetreating,
-            bool isCaptureKill)
+            AbilityMagnitudes magnitudes, System.Random rng, bool isCaptureKill)
         {
             bool spent = false;
-            while (fate > 0 && FateDuelAi.ShouldSpendFate(
-                       attackerTokens, defenderTokens, fate, isDefender,
-                       attackerAbilities, defenderTypeTags, defenderAbilities, magnitudes,
-                       defenderIsRetreating, defenderHp, isCaptureKill))
+            while (luck > 0 && AiLuckSpendPolicy.ShouldSpendLuck(
+                       attackerTokens, defenderTokens, luck, isDefender,
+                       attackerAbilities, defenderTypeTags, defenderAbilities, magnitudes, isCaptureKill))
             {
-                int miss = Array.IndexOf(ownTokens, false);
+                int miss = ChallengeResolver.FirstMiss(ownTokens);
                 if (miss < 0)
                     break;
                 ownTokens[miss] = rng.NextDouble() < 0.5d;
-                fate--;
+                luck--;
                 spent = true;
-                if (!isDefender && !ownTokens[miss])
+                if (!AiLuckSpendPolicy.ContinuesAfterReroll(isDefender, ownTokens[miss]))
                     break;
             }
             return spent;

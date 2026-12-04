@@ -48,10 +48,10 @@ namespace Game.UI
                         onHit?.Invoke(target, application);
                         resolved = true;
                     }
-                    int defensePool = (defender.IsHero ? defender.FateMax : defender.Defense) + defense.TotalBonus;
+                    int defensePool = (defender.IsHero ? defender.LuckMax : defender.Defense) + defense.TotalBonus;
                     using var challenge = new BattleChallengeSession(BattleChallengeMode.GroundCombat,
                         attack.Actor, defender, ExplosionAttack.AttackTokens, defensePool,
-                        attackerHero?.Fate ?? 0, defenderHero?.Fate ?? 0, magnitudes,
+                        attackerHero?.LuckCurrent ?? 0, defenderHero?.LuckCurrent ?? 0, magnitudes,
                         rollTokens: battle != null ? (Func<int, bool[]>)battle.RollChallengeTokens
                             : n => BattleSimulationKernel.RollTokens(n, AviationCombatPresenter.HeadlessRng),
                         tacticsCritical: tacticsCritical);

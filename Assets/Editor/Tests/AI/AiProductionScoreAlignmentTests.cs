@@ -17,7 +17,7 @@ namespace Game.EditorTests
     public class AiProductionScoreAlignmentTests
     {
         // Real catalog costs, effects, hosts and opponents. Defensive outputs need a threat
-        // they can actually counter; Fate must improve the ordinary READY score, not bypass it.
+        // they can actually counter; Luck must improve the ordinary READY score, not bypass it.
         [TestCase("IronConcord", "concord.card.vector-vance", "hyper-regeneration", "concord.card.light-infantry", "ashen.card.deadeye", false)]
         [TestCase("IronConcord", "concord.card.vector-vance", "enhanced-senses", "concord.card.light-infantry", "ashen.card.deadeye", false)]
         [TestCase("IronConcord", "concord.card.vector-vance", "wanderer-strain", "concord.card.atlas", "ashen.card.ash-runner", false)]
@@ -78,7 +78,7 @@ namespace Game.EditorTests
                 Assert.That(plan.DeferredAttachmentAp, Is.EqualTo(output.activationApCost));
                 return StrategicCardEvaluator.ScoreGeneratedEquipmentUpgrade(op, plan, snapshot, player, null, null);
             }
-            Assert.That(output.fate, Is.EqualTo(5));
+            Assert.That(output.luck, Is.EqualTo(5));
             Assert.That(EquipmentSystem.FitsHost(genome, heroDef, out _), Is.True);
             Assert.That(EquipmentSystem.FitsHost(output, recipient.Definition, out _), Is.True);
             var before = Source();
@@ -88,26 +88,26 @@ namespace Game.EditorTests
             float scoreBefore = Score(before);
             EquipmentSystem.ApplyAttachments(hero, null, genome);
             Assert.That(DevelopmentAdmission.OperatorForecastFacts(snapshot, player), Is.Not.EqualTo(keyBefore),
-                "The operator's live Fate invalidates the forecast even before sources are rebuilt");
+                "The operator's live Luck invalidates the forecast even before sources are rebuilt");
             var after = Source();
             snapshot.Development.ForecastSources = new[] { after };
             float scoreAfter = Score(after);
             TestContext.WriteLine($"{faction}/{slug} -> {recipient.Definition.displayName} vs {enemy.displayName}: "
-                + $"Fate {heroDef.fate}->{hero.Fate}, p {before.SuccessChance:R}->{after.SuccessChance:R}, "
+                + $"Luck {heroDef.luck}->{hero.LuckCurrent}, p {before.SuccessChance:R}->{after.SuccessChance:R}, "
                 + $"score {scoreBefore:R}->{scoreAfter:R}");
-            Assert.That(hero.Fate, Is.EqualTo(heroDef.fate + 2));
+            Assert.That(hero.LuckCurrent, Is.EqualTo(heroDef.luck + 2));
             Assert.That(after.SuccessChance, Is.GreaterThan(before.SuccessChance));
             Assert.That(scoreAfter, Is.GreaterThan(scoreBefore));
             if (mustCrossMargin)
                 Assert.That(scoreBefore, Is.LessThanOrEqualTo(AiConfigV2.devEvMargin),
-                    "This witness must require the Fate upgrade to cross the investment margin");
+                    "This witness must require the Luck upgrade to cross the investment margin");
             Assert.That(scoreAfter, Is.GreaterThan(AiConfigV2.devEvMargin),
-                "A useful authored difficulty-five output must pass the real READY investment margin after +2 Fate");
+                "A useful authored difficulty-five output must pass the real READY investment margin after +2 Luck");
             Assert.That(DevelopmentAdmission.RecipientVerdictKey(snapshot, Array.Empty<MissionIntent>(), player, null),
                 Is.Not.EqualTo(verdictBefore));
             foreach (ResourceType type in ResourceBundle.All)
                 Assert.That(snapshot.Economy.SpendableStockpile.Get(type), Is.EqualTo(stock.Get(type)),
-                    "Scoring and Fate projection never spend bank resources");
+                    "Scoring and Luck projection never spend bank resources");
             Assert.That(recipient.Mutator, Is.Null, "Scoring must not install the future output");
             recipient.Mutator = output;
             Assert.That(EquipmentSystem.CanAttachPreview(output, recipient, out _), Is.False);

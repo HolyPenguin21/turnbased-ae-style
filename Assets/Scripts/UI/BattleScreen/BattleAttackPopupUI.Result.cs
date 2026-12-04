@@ -283,7 +283,7 @@ namespace Game.UI
             // may open a replacement popup synchronously; it owns its own callbacks and session.
             var kind = _kind;
             var roll = _challengeSession != null ? _challengeSession.ToRollResult()
-                : new BattleChallengeRollResult(_attackerTokens, _defenderTokens, _attackerFateRemaining, _defenderFateRemaining);
+                : new BattleChallengeRollResult(_attackerTokens, _defenderTokens, _attackerLuckRemaining, _defenderLuckRemaining);
             var resolved = _onResolved;
             var captured = _onCaptureKillResolved;
             var announced = _onAnnouncementAcknowledged;

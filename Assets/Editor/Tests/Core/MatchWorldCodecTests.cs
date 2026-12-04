@@ -72,7 +72,7 @@ namespace Game.EditorTests
         }
         [Test] public void JsonRoundTripRetainsRawMovementCarrierGraphAndAttachmentAccounting()
         {
-            var body = new UnitData { Owner = human, Attack = 17, MoveMax = 3, HitPointsMax = 10, HitPointsCurrent = 7, FateMax = 4, Fate = 2,
+            var body = new UnitData { Owner = human, Attack = 17, MoveMax = 3, HitPointsMax = 10, HitPointsCurrent = 7, LuckMax = 4, LuckCurrent = 2,
                 CombatRecord = new UnitCombatRecord { BattlesSurvived = 3, DamageDealt = 11, DamageTaken = 6, Kills = 2 } };
             var carrier = new UnitData { Owner = human, MoveMax = 10, AirfieldCapacity = 4 };
             var army = new ArmyData { Owner = human }; army.Members.Add(carrier); army.Members.Add(body);

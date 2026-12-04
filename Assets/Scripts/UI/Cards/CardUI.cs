@@ -25,10 +25,10 @@ namespace Game.UI
         // own dedicated field per stat, since only 5 numbers are ever shown at once and which
         // stat occupies which slot is a deliberate, fixed mapping (see the user's own spec):
         //   AttackBadge slot: Attack (Unit) / Command Rating (Hero) / Level (Base)
-        //   DefenseBadge slot: Defense (Unit) / Fate (Hero) / Defense (Base)
+        //   DefenseBadge slot: Defense (Unit) / Luck (Hero) / Defense (Base)
         //   HpBadge slot: HP, current/max (all three — Base uses Structure Points as its HP)
         //   MoveBadge slot: Move (Unit) / Move (Hero) / "-" (Base)
-        //   RangeBadge slot: Range (Unit) / Initiative (Hero) / Fate (Base)
+        //   RangeBadge slot: Range (Unit) / Initiative (Hero) / Luck (Base)
         // A card still sitting in hand hasn't been spawned yet, so "current" HP/Structure and
         // Base Level are shown as their eventual starting values (max/max, Level 1) rather than
         // tracking anything real — see ArmyUnitCardUI/BaseSlotCardUI for the versions of this
@@ -286,7 +286,7 @@ namespace Game.UI
             {
                 case CardType.Hero:
                     slot1 = definition.commandRating;
-                    slot2 = definition.fate;
+                    slot2 = definition.luck;
                     hp = definition.hitPoints;
                     slot4 = definition.moveMax;
                     slot5 = definition.initiative;
@@ -297,7 +297,7 @@ namespace Game.UI
                     slot2 = definition.defenseRating;
                     hp = definition.hitPoints;
                     slot4 = 0; // no stat here for a Base/Facility — shown as "-" below
-                    slot5 = definition.fate;
+                    slot5 = definition.luck;
                     break;
                 default: // Unit
                     slot1 = definition.attack;
@@ -341,7 +341,7 @@ namespace Game.UI
             var state = EquipmentSystem.Project(Data).Stats;
             bool hero = cardType == CardType.Hero;
             slot1 = state[hero ? EquipmentStat.CommandRating : EquipmentStat.Attack];
-            slot2 = state[hero ? EquipmentStat.Fate : EquipmentStat.Defense];
+            slot2 = state[hero ? EquipmentStat.Luck : EquipmentStat.Defense];
             hp = state[EquipmentStat.HitPoints];
             slot4 = state[EquipmentStat.MoveMax];
             slot5 = state[hero ? EquipmentStat.Initiative : EquipmentStat.Range];

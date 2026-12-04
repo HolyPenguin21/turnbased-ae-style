@@ -11,9 +11,9 @@ namespace Game.EditorTests
     // an army only through its CommandRating slots, filled by bodies whose power sums.
     public class AiHeroPowerTests
     {
-        private static CardDefinition Hero(int command, int fate = 5) => new CardDefinition
+        private static CardDefinition Hero(int command, int luck = 5) => new CardDefinition
         {
-            cardType = CardType.Hero, hitPoints = 6, initiative = 2, fate = fate,
+            cardType = CardType.Hero, hitPoints = 6, initiative = 2, luck = luck,
             commandRating = command, unitTypeTags = new List<UnitTypeTag> { UnitTypeTag.Hero },
         };
 
@@ -64,10 +64,10 @@ namespace Game.EditorTests
         [Test]
         public void Peak_IsTheBestCommandersSlotsFilledWithBodies()
         {
-            var pool = new List<AiPower.PowerUnit> { AiPower.ToPowerUnit(Hero(3, fate: 9)) };
+            var pool = new List<AiPower.PowerUnit> { AiPower.ToPowerUnit(Hero(3, luck: 9)) };
             for (int i = 0; i < 5; i++)
                 pool.Add(AiPower.ToPowerUnit(Infantry()));
-            // Three slots: the hero (no power) + two bodies — never the hero's Fate.
+            // Three slots: the hero (no power) + two bodies — never the hero's Luck.
             var twoBodies = new List<AiPower.PowerUnit>
                 { AiPower.ToPowerUnit(Infantry()), AiPower.ToPowerUnit(Infantry()) };
             Assert.That(AiPower.TotalMilitaryPotential(pool),
@@ -174,7 +174,7 @@ namespace Game.EditorTests
         {
             var body = new WorthIt.DefenderProfile(1f, false, null, 3f, 4f, 1);
             var hero = new WorthIt.DefenderProfile(0f, false, null, 0f, 6f, 2,
-                isGroundCombatant: false, isHero: true, fateMax: 5);
+                isGroundCombatant: false, isHero: true, luckMax: 5);
             Assert.That(AiPower.EffectiveArmyPowerFromProfiles(new[] { body, hero }),
                 Is.EqualTo(AiPower.EffectiveArmyPowerFromProfiles(new[] { body })).Within(0.001f));
         }

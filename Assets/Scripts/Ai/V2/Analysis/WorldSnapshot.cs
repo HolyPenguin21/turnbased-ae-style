@@ -84,7 +84,7 @@ namespace Game.Ai.V2
         public ResearchProductionMode Mode;
         public bool HasHero;
         public bool Contested;          // enemy on the hex — execution-blocked this turn only
-        public int HeroFate;
+        public int HeroLuckCurrent;
         public int HeroCommandRating;
     }
 
@@ -245,7 +245,7 @@ namespace Game.Ai.V2
         // cap (that is Capacity, set by the commander). CombatOpportunityAnalyzer sizes an
         // assemblable roster with it. Own armies only.
         public int BestHeroCommandRating;
-        // The army's commander (ArmyData.Commander) — its initiative bonus and battle Fate for
+        // The army's commander (ArmyData.Commander) — its initiative bonus and battle Luck for
         // WorthIt. Own armies: read live; an enemy contact: as observed (AiMapMemory). Default
         // when the army has no (visible) hero.
         public WorthIt.SideCommander Commander;

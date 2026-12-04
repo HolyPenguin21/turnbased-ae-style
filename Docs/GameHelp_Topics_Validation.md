@@ -98,7 +98,7 @@
 | `battle-rounds` | Раунды боя, инициатива и ходы юнитов | Battle rounds, initiative and unit turns |
 | `battle-movement` | Перемещение в бою и дальность атаки | Battle movement and attack range |
 | `challenges` | Жетоны проверок, успехи и ничьи | Challenge tokens, successes and ties |
-| `fate` | Очки судьбы, перебросы и поединок судьбы | Fate points, rerolls and the Fate duel |
+| `fate` | Очки удачи, перебросы и поединок удачи | Luck points, rerolls and the Luck duel |
 | `damage` | Атака, защита, урон и здоровье | Attack, defence, damage and hit points |
 | `building-defence` | Защита зданий и Disruption | Building defence and Disruption |
 | `reactions` | Прикрытие союзников и контратаки | Bodyguard and counterattacks |

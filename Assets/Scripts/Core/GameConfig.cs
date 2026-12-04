@@ -146,15 +146,16 @@ namespace Game.Core
 
         // A hero-built resource site has no CardDefinition of its own to source stats from
         // (unlike a citadel/card-built Base, which now reads its own card's hitPoints/
-        // defenseRating/fate — see CitadelSetupController.SpawnCitadelMarker/
+        // defenseRating/luck — see CitadelSetupController.SpawnCitadelMarker/
         // HexSelectionController.SpawnBuilding) — these are its baseline instead. See
         // TryBuildExtractionFacility. StructurePoints and Defense are both live (repair, and
         // Defense folds into a defending army's combat roll — see BattleContactPopupUI's
-        // buildingDefMod); Fate isn't consumed by anything yet, same as
-        // BuildingData.Fate's own general status.
+        // buildingDefMod); Luck isn't consumed by anything yet, same as
+        // BuildingData.Luck's own general status.
         public int resourceSiteStructurePoints = 6;
         public int resourceSiteDefense = 2;
-        public int resourceSiteFate = 1;
+        [UnityEngine.Serialization.FormerlySerializedAs("resourceSiteFate")]
+        public int resourceSiteLuck = 1;
 
         [Header("Abilities")]
         // Abbreviations, titles and descriptions for every ability tag (see UnitAbilityCatalog).
@@ -273,7 +274,7 @@ namespace Game.Core
         int IVisionRules.BuildingVisionRadius => buildingVisionRadius;
         int IExtractionSiteRules.ResourceSiteStructurePoints => resourceSiteStructurePoints;
         int IExtractionSiteRules.ResourceSiteDefense => resourceSiteDefense;
-        int IExtractionSiteRules.ResourceSiteFate => resourceSiteFate;
+        int IExtractionSiteRules.ResourceSiteLuck => resourceSiteLuck;
         int ICitadelPlacementRules.MaxEdgeDistance => maxEdgeDistance;
         int ICitadelPlacementRules.MinCityRuinsDistance => minCityRuinsDistance;
         int ICitadelPlacementRules.CornerExclusionRadius => cornerExclusionRadius;

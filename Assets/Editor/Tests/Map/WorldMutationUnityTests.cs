@@ -382,7 +382,7 @@ namespace Game.EditorTests
         [Test] public void StartingCitadelUsesAuthoredBaseStatsAndKeepsItsSetupIdentity()
         {
             var definition = BaseCard(); definition.displayName = "Authored base"; definition.hitPoints = 9;
-            definition.defenseRating = 4; definition.fate = 2; definition.airfieldCapacity = 7;
+            definition.defenseRating = 4; definition.luck = 2; definition.airfieldCapacity = 7;
             catalog.cards.Add(definition); catalog.citadelPrefab = config.baseMarkerPrefab;
             var setup = scene.AddComponent<CitadelSetupController>();
             Bind(setup, "map", selection.Map); Bind(setup, "startingDeckCatalog", decks); Bind(setup, "gameConfig", config);
@@ -393,7 +393,7 @@ namespace Game.EditorTests
             foreach (var building in new[] { citadel, played })
             {
                 Assert.That(building.StructurePointsMax, Is.EqualTo(9)); Assert.That(building.StructurePointsCurrent, Is.EqualTo(9));
-                Assert.That(building.Defense, Is.EqualTo(4)); Assert.That(building.Fate, Is.EqualTo(2));
+                Assert.That(building.Defense, Is.EqualTo(4)); Assert.That(building.LuckCurrent, Is.EqualTo(2));
                 Assert.That(building.AirfieldCapacity, Is.EqualTo(7)); Assert.That(building.IsBase, Is.True);
                 Assert.That(building.HasAbility(UnitAbilities.Barracks), Is.True);
             }

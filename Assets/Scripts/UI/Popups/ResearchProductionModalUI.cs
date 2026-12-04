@@ -356,7 +356,7 @@ namespace Game.UI
             var sb = new StringBuilder();
             sb.AppendLine(hero.Name);
             sb.AppendLine($"Command Rating: {hero.CommandRating}");
-            sb.AppendLine($"Fate: {hero.Fate}");
+            sb.AppendLine($"Luck: {hero.LuckCurrent}");
             string abilities = gameConfig != null ? gameConfig.FormatAbilitiesDetailed(hero.Abilities) : null;
             if (!string.IsNullOrEmpty(abilities))
                 sb.Append(abilities);
@@ -381,7 +381,7 @@ namespace Game.UI
             {
                 case CardType.Hero:
                     sb.AppendLine($"Command Rating {card.commandRating}");
-                    sb.AppendLine($"Fate {card.fate}");
+                    sb.AppendLine($"Luck {card.luck}");
                     sb.AppendLine($"Attack {card.attack}");
                     sb.AppendLine($"Defense {card.defenseRating}");
                     sb.AppendLine($"Range {card.range}");

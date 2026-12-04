@@ -5,12 +5,13 @@ using Game.Styles;
 using Game.Units;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 namespace Game.UI
 {
     // One side's row in BattleAttackPopupUI's Roll state — faction logo, the acting/defending
-    // unit's name and HP, that SIDE's Fate (from its hero, if any — Fate is a shared per-side
+    // unit's name and HP, that SIDE's Luck (from its hero, if any — Luck is a shared per-side
     // resource the hero contributes, per the manual, not something the attacking/defending unit
     // card itself needs to be a hero to use) + a Spend button, and a tokens-slot strip. Tokens slots
     // are TokenSlotUI (see its own comment) — same shared component/sprites as TokenRowUI's turn-
@@ -21,9 +22,9 @@ namespace Game.UI
         [SerializeField] private TMP_Text nameText;
         [SerializeField] private TMP_Text hpText;
         // Hidden entirely when this side has no hero (see Setup) — matches the reference, where
-        // the side without a hero shows no Fate/Spend at all, not just a greyed-out zero.
-        [SerializeField] private GameObject fateRoot;
-        [SerializeField] private TMP_Text fateText;
+        // the side without a hero shows no Luck/Spend at all, not just a greyed-out zero.
+        [SerializeField, FormerlySerializedAs("fateRoot")] private GameObject luckRoot;
+        [SerializeField, FormerlySerializedAs("fateText")] private TMP_Text luckText;
         [SerializeField] private Button spendButton;
         [SerializeField] private Transform tokenContainer;
         [SerializeField] private TokenSlotUI tokenSlotPrefab;
@@ -36,10 +37,10 @@ namespace Game.UI
         [SerializeField] private TMP_Text tokenCountText;
 
         private readonly List<TokenSlotUI> _tokenSlots = new List<TokenSlotUI>();
-        private readonly List<TokenSlotUI> _fatePreviewSlots = new List<TokenSlotUI>();
-        // Last tokens array SetTokens was actually given — a Fate-spend reroll calls SetTokens again
-        // with the SAME length array, only one entry actually changed (see BattleAttackPopupUI.
-        // RerollOneMiss). Diffed against this so only that one slot replays its roll animation
+        private readonly List<TokenSlotUI> _luckPreviewSlots = new List<TokenSlotUI>();
+        // Last tokens array SetTokens was actually given — a Luck reroll calls SetTokens again
+        // with the SAME length array, only one entry actually changed (see BattleChallengeSession.
+        // TrySpend). Diffed against this so only that one slot replays its roll animation
         // instead of the whole row spinning again on every single Spend click.
         private bool[] _lastTokens;
         private UnitData _sideHero;
@@ -77,7 +78,7 @@ namespace Game.UI
         public void Setup(UnitData unit, UnitData sideHero, Sprite factionLogo)
         {
             CancelPendingRolls();
-            ClearFatePreview();
+            ClearLuckPreview();
             _sideHero = sideHero;
 
             if (logoImage != null)
@@ -102,9 +103,9 @@ namespace Game.UI
             if (hpText != null)
                 hpText.text = unit != null ? $"HP: {unit.HitPointsCurrent}/{unit.HitPointsMax}" : string.Empty;
 
-            if (fateRoot != null)
-                fateRoot.SetActive(sideHero != null);
-            RefreshFate();
+            if (luckRoot != null)
+                luckRoot.SetActive(sideHero != null);
+            RefreshLuck();
 
             UIUtility.DestroyAndClear(_tokenSlots);
             _lastTokens = null;
@@ -144,24 +145,17 @@ namespace Game.UI
             tokenCountText.text = $"{string.Join(" + ", parts)}, Tokens: {count}";
         }
 
-        private void RefreshFate()
+        private void RefreshLuck()
         {
-            if (fateText != null)
-                fateText.text = _sideHero != null ? $"FATE: {_sideHero.Fate}" : string.Empty;
+            if (luckText != null)
+                luckText.text = _sideHero != null ? $"LUCK: {_sideHero.LuckCurrent}" : string.Empty;
         }
 
-        // Called by BattleAttackPopupUI right after a Fate spend actually rerolls a die — the
-        // hero's own Fate has already been decremented by then, this just repaints the number.
-        public void OnFateSpent()
+        // Challenge sessions own local Luck counters, including temporary R/P Luck.
+        public void SetLuckDisplay(int luck)
         {
-            RefreshFate();
-        }
-
-        // Challenge sessions own local Fate counters, including temporary R/P Fate.
-        public void SetFateDisplay(int fate)
-        {
-            if (fateText != null)
-                fateText.text = _sideHero != null ? $"FATE: {Mathf.Max(0, fate)}" : string.Empty;
+            if (luckText != null)
+                luckText.text = _sideHero != null ? $"LUCK: {Mathf.Max(0, luck)}" : string.Empty;
         }
 
         public void SetSpendInteractable(bool interactable)
@@ -171,12 +165,12 @@ namespace Game.UI
         }
 
         // First roll (or the slot count otherwise changed) rebuilds the strip from scratch and
-        // spins every slot. A reroll (see BattleAttackPopupUI.RerollOneMiss) calls this again
+        // spins every slot. A reroll (see BattleChallengeSession.TrySpend) calls this again
         // with the SAME-length array where only the rerolled die actually changed — those
         // existing slots are reused and only the changed one plays its roll animation, so
-        // spending Fate doesn't re-spin tokens that already settled.
+        // spending Luck doesn't re-spin tokens that already settled.
         //
-        // rerolledIndex (optional): the slot Fate was JUST spent on, if any — a plain by-value
+        // rerolledIndex (optional): the slot Luck was JUST spent on, if any — a plain by-value
         // diff (below) misses a reroll that lands on the SAME hit/miss result as before (still a
         // miss, just a different miss), which used to skip the flip animation entirely even
         // though a real reroll happened (see the user's own report). Forces that one slot to
@@ -184,8 +178,8 @@ namespace Game.UI
         // onComplete (optional): fired once every slot THIS call touched has finished flipping
         // (immediately, if none needed to animate) — same moment the success count itself is
         // revealed (see ShowResults above). BattleAttackPopupUI waits on this both for the
-        // initial roll (RunRollAndDuel, before opening the Fate duel/enabling Spend) and for
-        // every later Fate-spend reroll (RunHumanTurn/RunAiTurn's own _rerollAnimDone wait), so
+        // initial roll (RunRollAndDuel, before opening the Luck duel/enabling Spend) and for
+        // every later Luck-spend reroll (RunHumanTurn/RunAiTurn's own _rerollAnimDone wait), so
         // nothing becomes available to click, and no side reacts, before the tokens have actually
         // landed (per the user's own request, 2026-08-24).
         // --- Research/Production Challenge helpers (see BattleAttackPopupUI.BeginResearchProduction) ---
@@ -193,11 +187,11 @@ namespace Game.UI
         // Capture Kill / Aviation.
 
         // A Research/Production DEFENDER is a card, not a UnitData — just a name + logo, no HP,
-        // no Fate row, no Spend button. Follow with SetFixedSuccesses.
+        // no Luck row, no Spend button. Follow with SetFixedSuccesses.
         public void SetupCardDefender(string displayName, Sprite factionLogo)
         {
             CancelPendingRolls();
-            ClearFatePreview();
+            ClearLuckPreview();
             _sideHero = null;
             if (logoImage != null)
             {
@@ -211,8 +205,8 @@ namespace Game.UI
             }
             if (hpText != null)
                 hpText.text = string.Empty;
-            if (fateRoot != null)
-                fateRoot.SetActive(false);
+            if (luckRoot != null)
+                luckRoot.SetActive(false);
             if (spendButton != null)
                 spendButton.interactable = false;
             UIUtility.DestroyAndClear(_tokenSlots);
@@ -223,13 +217,13 @@ namespace Game.UI
                 tokenCountText.text = string.Empty;
         }
 
-        // The card defender's fixed defence: CardDefinition.fate guaranteed successes, shown at
+        // The card defender's fixed defence: CardDefinition.luck guaranteed successes, shown at
         // full immediately with NO roll animation (a card doesn't roll its own defence). Rebuilds
         // the strip like SetTokens's count-changed branch, but every slot lands on hit via
         // TokenSlotUI.SetImmediate.
         public void SetFixedSuccesses(int count)
         {
-            ClearFatePreview();
+            ClearLuckPreview();
             count = Mathf.Max(0, count);
             UIUtility.DestroyAndClear(_tokenSlots);
             if (tokenContainer != null && tokenSlotPrefab != null)
@@ -253,8 +247,8 @@ namespace Game.UI
                 tokenCountText.text = $"Defense: {count}";
         }
 
-        // The R/P Fate-overflow rule: when every existing attacker die is already a hit but the
-        // success count is still below target, a spent Fate ADDS a die instead of rerolling one.
+        // The R/P Luck-overflow rule: when every existing attacker die is already a hit but the
+        // success count is still below target, a spent Luck ADDS a die instead of rerolling one.
         // Appends exactly one new slot, rolls only it, leaves every existing slot untouched, then
         // refreshes _lastTokens / the success counter. onComplete fires when the new die lands.
         public void AppendToken(bool hit, System.Action onComplete = null)
@@ -274,10 +268,10 @@ namespace Game.UI
             }
 
             TokenSlotUI slot;
-            if (_fatePreviewSlots.Count > 0)
+            if (_luckPreviewSlots.Count > 0)
             {
-                slot = _fatePreviewSlots[0];
-                _fatePreviewSlots.RemoveAt(0);
+                slot = _luckPreviewSlots[0];
+                _luckPreviewSlots.RemoveAt(0);
             }
             else
             {
@@ -302,50 +296,44 @@ namespace Game.UI
             {
                 if (version != _presentationVersion) return;
                 if (successText != null)
-                {
-                    int successes = 0;
-                    foreach (bool h in _lastTokens)
-                        if (h) successes++;
-                    successText.text = successes.ToString();
-                }
+                    successText.text = Game.Combat.ChallengeResolver.CountHits(_lastTokens).ToString();
                 onComplete?.Invoke();
             }
-            slot.PlayRoll(hit, 0, 1, TokenSlotUI.FateRerollDuration, Done);
+            slot.PlayRoll(hit, 0, 1, TokenSlotUI.LuckRerollDuration, Done);
         }
 
-        public void SetFatePreview(int fate)
+        public void SetLuckPreview(int luck)
         {
-            int count = ResearchProductionSystem.FatePreviewCount(_lastTokens, fate);
-            while (_fatePreviewSlots.Count > count)
+            int count = ResearchProductionSystem.CountLuckPreviewSlots(_lastTokens, luck);
+            while (_luckPreviewSlots.Count > count)
             {
-                int last = _fatePreviewSlots.Count - 1;
-                TokenSlotUI slot = _fatePreviewSlots[last];
-                _fatePreviewSlots.RemoveAt(last);
+                int last = _luckPreviewSlots.Count - 1;
+                TokenSlotUI slot = _luckPreviewSlots[last];
+                _luckPreviewSlots.RemoveAt(last);
                 slot.gameObject.SetActive(false);
                 Destroy(slot.gameObject);
             }
             if (tokenContainer == null || tokenSlotPrefab == null) return;
-            while (_fatePreviewSlots.Count < count)
+            while (_luckPreviewSlots.Count < count)
             {
                 TokenSlotUI slot = Instantiate(tokenSlotPrefab, tokenContainer);
                 Game.Audio.SceneUIAudioBinder.BindCreatedRoot(slot);
                 slot.gameObject.SetActive(true);
                 DisableDecorativeRaycasts(slot.transform);
-                slot.SetFatePreview();
-                _fatePreviewSlots.Add(slot);
+                slot.SetLuckPreview();
+                _luckPreviewSlots.Add(slot);
             }
         }
 
-        private void ClearFatePreview()
+        private void ClearLuckPreview()
         {
-            UIUtility.DestroyAndClear(_fatePreviewSlots, deactivate: true);
+            UIUtility.DestroyAndClear(_luckPreviewSlots, deactivate: true);
         }
 
         public void SetSuccessModifier(int modifier)
         {
             if (successText == null || _lastTokens == null) return;
-            int hits = 0;
-            foreach (bool hit in _lastTokens) if (hit) hits++;
+            int hits = Game.Combat.ChallengeResolver.CountHits(_lastTokens);
             successText.text = modifier == 0 ? hits.ToString()
                 : $"{Mathf.Max(0, hits + modifier)} ({hits}{(modifier > 0 ? "+" : "")}{modifier})";
         }
@@ -396,12 +384,7 @@ namespace Game.UI
             {
                 if (version != _presentationVersion) return;
                 if (successText != null)
-                {
-                    int successes = 0;
-                    foreach (bool hit in tokens)
-                        if (hit) successes++;
-                    successText.text = successes.ToString();
-                }
+                    successText.text = Game.Combat.ChallengeResolver.CountHits(tokens).ToString();
                 onComplete?.Invoke();
             }
 
@@ -419,12 +402,12 @@ namespace Game.UI
             }
             // index/count (position within THIS call's own toAnimate list, not the whole tokens
             // array) so a full first roll lands its tokens one after another across the row, and a
-            // later single-die Fate reroll still gets the full Fate-reroll duration to itself
+            // later single-die Luck reroll still gets the full Luck-reroll duration to itself
             // rather than landing near-instantly as if it were still part of an N-die group.
             for (int pos = 0; pos < toAnimate.Count; pos++)
             {
                 int i = toAnimate[pos];
-                float duration = rerolledIndex >= 0 ? TokenSlotUI.FateRerollDuration : TokenSlotUI.FullRollDuration;
+                float duration = rerolledIndex >= 0 ? TokenSlotUI.LuckRerollDuration : TokenSlotUI.FullRollDuration;
                 _tokenSlots[i].PlayRoll(tokens[i], pos, toAnimate.Count, duration, SlotDone);
             }
         }

@@ -563,7 +563,7 @@ namespace Game.Ai.V2
                     hash = hash * 31 + (army.DefenseBonusOverride.HasValue
                         ? (int)System.Math.Round(army.DefenseBonusOverride.Value * 100f) + 1 : 0);
                     foreach (WorthIt.DefenderProfile profile in army.Units)
-                        if (profile.IsHero) hash = hash * 31 + profile.FateMax;
+                        if (profile.IsHero) hash = hash * 31 + profile.LuckMax;
                 }
                 return hash;
             }
@@ -577,7 +577,7 @@ namespace Game.Ai.V2
             {
                 int hash = commander.Present ? 1 : 0;
                 hash = hash * 31 + commander.Initiative;
-                hash = hash * 31 + commander.Fate;
+                hash = hash * 31 + commander.LuckCurrent;
                 return hash * 31 + CombatFingerprint(commander.SupportHeroes);
             }
         }
@@ -602,7 +602,7 @@ namespace Game.Ai.V2
                         + (int)System.Math.Round(p.HitPoints * 10f) * 1031
                         + (int)System.Math.Round(p.MaxHitPoints * 10f) * 1033
                         + p.Initiative * 10007 + (p.HasCeramicArmor ? 7 : 0) + (p.IsHero ? 13 : 0)
-                        + p.FateMax * 10009 + p.Range * 10037
+                        + p.LuckMax * 10009 + p.Range * 10037
                         + (p.IsGroundCombatant ? 19 : 0) + (p.IsSummoned ? 23 : 0)
                         + (p.CanDisruptBuilding ? 29 : 0)
                         + (p.Abilities?.Count ?? 0) * 100003;

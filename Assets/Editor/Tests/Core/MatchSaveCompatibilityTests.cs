@@ -49,10 +49,10 @@ namespace Game.EditorTests
         private static object[] State(UnitData u) => new object[]
         {
             u.Attack, u.Defense, u.Range, u.Initiative, u.ActivationApCost, u.CommandRating,
-            u.HitPointsMax, u.HitPointsCurrent, u.FateMax, u.Fate, u.PermanentMoveMax, u.MovementSpent,
+            u.HitPointsMax, u.HitPointsCurrent, u.LuckMax, u.LuckCurrent, u.PermanentMoveMax, u.MovementSpent,
             u.BerserkDefenseLost, string.Join(",", u.Abilities.OrderBy(a => a, System.StringComparer.Ordinal)),
             Describe(u.AttachmentBase), Describe(u.AttachmentApplied),
-            u.AttachmentResources.HasValue ? u.AttachmentResources.Value.HpSpent + "/" + u.AttachmentResources.Value.FateSpent
+            u.AttachmentResources.HasValue ? u.AttachmentResources.Value.HpSpent + "/" + u.AttachmentResources.Value.LuckSpent
                 + "/" + u.AttachmentResources.Value.MoveSpent : "none",
         };
 
@@ -84,7 +84,7 @@ namespace Game.EditorTests
                     if (consume && !EquipmentSystem.IsSingleUse(gear)) continue;
                     var body = Spawned(host);
                     if (host.hitPoints > 1) body.HitPointsCurrent -= 1;
-                    if (host.fate > 0) body.Fate -= 1;
+                    if (host.luck > 0) body.LuckCurrent -= 1;
                     if (host.moveMax > 0) body.RestoreMovementSpent(1);
                     EquipmentSystem.ApplyAttachments(body, gear, mutator);
                     if (consume) EquipmentSystem.ConsumeAfterAttack(body);
@@ -103,11 +103,11 @@ namespace Game.EditorTests
             var host = AttachmentSlotTests.Host();
             var gear = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Attack, 2);
             var body = Spawned(host);
-            body.HitPointsCurrent = 6; body.Fate = 1; body.RestoreMovementSpent(2);
+            body.HitPointsCurrent = 6; body.LuckCurrent = 1; body.RestoreMovementSpent(2);
             EquipmentSystem.ApplyAttachments(body, gear, null);
             body.Attack += 1; body.DrillAttackBonus = 1; // a temporary battle delta
 
-            host.attack = 8; host.hitPoints = 14; host.fate = 2; host.moveMax = 9;
+            host.attack = 8; host.hitPoints = 14; host.luck = 2; host.moveMax = 9;
             host.grantedAbilities.Add(UnitAbilities.Counterattack);
             host.displayName = "Patched name";
             body.RebaseOnCatalog();
@@ -115,17 +115,17 @@ namespace Game.EditorTests
             Assert.That(body.Attack, Is.EqualTo(8 + 2 + 1), "card + equipment + temporary delta");
             Assert.That(body.HitPointsMax, Is.EqualTo(14));
             Assert.That(body.HitPointsCurrent, Is.EqualTo(6), "current HP keeps its saved value");
-            Assert.That(body.FateMax, Is.EqualTo(2));
-            Assert.That(body.Fate, Is.EqualTo(1));
+            Assert.That(body.LuckMax, Is.EqualTo(2));
+            Assert.That(body.LuckCurrent, Is.EqualTo(1));
             Assert.That(body.PermanentMoveMax, Is.EqualTo(9));
             Assert.That(body.MovementSpent, Is.EqualTo(2));
             Assert.That(body.Abilities, Has.Member(UnitAbilities.Counterattack));
             Assert.That(body.Name, Is.EqualTo("Patched name"));
 
-            host.hitPoints = 4; host.fate = 0;
+            host.hitPoints = 4; host.luck = 0;
             body.RebaseOnCatalog();
             Assert.That(body.HitPointsCurrent, Is.EqualTo(4), "a lowered maximum caps the kept value");
-            Assert.That(body.Fate, Is.EqualTo(0));
+            Assert.That(body.LuckCurrent, Is.EqualTo(0));
         }
 
         [Test]

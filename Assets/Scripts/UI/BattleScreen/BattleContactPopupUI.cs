@@ -283,7 +283,7 @@ namespace Game.UI
 
             int count = army.Members.Count;
             string heroLine = hero != null
-                ? $"Initiative bonus: {hero.Initiative:+0;-0;+0}\nFate: {hero.Fate}"
+                ? $"Initiative bonus: {hero.Initiative:+0;-0;+0}\nLuck: {hero.LuckCurrent}"
                 : "No Hero";
             string text = $"{army.Name}\n{count} unit{(count == 1 ? "" : "s")}\n{heroLine}";
             if (isDefender)

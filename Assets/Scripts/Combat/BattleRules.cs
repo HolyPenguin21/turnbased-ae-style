@@ -76,6 +76,12 @@ namespace Game.Combat
         private static readonly int[] OrthogonalRows = { -1, 1, 0, 0 };
         private static readonly int[] OrthogonalCols = { 0, 0, -1, 1 };
 
+        // A unit's own defence pool before hex, construction, retreat or simulation adjustments:
+        // a hero defends with its maximum Luck (never below 0), any other unit with Defense.
+        // Callers that add bonuses or use an override keep doing so on top of this.
+        public static int BaseDefensePool(UnitData unit) =>
+            unit.IsHero ? System.Math.Max(0, unit.LuckMax) : unit.Defense;
+
         public static int GetTotalDefenseBonus(BattleGrid grid, UnitData unit, ArmyData battleDefender,
             int defenderHexBonus)
             => battleDefender != null && unit != null && battleDefender.Members.Contains(unit)

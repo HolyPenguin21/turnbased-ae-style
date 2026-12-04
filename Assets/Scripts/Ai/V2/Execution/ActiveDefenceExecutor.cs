@@ -179,7 +179,7 @@ namespace Game.Ai.V2
 
             // Objective completion may only be read from the outcome of the
             // canonical gameplay operation this step just performed. The encounter-resolved
-            // trace supplies BOTH the specific participant identity and its terminal fate;
+            // trace supplies BOTH the specific participant identity and its terminal outcome;
             // a global registry sweep cannot prove either one, even if some battle occurred.
             // With no battle, this step proves nothing about the enemy's existence —
             // it just moved — and the honest sighting store keeps owning what we know.

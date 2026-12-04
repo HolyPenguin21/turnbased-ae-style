@@ -50,11 +50,11 @@ namespace Game.Cards
             => card == null ? 5 : card.cardType == CardType.Base || card.cardType == CardType.Facility ? 0
                 : card.cardType == CardType.Hero ? 1 : card.cardType == CardType.Unit ? 2
                 : Category(card) == DeckCategory.Equipment ? 3 : 4;
-        // Equipment and mutators are ordered by production Challenge difficulty (CardDefinition.fate), everything else by AP;
+        // Equipment and mutators are ordered by production Challenge difficulty (CardDefinition.ChallengeDifficulty), everything else by AP;
         // the total ResourceCost breaks ties at both levels.
         public static IOrderedEnumerable<T> OrderCards<T>(IEnumerable<T> rows, Func<T, CardDefinition> resolve)
             => rows.OrderBy(row => SectionOrder(resolve(row)))
-                .ThenBy(row => SortsByChallenge(resolve(row)) ? resolve(row).fate : resolve(row)?.apCost ?? 0)
+                .ThenBy(row => SortsByChallenge(resolve(row)) ? resolve(row).ChallengeDifficulty : resolve(row)?.apCost ?? 0)
                 .ThenBy(row => TotalResourceCost(resolve(row)))
                 .ThenBy(row => resolve(row)?.deckPointCost ?? 0)
                 .ThenBy(row => resolve(row)?.displayName ?? "", StringComparer.Ordinal);

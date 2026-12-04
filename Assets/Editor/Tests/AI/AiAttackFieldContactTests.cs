@@ -277,7 +277,7 @@ namespace Game.EditorTests
         {
             ArmySnapshot us = Army(7, Origin, new[] { Body(2, 2, 6) });
             var hero = new WorthIt.DefenderProfile(0f, false, null, 0f, 6f, 0, null, 6f,
-                isGroundCombatant: false, isHero: true, fateMax: 12);
+                isGroundCombatant: false, isHero: true, luckMax: 12);
             var hex = new HexCoord(q, 0);
             WorldSnapshot snap = Snap(us, Sight(5, hex, Red, new[] { hero }));
             AttackTacticalOpportunity.ClearsContact(us.Members, us.Commander,
@@ -311,7 +311,7 @@ namespace Game.EditorTests
         {
             ArmySnapshot us = Army(7, Origin, new[] { Body(40, 8, 120) });
             var hero = new WorthIt.DefenderProfile(0f, false, null, 0f, 6f, 0, null, 6f,
-                isGroundCombatant: false, isHero: true, fateMax: 12);
+                isGroundCombatant: false, isHero: true, luckMax: 12);
             var hex = new HexCoord(2, 0);
             WorldSnapshot snap = Snap(us, Sight(5, hex, Red, new[] { Body(1, 0, 1) }),
                 Sight(6, hex, Red, new[] { hero }));
@@ -363,12 +363,12 @@ namespace Game.EditorTests
         {
             ArmySnapshot us = Army(7, Origin, Strong());
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 0);
+                isGroundCombatant: false, isHero: true, luckMax: 0);
             WorldSnapshot snap = Snap(us, Sight(5, new HexCoord(2, 0), Red, new[] { hero }));
             snap.TurnNumber++;
             AttackLocalAction action = AttackTacticalOpportunity.Decide(snap, us, Main, -1, false, null, null);
             Assert.That(action.FightsPathContact, Is.True);
-            Assert.That(action.WinChance, Is.EqualTo(1f), "a zero-Fate hero cannot escape this challenge");
+            Assert.That(action.WinChance, Is.EqualTo(1f), "a zero-Luck hero cannot escape this challenge");
             Assert.That(action.CoversAllDefenders, Is.True, "no tactical defender requires penetration");
         }
 
@@ -376,7 +376,7 @@ namespace Game.EditorTests
         public void SoloHeroContact_IsWorthDisplacingEvenWhenCaptureIsUnlikely()
         {
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 10);
+                isGroundCombatant: false, isHero: true, luckMax: 10);
             var opposition = new[] { new WorthIt.DefendingArmy(new[] { hero }, new WorthIt.SideCommander(0, 10)) };
             bool clears = AttackTacticalOpportunity.ClearsContact(new[] { Body(900, 900, 900) },
                 default, opposition, 0, out float chance, out bool cover);
@@ -391,7 +391,7 @@ namespace Game.EditorTests
         public void SoloHeroDisplacement_UsesTheSharedTerritorialGate()
         {
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 10);
+                isGroundCombatant: false, isHero: true, luckMax: 10);
             var opposition = new[] { new WorthIt.DefendingArmy(new[] { hero }, new WorthIt.SideCommander(0, 10)) };
             GroundCombatFeasibility.Clears(new[] { Body(900, 900, 900) }, default, opposition,
                 0f, 0f, out float shared, out _);
@@ -697,7 +697,7 @@ namespace Game.EditorTests
             ArmySnapshot us = Army(7, Origin, Strong());
             var hex = new HexCoord(2, 0);
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 10);
+                isGroundCombatant: false, isHero: true, luckMax: 10);
             WorldSnapshot snap = Snap(us, new AiMapMemory.KnownEnemySighting(hex, Red, "hero", 1,
                 0, 0, new[] { hero }, seenTurn: 6, commander: new WorthIt.SideCommander(0, 10), armyId: 5));
             List<WorthIt.DefendingArmy> opposition = KnownOpposition.OnHex(snap, hex);
@@ -838,7 +838,7 @@ namespace Game.EditorTests
             var attackers = Strong();
             var bodies = new[] { new WorthIt.DefendingArmy(new[] { Body(4, 2, 5) }, default) };
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 20);
+                isGroundCombatant: false, isHero: true, luckMax: 20);
             var mixed = bodies.Concat(new[] { new WorthIt.DefendingArmy(new[] { hero },
                 new WorthIt.SideCommander(0, 20)) }).ToArray();
             GroundCombatFeasibility.Clears(attackers, default, bodies, .8f, 0, out float bodyWin, out _);
@@ -854,7 +854,7 @@ namespace Game.EditorTests
             var us = Army(7, Origin, new[] { scout });
             us.IsSoloRecce = true; us.IsStructuralRaidActor = false;
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 20);
+                isGroundCombatant: false, isHero: true, luckMax: 20);
             var opposition = new[] { new WorthIt.DefendingArmy(new[] { hero }, default) };
             var request = new GroundCombatAssemblyRequest { Opposition = opposition,
                 AllowSameHexAssembly = false };
@@ -871,7 +871,7 @@ namespace Game.EditorTests
             us.IsSoloRecce = true;
             us.IsStructuralRaidActor = false;
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 20);
+                isGroundCombatant: false, isHero: true, luckMax: 20);
             var snap = Snap(us);
             var opposition = new[] { new WorthIt.DefendingArmy(new[] { hero }, default) };
             Assert.That(GroundCombatAssemblyPlanner.Plan(snap, new GroundCombatAssemblyRequest {
@@ -890,7 +890,7 @@ namespace Game.EditorTests
         {
             ArmySnapshot army = Army(7, Origin, Strong());
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 20);
+                isGroundCombatant: false, isHero: true, luckMax: 20);
             var snap = Snap(army);
             var heroOnly = new[] { new WorthIt.DefendingArmy(new[] { hero }, default) };
             Assert.That(GroundCombatAssemblyPlanner.Plan(snap, new GroundCombatAssemblyRequest {

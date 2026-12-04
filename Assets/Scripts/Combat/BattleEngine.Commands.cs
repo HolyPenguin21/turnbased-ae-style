@@ -131,8 +131,8 @@ namespace Game.Combat
                 || request.IsExplosion || Phase != BattleCommandPhase.AwaitingAttack || _activeExplosion != null) return null;
             if (_activeAttackPlan != null) return _activeAttackPlan;
             roll = new BattleChallengeRollResult((bool[])(roll.AttackerTokens ?? Array.Empty<bool>()).Clone(),
-                (bool[])(roll.DefenderTokens ?? Array.Empty<bool>()).Clone(), roll.AttackerFateRemaining,
-                roll.DefenderFateRemaining, roll.AttackerModifier, roll.DefenderModifier);
+                (bool[])(roll.DefenderTokens ?? Array.Empty<bool>()).Clone(), roll.AttackerLuckRemaining,
+                roll.DefenderLuckRemaining, roll.AttackerModifier, roll.DefenderModifier);
             var attacker = request.Attacker; var defender = request.Target;
             var outcome = fixedDamage.HasValue
                 ? new BattleRules.GroundAttackOutcome(fixedDamage.Value, 0, fixedDamage.Value, fixedDamage.Value, Array.Empty<string>())
@@ -160,7 +160,7 @@ namespace Game.Combat
                 || _state.FinalizationApplied || Phase != BattleCommandPhase.AwaitingAttack) return new BattleAttackApplication();
             plan.Applied = true;
             using var mutation = VisionSystem.BeginMutation();
-            ApplyFateState(plan.AttackerHero, plan.DefenderHero, plan.Roll);
+            ApplyRemainingLuck(plan.AttackerHero, plan.DefenderHero, plan.Roll);
             if (plan.InterceptedBy != null) _reactions.BodyguardsUsed.Add(plan.InterceptedBy);
             _plannedSecondaryAttacker = plan.Attacker; _plannedSecondaryVictim = plan.Victim;
             _plannedSecondaryDamage = plan.Damage; _plannedSecondaryTargets = plan.Secondary;

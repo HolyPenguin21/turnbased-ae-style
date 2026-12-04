@@ -145,7 +145,7 @@ namespace Game.Ai.V2
 
         // Domain settlement of one admission's normalized outcomes: only the attempts this cycle
         // actually made (a ledger row of an unattempted mission is not a step). Continuity decides
-        // each intent's fate; the lease projection stays in Settle.
+        // each intent's outcome; the lease projection stays in Settle.
         internal void SettleStep(IEnumerable<MissionStepResult> outcomes,
             ISet<StableMissionKey> attempted, WorldSnapshot snapshot,
             IReadOnlyList<ReconObjective> objectives)

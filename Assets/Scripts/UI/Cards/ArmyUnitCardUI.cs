@@ -46,9 +46,9 @@ namespace Game.UI
         // Same 5-slot layout as CardUI's own StatsRow (Card.prefab), cloned into this prefab for
         // visual consistency — see CardUI's own field comment for the fixed per-slot mapping.
         // Runtime army slots only hold Unit/Hero. Catalog previews additionally display
-        // Base/Facility as Level / Defense / Structure Points / "-" / Fate.
+        // Base/Facility as Level / Defense / Structure Points / "-" / Luck.
         //   AttackBadge slot: Attack (Unit) / Command Rating (Hero)
-        //   DefenseBadge slot: Defense (Unit) / Fate (Hero)
+        //   DefenseBadge slot: Defense (Unit) / Luck (Hero)
         //   HpBadge slot: HP, REAL current/max (unlike CardUI's hand cards, this unit actually
         //   exists on the map, so this reflects real damage taken)
         //   MoveBadge slot: Move max (Unit and Hero alike)
@@ -350,7 +350,7 @@ namespace Game.UI
             if (card.cardType == CardType.Hero)
             {
                 slot1 = card.commandRating;
-                slot2 = card.fate;
+                slot2 = card.luck;
                 slot4 = card.moveMax;
                 slot5 = card.initiative;
             }
@@ -360,7 +360,7 @@ namespace Game.UI
                 slot1 = 1;
                 slot2 = card.defenseRating;
                 slot4 = 0; // no stat here for a Base/Facility — shown as "-" below
-                slot5 = card.fate;
+                slot5 = card.luck;
             }
             else
             {
@@ -395,9 +395,9 @@ namespace Game.UI
             {
                 slot1 = unit.CommandRating;
                 // Always the hero's max, not however much is currently unspent — this compact
-                // badge is "how much Fate this hero has to work with", not a live spend tracker
+                // badge is "how much Luck this hero has to work with", not a live spend tracker
                 // (see BattleAttackPopupUI/BattleCombatantRowUI for the actual current value).
-                slot2 = unit.FateMax;
+                slot2 = unit.LuckMax;
                 slot5 = unit.Initiative;
             }
             else

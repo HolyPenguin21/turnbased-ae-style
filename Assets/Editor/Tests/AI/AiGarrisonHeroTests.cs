@@ -40,7 +40,7 @@ namespace Game.EditorTests
             var hero = new UnitData
             {
                 Name = name, Owner = Us, IsHero = true, CommandRating = command,
-                HitPointsMax = 6, HitPointsCurrent = 6, Fate = 3, FateMax = 3, MoveMax = 3, MoveCurrent = 3,
+                HitPointsMax = 6, HitPointsCurrent = 6, LuckCurrent = 3, LuckMax = 3, MoveMax = 3, MoveCurrent = 3,
             };
             hero.TypeTags.Add(UnitTypeTag.Hero);
             if (support)

@@ -62,7 +62,7 @@ namespace Game.EditorTests
             + owner.Hand.MutationVersion + ":" + owner.Hand.Capacity + ":"
             + string.Join(",", owner.Hand.RemainingDeck.Select(c => c.authoredKey)) + ":"
             + string.Join(",", owner.Hand.Hand.Select(c => c.RuntimeId + "/" + c.ResearchProductionCreated + "/" + c.Equipment?.authoredKey + "/" + c.Mutator?.authoredKey)) + ":"
-            + string.Join(",", ArmyRegistry.AllArmies().Select(a => a.Id + "/" + a.Hex + "/" + string.Join(";", a.Members.Select(u => u.RuntimeId + "@" + u.HitPointsCurrent + "@" + u.Fate + "@" + u.MoveCurrent)))) + ":"
+            + string.Join(",", ArmyRegistry.AllArmies().Select(a => a.Id + "/" + a.Hex + "/" + string.Join(";", a.Members.Select(u => u.RuntimeId + "@" + u.HitPointsCurrent + "@" + u.LuckCurrent + "@" + u.MoveCurrent)))) + ":"
             + string.Join(",", BuildingRegistry.AllBuildings().Select(b => b.Hex + "/" + b.Name + "/" + b.Level + "/" + b.StructurePointsCurrent + "/" + string.Join(";", b.FacilitySlots.Select(f => f?.Name)))) + ":"
             + UnitData.IdentityHighWaterMark + ":" + CardData.IdentityHighWaterMark;
 

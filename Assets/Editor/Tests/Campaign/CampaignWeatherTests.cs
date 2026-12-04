@@ -103,7 +103,7 @@ public sealed class CampaignWeatherTests
 
     private static CampaignDeck Deck()
     {
-        var hero = new CardDefinition { authoredKey = "hero", cardType = CardType.Hero, commandRating = 5, fate = 3, initiative = 3 };
+        var hero = new CardDefinition { authoredKey = "hero", cardType = CardType.Hero, commandRating = 5, luck = 3, initiative = 3 };
         var unit = new CardDefinition { authoredKey = "unit", cardType = CardType.Unit, attack = 3, defenseRating = 3, hitPoints = 3, range = 2 };
         return new CampaignDeck("test", new[] { hero, unit, unit, unit, unit });
     }

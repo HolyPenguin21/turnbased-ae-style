@@ -17,7 +17,7 @@ namespace Game.EditorTests
         private static CardDefinition Host(int attack = 2, int defense = 2, int hp = 10) => new CardDefinition
         {
             cardType = CardType.Unit, attack = attack, defenseRating = defense, hitPoints = hp,
-            range = 1, initiative = 3, moveMax = 4, fate = 3, activationApCost = 1,
+            range = 1, initiative = 3, moveMax = 4, luck = 3, activationApCost = 1,
             unitTypeTags = new List<UnitTypeTag> { UnitTypeTag.Bio, UnitTypeTag.Infantry },
         };
         private static CardDefinition Item(int attack = 4, bool single = true, params string[] abilities)
@@ -127,7 +127,7 @@ namespace Game.EditorTests
             var unit = Body(definition, gear, mutator);
             unit.Attack += 3; unit.DrillAttackBonus = 2; unit.BerserkStacks = 1;
             unit.Abilities.Add(UnitAbilities.Heal);
-            unit.HitPointsCurrent -= 3; unit.MoveCurrent -= 2; unit.Fate -= 1;
+            unit.HitPointsCurrent -= 3; unit.MoveCurrent -= 2; unit.LuckCurrent -= 1;
             EquipmentSystem.ConsumeAfterAttack(unit);
             Assert.That(unit.Attack, Is.EqualTo(7));
             Assert.That(unit.Abilities, Does.Contain(UnitAbilities.R1S4));
@@ -136,7 +136,7 @@ namespace Game.EditorTests
             Assert.That(unit.Abilities, Does.Contain(UnitAbilities.Heal));
             Assert.That(unit.HitPointsCurrent, Is.EqualTo(7));
             Assert.That(unit.MoveCurrent, Is.EqualTo(2));
-            Assert.That(unit.Fate, Is.EqualTo(2));
+            Assert.That(unit.LuckCurrent, Is.EqualTo(2));
             Assert.That(EquipmentSystem.ConsumeAfterAttack(unit), Is.False);
         }
 
@@ -166,13 +166,13 @@ namespace Game.EditorTests
         public void HpFateAndMoveBonusesDisappearWithoutRefundingSpentResources()
         {
             var item = Item();
-            foreach (var stat in new[] { EquipmentStat.HitPoints, EquipmentStat.Fate, EquipmentStat.MoveMax })
+            foreach (var stat in new[] { EquipmentStat.HitPoints, EquipmentStat.Luck, EquipmentStat.MoveMax })
                 item.equipment.statChanges.Add(new EquipmentStatChange { stat = stat, amount = 4 });
             var unit = Body(item: item);
-            unit.HitPointsCurrent -= 2; unit.Fate -= 2; unit.MoveCurrent -= 2;
+            unit.HitPointsCurrent -= 2; unit.LuckCurrent -= 2; unit.MoveCurrent -= 2;
             EquipmentSystem.ConsumeAfterAttack(unit);
             Assert.That(unit.HitPointsCurrent, Is.EqualTo(8));
-            Assert.That(unit.Fate, Is.EqualTo(1));
+            Assert.That(unit.LuckCurrent, Is.EqualTo(1));
             Assert.That(unit.MoveCurrent, Is.EqualTo(2));
         }
 
@@ -209,16 +209,16 @@ namespace Game.EditorTests
         [Test]
         public void ValuationDoesNotRefundFateHiddenByALoweredMaximum()
         {
-            var unit = Body(); unit.Fate -= 2;
+            var unit = Body(); unit.LuckCurrent -= 2;
             var item = Item(); item.equipment.statChanges.Add(new EquipmentStatChange
-                { stat = EquipmentStat.Fate, amount = -2 });
+                { stat = EquipmentStat.Luck, amount = -2 });
             EquipmentSystem.ApplyAttachments(unit, item, null);
             var observed = EquipmentSystem.Consumption(unit);
             var projected = EquipmentSystem.Project(unit.OriginatingCard, item, null);
-            int predicted = observed.Apply(projected).Stats[EquipmentStat.Fate];
+            int predicted = observed.Apply(projected).Stats[EquipmentStat.Luck];
             EquipmentSystem.ConsumeAfterAttack(unit);
-            Assert.That(unit.Fate, Is.EqualTo(1));
-            Assert.That(predicted, Is.EqualTo(unit.Fate));
+            Assert.That(unit.LuckCurrent, Is.EqualTo(1));
+            Assert.That(predicted, Is.EqualTo(unit.LuckCurrent));
         }
 
         [Test]
@@ -331,13 +331,13 @@ namespace Game.EditorTests
         [Test]
         public void TacticalForecastKeepsAHerosDefensePoolOnFateMax()
         {
-            // A hero defends with FateMax (BattleCombatOdds): the spent item's Defense change
-            // must not move the shadow pool, its Fate change must.
+            // A hero defends with LuckMax (BattleCombatOdds): the spent item's Defense change
+            // must not move the shadow pool, its Luck change must.
             var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
             CardDefinition HeroItem()
             {
                 var item = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Defense, 10);
-                item.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.Fate, amount = 2 });
+                item.equipment.statChanges.Add(new EquipmentStatChange { stat = EquipmentStat.Luck, amount = 2 });
                 item.grantedAbilities.Add(UnitAbilities.SingleUse);
                 return item;
             }
@@ -345,17 +345,17 @@ namespace Game.EditorTests
             var foe = Body(Host(hp: 100));
             var own = Army(new PlayerSetupData(), hero); var enemy = Army(new PlayerSetupData(), foe);
             var grid = new BattleGrid(); grid.Set(1, 1, hero); grid.Set(2, 1, foe);
-            Assert.That(hero.FateMax, Is.EqualTo(6));
+            Assert.That(hero.LuckMax, Is.EqualTo(6));
             var hp = new Dictionary<UnitData, float> { [hero] = hero.HitPointsCurrent, [foe] = foe.HitPointsCurrent };
             var attack = new Dictionary<UnitData, int> { [hero] = hero.Attack, [foe] = foe.Attack };
-            var defense = new Dictionary<UnitData, int> { [hero] = hero.FateMax, [foe] = foe.Defense };
-            var fate = new Dictionary<ArmyData, int> { [own] = hero.Fate, [enemy] = 0 };
+            var defense = new Dictionary<UnitData, int> { [hero] = hero.LuckMax, [foe] = foe.Defense };
+            var luck = new Dictionary<ArmyData, int> { [own] = hero.LuckCurrent, [enemy] = 0 };
             typeof(BattleAi).GetMethod("ApplySimAttack", flags).Invoke(null, new object[] { grid, hp, hero, foe,
-                (float?)0f, false, AbilityMagnitudes.Default, null, 0, null, fate, attack, defense, own, enemy,
+                (float?)0f, false, AbilityMagnitudes.Default, null, 0, null, luck, attack, defense, own, enemy,
                 new BattleReactionState(), null, 0f, false, null, null, -1 });
             Assert.That(hero.Equipment, Is.Null);
             Assert.That(defense[hero], Is.EqualTo(4));
-            Assert.That(fate[own], Is.EqualTo(4));
+            Assert.That(luck[own], Is.EqualTo(4));
 
             // The Counterattack answer faces the spent hero exactly like a hero that never had the item.
             var counter = typeof(BattleTargetSelector).GetMethod("ExpectedCounterDamage", flags);
@@ -371,7 +371,7 @@ namespace Game.EditorTests
             var plain = Body(AttachmentSlotTests.Host(hero: true));
             var armed = Body(AttachmentSlotTests.Host(hero: true), HeroItem());
             Assert.That(Answer(armed, null), Is.EqualTo(Answer(plain, null)).Within(0.0001f));
-            Assert.That(Answer(armed, armed.FateMax), Is.EqualTo(Answer(plain, plain.FateMax)).Within(0.0001f));
+            Assert.That(Answer(armed, armed.LuckMax), Is.EqualTo(Answer(plain, plain.LuckMax)).Within(0.0001f));
             Assert.That(armed.Equipment, Is.Not.Null, "A target preview spends only a private copy");
         }
 

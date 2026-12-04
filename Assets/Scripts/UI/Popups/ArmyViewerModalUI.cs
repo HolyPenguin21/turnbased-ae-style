@@ -903,7 +903,7 @@ namespace Game.UI
         // full roster (hidden members included, flagged by ArmyUnitCardUI). This is the ONE
         // projection both RefreshGrid and ShowArmySummary must read from — previously only the
         // grid filtered by this, while the summary panel (hero lookup, unit count, capacity,
-        // Fate, Move) kept reading _currentArmy.Members directly, so a fully-hidden hero/unit
+        // Luck, Move) kept reading _currentArmy.Members directly, so a fully-hidden hero/unit
         // still shaped those numbers even though its card never showed (see the user's own
         // report: a mixed-visibility army's header still counted/leaked hidden members).
         private IReadOnlyList<UnitData> VisibleMembers()
@@ -999,7 +999,7 @@ namespace Game.UI
         // is selected (on open, on switching army, after transferring the selected unit out).
         // Experience/Battle Honors/Prestige are declined mechanics (see MECHANICS_CHECKLIST.md
         // pt. 10) and are omitted entirely rather than stubbed. Leader/capacity, Movement Range
-        // and Fate Points are real, computed from
+        // and Luck points are real, computed from
         // Members. Terrain/Construction Def mirror the in-battle lookup
         // of this same info — shown here too so the player can
         // see what this army's hex would give it before it's actually attacked.
@@ -1044,7 +1044,7 @@ namespace Game.UI
                 ? $"1 Hero and {unitCount} Unit{(unitCount == 1 ? "" : "s")}"
                 : $"{unitCount} Unit{(unitCount == 1 ? "" : "s")}";
 
-            int fatePoints = hero != null ? hero.FateMax : 0;
+            int luckPoints = hero != null ? hero.LuckMax : 0;
 
             bool isAirArmy = AviationRules.IsAirArmy(_currentArmy);
             int terrainDefMod = 0;
@@ -1065,7 +1065,7 @@ namespace Game.UI
             int maxMovement = members.Count > 0 ? members.Min(m => m.MoveMax) : 0;
 
             detailText.text = $"{_currentArmy.Name}\n{leaderLine}\n{membersLine}\n" +
-                $"{fatePoints} Fate Points\n" +
+                $"{luckPoints} Luck points\n" +
                 $"Move: {currentMovement}/{maxMovement}\n" +
                 $"Terrain Def: {terrainDefMod:+0;-0;+0}\nConstruction Def: {buildingDefMod:+0;-0;+0}";
         }

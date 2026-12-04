@@ -110,14 +110,14 @@ namespace Game.EditorTests
             var planes = new[] { Profile(attack: 8f) };
             WorthIt.DefenderProfile Target(float hp = 100f, float attack = 2f, float defense = 2f,
                 int initiative = 1, bool ground = true, bool summoned = false,
-                bool hero = false, int fateMax = 0, string ability = null, bool ceramic = false,
+                bool hero = false, int luckMax = 0, string ability = null, bool ceramic = false,
                 float maxHp = 120f) => new WorthIt.DefenderProfile(defense, ceramic,
                     attack: attack, hitPoints: hp, initiative: initiative,
                     abilities: ability == null ? null : new[] { ability }, maxHitPoints: maxHp,
-                    isGroundCombatant: ground, isHero: hero, fateMax: fateMax, isSummoned: summoned);
+                    isGroundCombatant: ground, isHero: hero, luckMax: luckMax, isSummoned: summoned);
             var profiles = new[] { Target(), Target(hp: 80f), Target(attack: 9f), Target(defense: 5f),
                 Target(initiative: 4), Target(ground: false), Target(summoned: true),
-                Target(hero: true, fateMax: 3), Target(ability: UnitAbilities.Berserk),
+                Target(hero: true, luckMax: 3), Target(ability: UnitAbilities.Berserk),
                 Target(ceramic: true), Target(maxHp: 160f) };
             var cached = new List<AviationCombatEstimator.AirStrikeEstimate>();
             WorthIt.BeginEstimateCacheScope();
@@ -148,7 +148,7 @@ namespace Game.EditorTests
                     Is.EqualTo(AviationCombatEstimator.BuildKey(planes, cached[i].ExpectedDefendersAfter,
                         AirStrikePolicy.Standard, 2, 0, AbilityMagnitudes.Default)));
                 Assert.That(cold.SurvivorSourceIndices, Is.EqualTo(cached[i].SurvivorSourceIndices));
-                Assert.That(cold.ExpectedCurrentFatesAfter, Is.EqualTo(cached[i].ExpectedCurrentFatesAfter));
+                Assert.That(cold.ExpectedCurrentLuckAfter, Is.EqualTo(cached[i].ExpectedCurrentLuckAfter));
             }
             WorthIt.BeginEstimateCacheScope();
             try
@@ -175,17 +175,17 @@ namespace Game.EditorTests
             var targets = new[] { new AiMapMemory.KnownAirSighting(default, null, 1, true, roster) };
             var after = GroundCombatAirSupport.AfterAirStrike(opposition, targets, estimate);
             Assert.That(after.Single().Commander.Present, Is.True);
-            Assert.That(after.Single().Commander.Fate, Is.Zero,
-                "a surviving hero does not recover spent Fate between air and ground combat");
-            Assert.That(estimate.ExpectedCurrentFatesAfter[0], Is.Zero);
-            Assert.That(((IList<int>)estimate.ExpectedCurrentFatesAfter).IsReadOnly, Is.True);
+            Assert.That(after.Single().Commander.LuckCurrent, Is.Zero,
+                "a surviving hero does not recover spent Luck between air and ground combat");
+            Assert.That(estimate.ExpectedCurrentLuckAfter[0], Is.Zero);
+            Assert.That(((IList<int>)estimate.ExpectedCurrentLuckAfter).IsReadOnly, Is.True);
         }
 
         [Test]
         public void LiveCommander_UsesCurrentFateAfterStandaloneStrike()
         {
-            var hero = new UnitData { IsHero = true, Initiative = 2, FateMax = 4, Fate = 1 };
-            Assert.That(WorthIt.SideCommander.Of(hero).Fate, Is.EqualTo(1));
+            var hero = new UnitData { IsHero = true, Initiative = 2, LuckMax = 4, LuckCurrent = 1 };
+            Assert.That(WorthIt.SideCommander.Of(hero).LuckCurrent, Is.EqualTo(1));
         }
 
         [Test]
@@ -610,7 +610,7 @@ namespace Game.EditorTests
             var enemy = new PlayerSetupData();
             HexCoord hex = new HexCoord(2, 0);
             var target = new ArmyData { Owner = enemy, Hex = hex };
-            var hero = new UnitData { Owner = enemy, IsHero = true, FateMax = 3, Fate = 3,
+            var hero = new UnitData { Owner = enemy, IsHero = true, LuckMax = 3, LuckCurrent = 3,
                 HitPointsMax = 100, HitPointsCurrent = 100 };
             target.AddMemberSorted(hero);
             ArmyRegistry.Register(target);
@@ -618,13 +618,13 @@ namespace Game.EditorTests
             plane.Attack = 0;
             plane.SortieLaunchPaid = true;
             ArmyData wing = Wing(hex, plane);
-            var presenterObject = new GameObject("aviation-fate-presenter");
+            var presenterObject = new GameObject("aviation-luck-presenter");
             try
             {
                 var presenter = presenterObject.AddComponent<AviationCombatPresenter>();
                 Run(AviationActions.ResolveStationaryStrike(presenter, wing, AirStrikePolicy.Standard));
                 Assert.That(plane.HasAirAttackedThisTurn, Is.True, "the real strike was resolved");
-                Assert.That(hero.Fate, Is.EqualTo(3), "no incoming damage: the defender has no reason to spend Fate");
+                Assert.That(hero.LuckCurrent, Is.EqualTo(3), "no incoming damage: the defender has no reason to spend Luck");
             }
             finally { Object.DestroyImmediate(presenterObject); }
         }
@@ -669,7 +669,7 @@ namespace Game.EditorTests
             var attackers = new[] { Profile(attack: 40f) };
             var defender = new WorthIt.DefenderProfile(8f, false, attack: 2f,
                 hitPoints: 1000f, maxHitPoints: 1000f,
-                abilities: new[] { UnitAbilities.Berserk }, isHero: hero, fateMax: 12);
+                abilities: new[] { UnitAbilities.Berserk }, isHero: hero, luckMax: 12);
             var estimate = AviationCombatEstimator.EstimateAirStrike(attackers,
                 new[] { defender }, AirStrikePolicy.Standard, 3);
             Assert.That(estimate.ExpectedDefendersAfter.Count, Is.EqualTo(1));
@@ -691,11 +691,11 @@ namespace Game.EditorTests
             float three = AviationCombatEstimator.EstimateAirStrike(planes, body, AirStrikePolicy.Standard, 3).ExpectedDamage;
             Assert.That(three, Is.GreaterThan(one));
 
-            var weakHero = new List<WorthIt.DefenderProfile> { HeroProfile(fateMax: 0) };
-            var strongHero = new List<WorthIt.DefenderProfile> { HeroProfile(fateMax: 12) };
+            var weakHero = new List<WorthIt.DefenderProfile> { HeroProfile(luckMax: 0) };
+            var strongHero = new List<WorthIt.DefenderProfile> { HeroProfile(luckMax: 12) };
             float vsWeak = AviationCombatEstimator.EstimateAirStrike(planes, weakHero, AirStrikePolicy.Standard).ExpectedDamage;
             float vsStrong = AviationCombatEstimator.EstimateAirStrike(planes, strongHero, AirStrikePolicy.Standard).ExpectedDamage;
-            Assert.That(vsStrong, Is.LessThan(vsWeak), "a hero defends with its FateMax");
+            Assert.That(vsStrong, Is.LessThan(vsWeak), "a hero defends with its LuckMax");
         }
 
         [Test]
@@ -798,7 +798,7 @@ namespace Game.EditorTests
             float separateDamage = AviationCombatEstimator.EstimateAirStrikeAgainstArmies(planes, separate,
                 AirStrikePolicy.Standard, 5).ExpectedDamage;
             Assert.That(separateDamage, Is.GreaterThan(protectedDamage),
-                "the other army's body must not borrow the hero's current Fate");
+                "the other army's body must not borrow the hero's current Luck");
         }
 
         [Test]
@@ -821,10 +821,10 @@ namespace Game.EditorTests
             var enemy = new PlayerSetupData();
             var body = new UnitData { Owner = enemy, Attack = 2, Defense = 1,
                 HitPointsCurrent = 30, HitPointsMax = 60 };
-            var hero = new UnitData { Owner = enemy, IsHero = true, Fate = 3, FateMax = 4,
+            var hero = new UnitData { Owner = enemy, IsHero = true, LuckCurrent = 3, LuckMax = 4,
                 HitPointsCurrent = 12, HitPointsMax = 12 };
             var hidden = new UnitData { Owner = enemy, IsHero = true, IsHidden = true,
-                Fate = 99, FateMax = 99 };
+                LuckCurrent = 99, LuckMax = 99 };
             WorldSnapshot snap = SupportSnapshot(false, out HexCoord target);
             snap.Observer = observer;
             var army = new ArmyData { Owner = enemy, Hex = target, Name = "observed" };
@@ -847,7 +847,7 @@ namespace Game.EditorTests
                 var observed = snap.Known.AirSightings.Single();
                 Assert.That(observed.Roster.Units.Count, Is.EqualTo(2));
                 Assert.That(observed.Roster.Units.Count(u => u.IsHero), Is.EqualTo(1));
-                Assert.That(observed.Roster.CurrentFates[1], Is.EqualTo(3));
+                Assert.That(observed.Roster.CurrentLuckByMember[1], Is.EqualTo(3));
                 Assert.That(snap.Known.EnemySightings.Single().Defenders.Count, Is.EqualTo(2));
                 Assert.That(snap.Known.EnemySightings.Single().Defenders.Count(p => p.IsHero), Is.EqualTo(1),
                     "the observed hero is retained; the hidden hero is excluded");
@@ -861,12 +861,12 @@ namespace Game.EditorTests
                 Assert.That(options[0].ExpectedDamage, Is.GreaterThan(0f));
                 int knowledge = AiMapMemory.KnowledgeVersionFor(observer);
                 long routes = AiMapMemory.RouteMemoryVersionFor(observer);
-                hero.Fate = 0;
+                hero.LuckCurrent = 0;
                 AiMapMemory.RefreshVisibleForTest(observer);
                 Assert.That(AiMapMemory.KnowledgeVersionFor(observer), Is.GreaterThan(knowledge));
                 Assert.That(AiMapMemory.RouteMemoryVersionFor(observer), Is.EqualTo(routes));
-                Assert.That(observed.Roster.CurrentFates[1], Is.EqualTo(3), "old snapshot stays immutable");
-                Assert.That(AiMapMemory.AllKnownAirSightings(observer).Single().Roster.CurrentFates[1], Is.Zero);
+                Assert.That(observed.Roster.CurrentLuckByMember[1], Is.EqualTo(3), "old snapshot stays immutable");
+                Assert.That(AiMapMemory.AllKnownAirSightings(observer).Single().Roster.CurrentLuckByMember[1], Is.Zero);
                 visible[observer].Clear();
                 AiMapMemory.RefreshVisibleForTest(observer);
                 Assert.That(AiMapMemory.AllKnownAirSightings(observer).Count(), Is.EqualTo(1),
@@ -924,16 +924,16 @@ namespace Game.EditorTests
         public void AirObservation_CopiesFateAndDetectsFateOnlyChanges()
         {
             var profiles = new[] { HeroProfile(4), Profile() };
-            var fates = new[] { 3, 99 };
-            var roster = new AviationCombatEstimator.DefendingAirArmy(7, profiles, fates);
+            var luckByMember = new[] { 3, 99 };
+            var roster = new AviationCombatEstimator.DefendingAirArmy(7, profiles, luckByMember);
             var before = new AiMapMemory.KnownAirSighting(default, _owner, 1, true, roster);
-            fates[0] = 0;
+            luckByMember[0] = 0;
             profiles[0] = HeroProfile(9);
-            Assert.That(roster.CurrentFates[0], Is.EqualTo(3));
-            Assert.That(roster.CurrentFates[1], Is.Zero);
-            Assert.That(roster.Units[0].FateMax, Is.EqualTo(4));
+            Assert.That(roster.CurrentLuckByMember[0], Is.EqualTo(3));
+            Assert.That(roster.CurrentLuckByMember[1], Is.Zero);
+            Assert.That(roster.Units[0].LuckMax, Is.EqualTo(4));
             var after = new AiMapMemory.KnownAirSighting(default, _owner, 1, true,
-                new AviationCombatEstimator.DefendingAirArmy(7, roster.Units, fates));
+                new AviationCombatEstimator.DefendingAirArmy(7, roster.Units, luckByMember));
             Assert.That(AiMapMemory.SameAirSighting(before, after), Is.False);
         }
 
@@ -957,7 +957,7 @@ namespace Game.EditorTests
                 indices.Select(i => target.Roster.Units[i]).ToList(), 0, survivorSourceIndices: indices);
             var after = GroundCombatAirSupport.AfterAirStrike(opposition, new[] { target }, estimate);
             Assert.That(after.Count, Is.EqualTo(3));
-            Assert.That(after[0].Commander.Fate, Is.EqualTo(commanderSurvives ? 3 : 1));
+            Assert.That(after[0].Commander.LuckCurrent, Is.EqualTo(commanderSurvives ? 3 : 1));
             Assert.That(after[0].DefenseBonusOverride, Is.EqualTo(2f));
             Assert.That(after[0].ArmyId, Is.EqualTo(7));
             Assert.That(after[1].Equals(opposition[1]), Is.True);
@@ -968,9 +968,9 @@ namespace Game.EditorTests
         public void AirObservation_FateOnlyChangeInvalidatesContact()
         {
             var hero = HeroProfile(4);
-            WorldSnapshot Snapshot(int fate) => new WorldSnapshot { Known = new KnownSnapshot {
+            WorldSnapshot Snapshot(int luck) => new WorldSnapshot { Known = new KnownSnapshot {
                 AirSightings = new[] { new AiMapMemory.KnownAirSighting(default, _owner, 1, true,
-                    new AviationCombatEstimator.DefendingAirArmy(7, new[] { hero }, new[] { fate })) } } };
+                    new AviationCombatEstimator.DefendingAirArmy(7, new[] { hero }, new[] { luck })) } } };
             var method = typeof(WorldAnalysis).GetMethod("ChangedContactIds",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             Assert.That(method, Is.Not.Null);
@@ -1969,9 +1969,9 @@ namespace Game.EditorTests
         private static WorthIt.DefenderProfile Profile(float attack = 0f, float defense = 0f, float hp = 4f) =>
             new WorthIt.DefenderProfile(defense, false, attack: attack, hitPoints: hp, maxHitPoints: hp);
 
-        private static WorthIt.DefenderProfile HeroProfile(int fateMax) =>
+        private static WorthIt.DefenderProfile HeroProfile(int luckMax) =>
             new WorthIt.DefenderProfile(0f, false, hitPoints: 12f, maxHitPoints: 12f,
-                isGroundCombatant: false, isHero: true, fateMax: fateMax);
+                isGroundCombatant: false, isHero: true, luckMax: luckMax);
 
         private WorldSnapshot SupportSnapshot(bool defendersKnown, out HexCoord target)
         {

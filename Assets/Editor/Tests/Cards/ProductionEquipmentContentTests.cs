@@ -56,7 +56,7 @@ namespace Game.EditorTests
                 Assert.That(c.equipment.hostKinds, Does.Contain(EquipmentHostKind.Unit));
                 Assert.That(c.apCost, EquipmentSystem.IsSingleUse(c) ? Is.InRange(3, 5) : Is.EqualTo(1));
                 Assert.That(c.activationApCost, Is.EqualTo(1));
-                Assert.That(c.fate, Is.InRange(3, 6));
+                Assert.That(c.luck, Is.InRange(3, 6));
             }
             Assert.That(Gear("AT VH Launcher").authoredKey,
                 Is.EqualTo("neutral.equipment.armored.at-vh-launcher"));
@@ -117,10 +117,10 @@ namespace Game.EditorTests
             Assert.That(DeckRules.Category(blueprint), Is.EqualTo(DeckCategory.Equipment));
             Assert.That(ExplosionAttack.IsSingleUseUnit(missile), Is.True);
             Assert.That(ExplosionAttack.TargetLimit(missile.grantedAbilities), Is.EqualTo(10));
-            float before = ResearchProductionSystem.EstimateSuccessChanceForFate(4, blueprint);
-            float after = ResearchProductionSystem.EstimateSuccessChanceForFate(6, blueprint);
+            float before = ResearchProductionSystem.EstimateSuccessChanceForLuck(4, blueprint);
+            float after = ResearchProductionSystem.EstimateSuccessChanceForLuck(6, blueprint);
             Assert.That(after, Is.GreaterThan(before));
-            TestContext.WriteLine($"Tactical Missile production: Fate4={before:0.000}, Fate6={after:0.000}");
+            TestContext.WriteLine($"Tactical Missile production: Luck4={before:0.000}, Luck6={after:0.000}");
             string[] names = { "Infantry Missile", "Vehicle Missile", "Air Missile", "Air Bomb 3", "Air Bomb 5" };
             foreach (string name in names)
             {
@@ -346,7 +346,7 @@ namespace Game.EditorTests
             var damage = ChallengeResult.ApplyAbilityModifiers(2, projected.Abilities,
                 new[] { UnitTypeTag.Bio }, Array.Empty<string>(), AbilityMagnitudes.Default);
             Assert.That(damage, Is.EqualTo(4));
-            Assert.That(Gear("Twin SMG").fate, Is.LessThan(Gear("Double Barrel").fate));
+            Assert.That(Gear("Twin SMG").luck, Is.LessThan(Gear("Double Barrel").luck));
             // This is a contract check, not a claim that gameplay balance has been validated.
         }
 

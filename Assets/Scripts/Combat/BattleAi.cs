@@ -514,7 +514,7 @@ namespace Game.Combat
         // for this fight/retreat call, never for in-round target coordination (that emerges on
         // its own from ChooseAction's fresh-each-turn finishing-blow priority). defendingOwnCitadel
         // short-circuits straight to "never retreat" regardless of the numbers.
-        // magnitudes: same tunable ability magnitudes FateDuelAi/BattleTargetSelector already
+        // magnitudes: same tunable ability magnitudes AiLuckSpendPolicy/BattleTargetSelector already
         // take — see BattleAttackPopupUI's own Magnitudes property, so this call site and the
         // actual damage resolution can never disagree about what those abilities are worth.
         //
@@ -670,18 +670,18 @@ namespace Game.Combat
                 foreach (UnitData unit in ownUnits)
                 {
                     simulatedAttack[unit] = unit.Attack - unit.DrillAttackBonus;
-                    simulatedDefense[unit] = unit.IsHero ? Mathf.Max(0, unit.FateMax) : unit.Defense;
+                    simulatedDefense[unit] = BattleRules.BaseDefensePool(unit);
                 }
                 foreach (UnitData unit in enemyUnits)
                 {
                     simulatedAttack[unit] = unit.Attack - unit.DrillAttackBonus;
-                    simulatedDefense[unit] = unit.IsHero ? Mathf.Max(0, unit.FateMax) : unit.Defense;
+                    simulatedDefense[unit] = BattleRules.BaseDefensePool(unit);
                 }
 
-                var fateByArmy = new Dictionary<ArmyData, int>
+                var luckByArmy = new Dictionary<ArmyData, int>
                 {
-                    [trialOwn] = Mathf.Max(0, BattleTurnOrder.LivingCommanderOnGrid(grid, trialOwn)?.Fate ?? 0),
-                    [trialEnemy] = Mathf.Max(0, BattleTurnOrder.LivingCommanderOnGrid(grid, trialEnemy)?.Fate ?? 0),
+                    [trialOwn] = Mathf.Max(0, BattleTurnOrder.LivingCommanderOnGrid(grid, trialOwn)?.LuckCurrent ?? 0),
+                    [trialEnemy] = Mathf.Max(0, BattleTurnOrder.LivingCommanderOnGrid(grid, trialEnemy)?.LuckCurrent ?? 0),
                 };
                 var rng = deterministic ? null : new System.Random(unchecked(baseSeed + trialIndex * 7919));
                 var previousPositions = new Dictionary<UnitData, Vector2Int>();
@@ -695,7 +695,7 @@ namespace Game.Combat
                     float enemyHpBefore = measureParticipation ? RemainingCombatHp(grid, hp, trialEnemy) : 0f;
                     RunOneRound(grid, hp, order, magnitudes, null, smartAdvance: true,
                         battleDefender: trialDefender, battleDefenderDefenseBonus: battleDefenderDefenseBonus,
-                        rng: rng, fateByArmy: fateByArmy, simulatedAttack: simulatedAttack,
+                        rng: rng, luckByArmy: luckByArmy, simulatedAttack: simulatedAttack,
                         simulatedDefense: simulatedDefense, ownArmy: trialOwn, enemyArmy: trialEnemy,
                         previousPositions: previousPositions, holdingArmy: trialHolding);
                     RevertSimDrill(drilled, simulatedAttack, magnitudes);
@@ -770,7 +770,7 @@ namespace Game.Combat
         private static void RunOneRound(BattleGrid grid, Dictionary<UnitData, float> hp, List<UnitData> order,
             AbilityMagnitudes magnitudes, Dictionary<UnitData, float> damageDealtByUnit, bool smartAdvance = false,
             ArmyData battleDefender = null, int battleDefenderDefenseBonus = 0, System.Random rng = null,
-            Dictionary<ArmyData, int> fateByArmy = null, Dictionary<UnitData, int> simulatedAttack = null,
+            Dictionary<ArmyData, int> luckByArmy = null, Dictionary<UnitData, int> simulatedAttack = null,
             Dictionary<UnitData, int> simulatedDefense = null, ArmyData ownArmy = null, ArmyData enemyArmy = null,
             Dictionary<UnitData, Vector2Int> previousPositions = null, bool healHeroesAtStart = true,
             ArmyData holdingArmy = null, BattleReactionState initialReactions = null)
@@ -805,7 +805,7 @@ namespace Game.Combat
                 {
                     bool explosion = ExplosionAttack.TargetLimit(actor.Abilities) > 0;
                     UnitData victim = ApplySimAttack(grid, hp, actor, target, expectedDamage, false, magnitudes,
-                        battleDefender, battleDefenderDefenseBonus, rng, fateByArmy, simulatedAttack,
+                        battleDefender, battleDefenderDefenseBonus, rng, luckByArmy, simulatedAttack,
                         simulatedDefense, ownArmy, enemyArmy, reactions, damageDealtByUnit,
                         out float damage, out bool suppressVictim, suppressed, order, i);
 
@@ -819,7 +819,7 @@ namespace Game.Combat
                             Mathf.RoundToInt(damage)))
                     {
                         ApplySimAttack(grid, hp, victim, actor, null, true, magnitudes,
-                            battleDefender, battleDefenderDefenseBonus, rng, fateByArmy, simulatedAttack,
+                            battleDefender, battleDefenderDefenseBonus, rng, luckByArmy, simulatedAttack,
                             simulatedDefense, ownArmy, enemyArmy, reactions, damageDealtByUnit,
                             out _, out _, suppressed, order, i);
                     }
@@ -858,7 +858,7 @@ namespace Game.Combat
         private static UnitData ApplySimAttack(BattleGrid grid, Dictionary<UnitData, float> hp,
             UnitData actor, UnitData target, float? expectedDamage, bool isCounterattack,
             AbilityMagnitudes magnitudes, ArmyData battleDefender, int battleDefenderDefenseBonus,
-            System.Random rng, Dictionary<ArmyData, int> fateByArmy, Dictionary<UnitData, int> simulatedAttack,
+            System.Random rng, Dictionary<ArmyData, int> luckByArmy, Dictionary<UnitData, int> simulatedAttack,
             Dictionary<UnitData, int> simulatedDefense, ArmyData ownArmy, ArmyData enemyArmy,
             BattleReactionState reactions, Dictionary<UnitData, float> damageDealtByUnit,
             out float damage, out bool suppressVictim, HashSet<UnitData> suppressed = null,
@@ -869,7 +869,7 @@ namespace Game.Combat
             if (ExplosionAttack.TargetLimit(actor.Abilities) > 0)
             {
                 damage = ApplySimExplosion(grid, hp, actor, magnitudes, battleDefender,
-                    battleDefenderDefenseBonus, rng, fateByArmy, simulatedAttack, simulatedDefense,
+                    battleDefenderDefenseBonus, rng, luckByArmy, simulatedAttack, simulatedDefense,
                     ownArmy, enemyArmy, damageDealtByUnit, suppressed, order, actingIndex);
                 return target;
             }
@@ -877,7 +877,7 @@ namespace Game.Combat
             {
                 BattleSimExchangeOutcome exchange = ResolveSimulatedExchange(
                     grid, actor, target, hp, magnitudes, battleDefender,
-                    battleDefenderDefenseBonus, rng, fateByArmy, simulatedAttack,
+                    battleDefenderDefenseBonus, rng, luckByArmy, simulatedAttack,
                     simulatedDefense, ownArmy, enemyArmy);
                 UnitData guard = !isCounterattack && exchange.Damage > 0
                     ? FindSimBodyguard(grid, hp, target, actor, reactions) : null;
@@ -939,7 +939,7 @@ namespace Game.Combat
                 damageDealtByUnit[actor] = damageDealtByUnit.TryGetValue(actor, out float dealt)
                     ? dealt + damage : damage;
 
-            bool trackSplashCommanders = fateByArmy != null
+            bool trackSplashCommanders = luckByArmy != null
                 && (actor.HasAbility(UnitAbilities.Splash) || actor.HasAbility(UnitAbilities.Scorcher));
             UnitData ownCommander = trackSplashCommanders
                 ? BattleTurnOrder.LivingCommanderOnGrid(grid, ownArmy) : null;
@@ -948,33 +948,33 @@ namespace Game.Combat
             ApplySimSplash(grid, hp, actor, victim, damage, magnitudes, rng,
                 simulatedAttack, simulatedDefense);
             // A Commander killed by a side-hit (either side: Splash hits allies too) hands
-            // command and its Fate pool over exactly like a primary kill below.
+            // command and its Luck pool over exactly like a primary kill below.
             if (trackSplashCommanders)
             {
-                HandOverSplashKilledCommander(grid, ownArmy, ownCommander, fateByArmy);
-                HandOverSplashKilledCommander(grid, enemyArmy, enemyCommander, fateByArmy);
+                HandOverSplashKilledCommander(grid, ownArmy, ownCommander, luckByArmy);
+                HandOverSplashKilledCommander(grid, enemyArmy, enemyCommander, luckByArmy);
             }
             if (hp[victim] <= 0f && grid.TryFindPosition(victim, out int vRow, out int vCol))
             {
                 grid.Set(vRow, vCol, null);
                 // A killed hero stops commanding immediately in the shadow battle. If the
                 // army has another living hero, that hero becomes Commander for subsequent
-                // rounds/exchanges and brings its own remaining Fate pool.
-                if (victim.IsHero && fateByArmy != null)
+                // rounds/exchanges and brings its own remaining Luck pool.
+                if (victim.IsHero && luckByArmy != null)
                 {
                     ArmyData victimArmy = FindSimulationArmy(victim, ownArmy, enemyArmy);
                     UnitData replacement = BattleTurnOrder.LivingCommanderOnGrid(grid, victimArmy);
                     if (victimArmy != null)
-                        fateByArmy[victimArmy] = Mathf.Max(0, replacement?.Fate ?? 0);
+                        luckByArmy[victimArmy] = Mathf.Max(0, replacement?.LuckCurrent ?? 0);
                 }
             }
-            CompleteSimulatedAttack(grid, hp, actor, simulatedAttack, simulatedDefense, fateByArmy, ownArmy, enemyArmy);
+            CompleteSimulatedAttack(grid, hp, actor, simulatedAttack, simulatedDefense, luckByArmy, ownArmy, enemyArmy);
             return victim;
         }
 
         private static float ApplySimExplosion(BattleGrid grid, Dictionary<UnitData, float> hp, UnitData actor,
             AbilityMagnitudes magnitudes, ArmyData battleDefender, int defenderBonus, System.Random rng,
-            Dictionary<ArmyData, int> fateByArmy, Dictionary<UnitData, int> attacks, Dictionary<UnitData, int> defenses,
+            Dictionary<ArmyData, int> luckByArmy, Dictionary<UnitData, int> attacks, Dictionary<UnitData, int> defenses,
             ArmyData ownArmy, ArmyData enemyArmy, Dictionary<UnitData, float> dealtByUnit,
             HashSet<UnitData> suppressed, List<UnitData> order, int actingIndex)
         {
@@ -997,7 +997,7 @@ namespace Game.Combat
                         defenses != null && defenses.TryGetValue(victim, out int d) ? d : (int?)null).ExpectedDamage;
                 else
                     damage = ResolveSimulatedExchange(grid, actor, victim, hp, magnitudes, battleDefender,
-                        defenderBonus, rng, fateByArmy, attacks, defenses, ownArmy, enemyArmy,
+                        defenderBonus, rng, luckByArmy, attacks, defenses, ownArmy, enemyArmy,
                         ExplosionAttack.AttackTokens).Damage;
                 float landed = Mathf.Min(hp[victim], damage);
                 hp[victim] = Mathf.Max(0, hp[victim] - damage);
@@ -1013,32 +1013,32 @@ namespace Game.Combat
                 if (hp[victim] <= 0 && grid.TryFindPosition(victim, out int r, out int c))
                 {
                     grid.Set(r, c, null);
-                    if (victim.IsHero && fateByArmy != null)
+                    if (victim.IsHero && luckByArmy != null)
                     {
                         ArmyData army = FindSimulationArmy(victim, ownArmy, enemyArmy);
-                        if (army != null) fateByArmy[army] = BattleTurnOrder.LivingCommanderOnGrid(grid, army)?.Fate ?? 0;
+                        if (army != null) luckByArmy[army] = BattleTurnOrder.LivingCommanderOnGrid(grid, army)?.LuckCurrent ?? 0;
                     }
                 }
             }
             if (dealtByUnit != null)
                 dealtByUnit[actor] = (dealtByUnit.TryGetValue(actor, out float prior) ? prior : 0) + netDamage;
-            CompleteSimulatedAttack(grid, hp, actor, attacks, defenses, fateByArmy, ownArmy, enemyArmy);
+            CompleteSimulatedAttack(grid, hp, actor, attacks, defenses, luckByArmy, ownArmy, enemyArmy);
             return netDamage;
         }
 
         private static void CompleteSimulatedAttack(BattleGrid grid, Dictionary<UnitData, float> hp,
             UnitData actor, Dictionary<UnitData, int> simulatedAttack, Dictionary<UnitData, int> simulatedDefense,
-            Dictionary<ArmyData, int> fateByArmy, ArmyData ownArmy, ArmyData enemyArmy)
+            Dictionary<ArmyData, int> luckByArmy, ArmyData ownArmy, ArmyData enemyArmy)
         {
             if (EquipmentSystem.IsSingleUse(actor.Equipment))
             {
                 // actor is a private projection prepared by CloneConsumableState. The shadow
                 // HP/Attack/Defense contain prior simulated hits, so they move by the item's
-                // delta. A hero's defense pool is FateMax, never its Defense field.
+                // delta. A hero's defense pool is LuckMax, never its Defense field.
                 float oldHp = hp[actor];
                 int observedHp = oldHp > 0f ? Mathf.Max(1, Mathf.RoundToInt(oldHp)) : 0;
                 actor.HitPointsCurrent = observedHp;
-                int oldAttack = actor.Attack, oldPool = SimulatedDefenseOf(actor, null), oldFate = actor.Fate;
+                int oldAttack = actor.Attack, oldPool = SimulatedDefenseOf(actor, null), oldLuck = actor.LuckCurrent;
                 EquipmentSystem.ConsumeAfterAttack(actor);
                 hp[actor] = Mathf.Clamp(oldHp + actor.HitPointsCurrent - observedHp,
                     oldHp > 0f ? Mathf.Min(1f, oldHp) : 0f, actor.HitPointsMax);
@@ -1046,12 +1046,12 @@ namespace Game.Combat
                     simulatedAttack[actor] = shadowAttack + actor.Attack - oldAttack;
                 if (simulatedDefense != null && simulatedDefense.TryGetValue(actor, out int shadowDefense))
                     simulatedDefense[actor] = shadowDefense + SimulatedDefenseOf(actor, null) - oldPool;
-                // A commanding hero's battle Fate pool loses Fate the item no longer provides.
-                ArmyData actorArmy = actor.IsHero && fateByArmy != null
+                // A commanding hero's battle Luck pool loses Luck the item no longer provides.
+                ArmyData actorArmy = actor.IsHero && luckByArmy != null
                     ? FindSimulationArmy(actor, ownArmy, enemyArmy) : null;
-                if (actorArmy != null && fateByArmy.TryGetValue(actorArmy, out int fatePool)
+                if (actorArmy != null && luckByArmy.TryGetValue(actorArmy, out int luckPool)
                     && BattleTurnOrder.LivingCommanderOnGrid(grid, actorArmy) == actor)
-                    fateByArmy[actorArmy] = Mathf.Max(0, fatePool + actor.Fate - oldFate);
+                    luckByArmy[actorArmy] = Mathf.Max(0, luckPool + actor.LuckCurrent - oldLuck);
             }
             if (ExplosionAttack.IsSingleUseUnit(actor))
             {
@@ -1070,7 +1070,7 @@ namespace Game.Combat
 
         private static int SimulatedDefenseOf(UnitData unit, Dictionary<UnitData, int> simulatedDefense) =>
             simulatedDefense != null && simulatedDefense.TryGetValue(unit, out int defense)
-                ? defense : (unit.IsHero ? Mathf.Max(0, unit.FateMax) : unit.Defense);
+                ? defense : BattleRules.BaseDefensePool(unit);
 
         // UnitAbilities.Drill for one simulated round — the live BattleEngine rule on shadow HP
         // and simulated Attack. Returns the buffed units so the caller takes the bonus back off.
@@ -1107,12 +1107,12 @@ namespace Game.Combat
         }
 
         private static void HandOverSplashKilledCommander(BattleGrid grid, ArmyData army,
-            UnitData commanderBefore, Dictionary<ArmyData, int> fateByArmy)
+            UnitData commanderBefore, Dictionary<ArmyData, int> luckByArmy)
         {
             if (army == null || commanderBefore == null || grid.TryFindPosition(commanderBefore, out _, out _))
                 return;
             UnitData replacement = BattleTurnOrder.LivingCommanderOnGrid(grid, army);
-            fateByArmy[army] = Mathf.Max(0, replacement?.Fate ?? 0);
+            luckByArmy[army] = Mathf.Max(0, replacement?.LuckCurrent ?? 0);
         }
 
         private static void ApplySimHeal(BattleGrid grid, Dictionary<UnitData, float> hp,
@@ -1140,35 +1140,35 @@ namespace Game.Combat
 
         private static BattleSimExchangeOutcome ResolveSimulatedExchange(BattleGrid grid, UnitData actor, UnitData target,
             Dictionary<UnitData, float> hp, AbilityMagnitudes magnitudes, ArmyData battleDefender,
-            int battleDefenderDefenseBonus, System.Random rng, Dictionary<ArmyData, int> fateByArmy,
+            int battleDefenderDefenseBonus, System.Random rng, Dictionary<ArmyData, int> luckByArmy,
             Dictionary<UnitData, int> simulatedAttack, Dictionary<UnitData, int> simulatedDefense,
             ArmyData ownArmy, ArmyData enemyArmy, int? attackTokensOverride = null)
         {
             int attackPool = attackTokensOverride ?? (simulatedAttack != null && simulatedAttack.TryGetValue(actor, out int simAtk)
                 ? simAtk : actor.Attack);
             int defensePool = simulatedDefense != null && simulatedDefense.TryGetValue(target, out int simDef)
-                ? simDef : (target.IsHero ? Mathf.Max(0, target.FateMax) : target.Defense);
+                ? simDef : BattleRules.BaseDefensePool(target);
             defensePool += BattleRules.GetTotalDefenseBonus(
                 grid, target, battleDefender, battleDefenderDefenseBonus);
 
             ArmyData actorArmy = FindSimulationArmy(actor, ownArmy, enemyArmy);
             ArmyData targetArmy = FindSimulationArmy(target, ownArmy, enemyArmy);
-            int actorFate = actorArmy != null && fateByArmy != null
-                && fateByArmy.TryGetValue(actorArmy, out int af) ? af : 0;
-            if (attackTokensOverride.HasValue && actorArmy == targetArmy) actorFate = 0;
-            int targetFate = targetArmy != null && fateByArmy != null
-                && fateByArmy.TryGetValue(targetArmy, out int tf) ? tf : 0;
+            int actorLuck = actorArmy != null && luckByArmy != null
+                && luckByArmy.TryGetValue(actorArmy, out int af) ? af : 0;
+            if (attackTokensOverride.HasValue && actorArmy == targetArmy) actorLuck = 0;
+            int targetLuck = targetArmy != null && luckByArmy != null
+                && luckByArmy.TryGetValue(targetArmy, out int tf) ? tf : 0;
 
             BattleSimExchangeOutcome outcome = BattleSimulationKernel.ResolveExchange(
                 attackPool, defensePool, actor.Abilities, target.TypeTags, target.Abilities,
-                ref actorFate, ref targetFate,
+                ref actorLuck, ref targetLuck,
                 hp.TryGetValue(target, out float targetHp) ? Mathf.CeilToInt(targetHp) : int.MaxValue,
                 magnitudes, rng);
 
-            if (actorArmy != null && fateByArmy != null && !(attackTokensOverride.HasValue && actorArmy == targetArmy))
-                fateByArmy[actorArmy] = actorFate;
-            if (targetArmy != null && fateByArmy != null)
-                fateByArmy[targetArmy] = targetFate;
+            if (actorArmy != null && luckByArmy != null && !(attackTokensOverride.HasValue && actorArmy == targetArmy))
+                luckByArmy[actorArmy] = actorLuck;
+            if (targetArmy != null && luckByArmy != null)
+                luckByArmy[targetArmy] = targetLuck;
 
             return outcome;
         }
@@ -1452,7 +1452,7 @@ namespace Game.Combat
                 return FindStepToward(liveGrid, actor, actorRow, actorCol, magnitudes);
             var hp = liveGrid.AllUnits().ToDictionary(u => u, u => (float)u.HitPointsCurrent);
             var attack = liveGrid.AllUnits().ToDictionary(u => u, u => u.Attack);
-            var defense = liveGrid.AllUnits().ToDictionary(u => u, u => u.IsHero ? u.FateMax : u.Defense);
+            var defense = liveGrid.AllUnits().ToDictionary(u => u, u => u.IsHero ? u.LuckMax : u.Defense);
             return FindBestAdvanceStepInSim(liveGrid, hp, order, turnIndex, actor, actorRow, actorCol,
                 magnitudes, ownArmy, enemyArmy, battleDefender, battleDefenderDefenseBonus,
                 attack, defense, previousPositions, reactions: reactions);
@@ -1587,9 +1587,8 @@ namespace Game.Combat
             return total;
         }
 
-        // Fate-duel spend decisions now live in FateDuelAi (BattleAttackPopupUI.RunAiTurn calls
-        // into it directly) — kept out of this file to keep BattleAi.cs to arrangement/retreat/
-        // tactical-move logic only.
+        // Luck spend decisions live in AiLuckSpendPolicy (through BattleChallengeSession.ShouldAiSpend);
+        // this file keeps arrangement/retreat/tactical-move logic only.
     }
 }
 

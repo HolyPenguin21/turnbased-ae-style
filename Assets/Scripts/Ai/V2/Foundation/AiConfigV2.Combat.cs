@@ -15,8 +15,8 @@ namespace Game.Ai.V2
         public const float powerDefenseWeight = 0.8f;
         public const float powerHitPointsWeight = 0.6f;
         public const float powerInitiativeWeight = 0.25f;
-        // A hero's Fate (battle re-rolls) folded into its own UnitPower on top of its raw stats.
-        public const float powerHeroFateWeight = 1.5f;
+        // A hero's Luck (battle re-rolls) folded into its own UnitPower on top of its raw stats.
+        public const float powerHeroLuckWeight = 1.5f;
 
         // Multiplicative bumps for abilities that meaningfully raise a unit's real combat value
         // beyond its raw stat line. Applied as (1 + Σ bump) to that unit's base power. Situational

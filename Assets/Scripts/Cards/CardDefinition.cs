@@ -72,12 +72,15 @@ namespace Game.Cards
         // present in an army (see ArmyData.Capacity, UnitData.CommandRating). Ignored for
         // Unit/Facility cards.
         public int commandRating = 2;
-        // For CardType.Hero: same meaning as UnitData.Fate. For ANY card listed in a
-        // ResearchProductionCatalog: reused as that card's Research/Production difficulty — the
-        // fixed number of guaranteed defender successes the producing Hero's roll must meet or
-        // beat (see BattleAttackPopupUI.BeginResearchProduction). Not auto-changed for existing
-        // cards by this task.
-        public int fate;
+        // For CardType.Hero, Base and Facility: the Luck stat (UnitData.LuckMax, BuildingData/
+        // FacilityData.LuckCurrent). For ANY card listed in a ResearchProductionCatalog the same
+        // authored number is that card's Research/Production difficulty, read as
+        // ChallengeDifficulty below — one serialized value, two meanings by card role.
+        [UnityEngine.Serialization.FormerlySerializedAs("fate")]
+        public int luck;
+        // The production Challenge difficulty: the authored number as is. ResearchProductionSystem.
+        // RequiredSuccesses applies the rule floor; DeckRules sorts by this raw value.
+        public int ChallengeDifficulty => luck;
 
         // Combat stats (see Game.Combat.ChallengeResolver) — only meaningful for Hero/Unit
         // cards. attack is this card's tokens-pool size when it attacks a Ground-to-Ground
@@ -139,7 +142,7 @@ namespace Game.Cards
         // Only meaningful for CardType.Base — the BuildingData a Base card spawns (see
         // HexSelectionController.SpawnBuilding/CitadelSetupController.SpawnCitadelMarker, both
         // now read the same shared Stats block above: hitPoints/defenseRating/
-        // fate) instead of a separate Base-only copy of those same numbers.
+        // luck) instead of a separate Base-only copy of those same numbers.
         //
         // Resource collection is skill/ability-driven now (see UnitAbilities.
         // CollectAbilities) — this isn't wired into BuildingData/spawn at all, kept only for a

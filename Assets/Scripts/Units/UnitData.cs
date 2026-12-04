@@ -30,7 +30,7 @@ namespace Game.Units
             copy.Name = Name; copy.Owner = Owner; copy.IsHero = IsHero; copy.IsSummoned = IsSummoned;
             copy.Attack = Attack; copy.Defense = Defense; copy.Range = Range; copy.Initiative = Initiative;
             copy.HitPointsMax = HitPointsMax; copy.HitPointsCurrent = HitPointsCurrent;
-            copy.FateMax = FateMax; copy.Fate = Fate; copy.CommandRating = CommandRating;
+            copy.LuckMax = LuckMax; copy.LuckCurrent = LuckCurrent; copy.CommandRating = CommandRating;
             copy.ActivationApCost = ActivationApCost;
             copy._moveMax = _moveMax; copy._moveCurrent = _moveCurrent; copy._moveSpent = _moveSpent;
             copy.BerserkStacks = BerserkStacks; copy.BerserkDefenseLost = BerserkDefenseLost;
@@ -233,20 +233,18 @@ namespace Game.Units
 
         // Whether this unit takes an action in a Ground Combat round. Heroes remain passive
         // command pieces in BattleTurnOrder, but they ARE valid targets while present on the
-        // tactical grid; their base defense against a normal attack is FateMax.
+        // tactical grid; their base defense against a normal attack is LuckMax.
         public bool IsGroundCombatant => !IsHero;
         public int CommandRating;
 
         // Meaningful only for a hero (same as CommandRating) — spent during a battle challenge
         // to re-roll an unsuccessful die in the attacker's or defender's own pool (see the
-        // manual's Ground-to-Ground Combat and BattleAttackPopupUI's SpendFate). Restored to
-        // FateMax as soon as every battle this unit's owner took part in actually ends (see
-        // BattleScreenUI.Combat.cs's OnBattleOutcomeAcknowledged/ReplenishFateForNewBattle), not
-        // per strategic turn — same "current vs. max" split as HitPointsCurrent/HitPointsMax,
-        // just named Fate (not FateCurrent) since that's what every existing caller already
-        // reads/writes.
-        public int Fate;
-        public int FateMax;
+        // manual's Ground-to-Ground Combat and BattleChallengeSession.TrySpend). Restored to
+        // LuckMax when the ground encounter ends (BattleEngine.RefillArmyLuckAfterBattle ->
+        // RefillLuckAfterBattle), not per strategic turn — same "current vs. max" split as
+        // HitPointsCurrent/HitPointsMax.
+        public int LuckCurrent;
+        public int LuckMax;
 
         // The card art this unit was spawned from (see CardDefinition.art), carried over at
         // spawn time same as MoveMax/CommandRating — the map marker itself only ever shows the
@@ -276,7 +274,7 @@ namespace Game.Units
         // Determines turn order within a battle round (see project_combat_design_decisions
         // memory — not yet consumed anywhere, battle resolution doesn't exist yet). A
         // non-hero unit's effective initiative is its own value here; a hero's is added as a
-        // bonus on top of every unit in its army (see the manual's own base+bonus+hero fate
+        // bonus on top of every unit in its army (see the manual's own base+bonus+hero luck
         // formula, simplified to a flat per-unit stat instead of an army-level sum).
         public int Initiative = 1;
 
@@ -304,14 +302,17 @@ namespace Game.Units
             EquipmentSystem.ReconcileResourceRefill(this, EquipmentStat.MoveMax);
         }
 
-        // Fate isn't a "gained per turn" resource like Move, and doesn't refill on the strategic
+        // Luck isn't a "gained per turn" resource like Move, and doesn't refill on the strategic
         // turn cycle at all — it just fully refills as soon as each battle actually ends (see
         // BattleScreenUI.Combat.cs's OnBattleOutcomeAcknowledged), same as a building's
-        // StructurePoints don't heal but a hero's spent Fate does (per the manual).
-        public void ReplenishFateForNewBattle()
+        // StructurePoints don't heal but a hero's spent Luck does (per the manual).
+        // The one write of a challenge's remaining Luck back to the hero (BattleEngine.ApplyRemainingLuck).
+        public void SetRemainingLuck(int remaining) => LuckCurrent = Mathf.Clamp(remaining, 0, LuckMax);
+
+        public void RefillLuckAfterBattle()
         {
-            Fate = FateMax;
-            EquipmentSystem.ReconcileResourceRefill(this, EquipmentStat.Fate);
+            LuckCurrent = LuckMax;
+            EquipmentSystem.ReconcileResourceRefill(this, EquipmentStat.Luck);
         }
     }
 }

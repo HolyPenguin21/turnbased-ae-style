@@ -71,7 +71,7 @@ namespace Game.EditorTests
             Assert.That(leader.OriginatingCard, Is.SameAs(definition));
             Assert.That(leader.Owner, Is.SameAs(player));
             Assert.That(leader.CommandRating, Is.EqualTo(definition.commandRating));
-            Assert.That(leader.Fate, Is.EqualTo(definition.fate));
+            Assert.That(leader.LuckCurrent, Is.EqualTo(definition.luck));
             Assert.That(leader.HitPointsCurrent, Is.EqualTo(definition.hitPoints));
             CollectionAssert.AreEquivalent(definition.grantedAbilities, leader.Abilities);
             Assert.That(root.ActionPoints, Is.Zero);

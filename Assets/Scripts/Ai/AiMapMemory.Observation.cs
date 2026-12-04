@@ -108,7 +108,7 @@ namespace Game.Ai
                 var visible = army.Members.Where(u => !StealthSystem.IsHiddenFrom(u, player)).ToList();
                 var roster = new AviationCombatEstimator.DefendingAirArmy(army.Id,
                     visible.Select(WorthIt.FromLiveUnit).ToList(),
-                    visible.Select(u => u.IsHero ? u.Fate : 0).ToList(),
+                    visible.Select(u => u.IsHero ? u.LuckCurrent : 0).ToList(),
                     visible.IndexOf(army.Commander));
                 var sighting = new KnownAirSighting(hex, army.Owner, _currentTurn,
                     BattleInitiator.IsEngageable(army, player), roster);

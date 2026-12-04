@@ -111,7 +111,7 @@ namespace Game.Setup
         {
             return hexSelectionController.SpawnUnit(definition.displayName, _neutralPlayer, definition.moveMax,
                 definition.activationApCost, isHero, definition.commandRating, definition.art, definition.grantedAbilities,
-                definition.attack, definition.range, definition.hitPoints, definition.initiative, definition.fate,
+                definition.attack, definition.range, definition.hitPoints, definition.initiative, definition.luck,
                 definition.defenseRating, definition.unitTypeTags, definition.detailArt,
                 definition.apCost, definition.resourceCost, catalogDefinition: definition);
         }

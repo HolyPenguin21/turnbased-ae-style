@@ -10,32 +10,32 @@ namespace Game.Ai.V2
     // ===========================================================================================
     //  SIGNED UTILITY U of an attachment on one host  (card-score units, three-owner-turn horizon)
     // ===========================================================================================
-    //      U = 1.10 dC + U_AP + U_move + U_vision + U_detection + U_stealth + U_fate + U_AA
+    //      U = 1.10 dC + U_AP + U_move + U_vision + U_detection + U_stealth + U_luck + U_AA
     //  Every component is a signed before/after difference of the SAME projected host in the SAME
     //  context; nothing is clamped or abs'd. Costs, Challenge chance and repeat damping belong to the
     //  callers (GenerationStep / ActionPrice / DevelopmentDiversity) and never enter here.
     //  Combat rules are not re-implemented: damage, lethality and ability modifiers come from
-    //  BattleSimulationKernel.ExpectedExchangeDamage (exact, deterministic, no RNG, no Fate spend).
+    //  BattleSimulationKernel.ExpectedExchangeDamage (exact, deterministic, no RNG, no Luck spend).
     //  Aviation hosts keep the legacy linear table (Delta) as an explicitly labelled proxy.
     // ===========================================================================================
     internal readonly struct UtilityBreakdown
     {
         public readonly float DeltaC, Combat, OffenseCombat, DefenseCombat, Ap, Move, Vision, Detection,
-            Stealth, Fate, AntiAir;
-        public float Total => Combat + Ap + Move + Vision + Detection + Stealth + Fate;
+            Stealth, Luck, AntiAir;
+        public float Total => Combat + Ap + Move + Vision + Detection + Stealth + Luck;
         public float Tactical => Total - Combat;
 
         public UtilityBreakdown(float deltaC, float offense, float defense, float ap, float move, float vision,
-            float detection, float stealth, float fate, float antiAir)
+            float detection, float stealth, float luck, float antiAir)
         {
             DeltaC = deltaC; OffenseCombat = offense; DefenseCombat = defense; Combat = offense + defense + antiAir;
-            Ap = ap; Move = move; Vision = vision; Detection = detection; Stealth = stealth; Fate = fate;
+            Ap = ap; Move = move; Vision = vision; Detection = detection; Stealth = stealth; Luck = luck;
             AntiAir = antiAir;
         }
 
         public override string ToString() =>
             $"U={Total:0.###} (dC {DeltaC:0.###} combat {Combat:0.###} ap {Ap:0.###} move {Move:0.###} "
-            + $"vision {Vision:0.###} detect {Detection:0.###} stealth {Stealth:0.###} fate {Fate:0.###} aa {AntiAir:0.###})";
+            + $"vision {Vision:0.###} detect {Detection:0.###} stealth {Stealth:0.###} luck {Luck:0.###} aa {AntiAir:0.###})";
     }
 
     internal static partial class EquipmentEfficiency
@@ -76,7 +76,7 @@ namespace Game.Ai.V2
                     // Mission multipliers act on the offensive and the defensive share separately:
                     // offense = what the new Attack/Range/Initiative/abilities change at the OLD defence.
                     var offensiveOnly = new EfficiencyStats(after.Attack, before.Defense, before.HitPoints,
-                        after.Range, before.Move, after.Initiative, before.ActivationAp, before.Fate);
+                        after.Range, before.Move, after.Initiative, before.ActivationAp, before.Luck);
                     // Defensive abilities (Regeneration, CeramicArmor) belong to the defensive share.
                     var midAbilities = afterAbilities.Where(a => !IsDefensiveAbility(a))
                         .Concat(beforeAbilities.Where(IsDefensiveAbility)).ToList();
@@ -143,22 +143,22 @@ namespace Game.Ai.V2
             vision *= ctx.SkillMult;
             detection *= ctx.SkillMult;
 
-            // ---- Fate -------------------------------------------------------------------------------
-            float fate = 0f;
-            float dFate = after.Fate - before.Fate;
+            // ---- Luck -------------------------------------------------------------------------------
+            float luck = 0f;
+            float dLuck = after.Luck - before.Luck;
             bool operatorHost = ctx.IsHero && (beforeAbilities.Contains(UnitAbilities.Researcher)
                 || beforeAbilities.Contains(UnitAbilities.Assembler));
             // Roles by fact: an operator that leads no field army is not valued as a battle commander.
             if (ctx.IsHero && (!operatorHost || ctx.CommandsFieldArmy))
-                // Commander Fate keeps its owner weight (mean army Attack per Fate point), in card units.
-                fate += dFate * AiConfigV2.equipHeroFateFactor * ctx.ArmyAttack * AiConfigV2.equipCardValuePerE;
+                // Commander Luck keeps its owner weight (mean army Attack per Luck point), in card units.
+                luck += dLuck * AiConfigV2.equipHeroLuckFactor * ctx.ArmyAttack * AiConfigV2.equipCardValuePerE;
             // null = a reference context without witnesses; empty = a known operator with
             // no useful affordable output. Empty must not restore the flat reference value.
             if (ctx.OperatorOutputs != null)
                 foreach (var o in ctx.OperatorOutputs)
-                    fate += (o.PAfter - o.PBefore) * Mathf.Max(0f, o.Utility - o.CostIfSuccess);
+                    luck += (o.PAfter - o.PBefore) * Mathf.Max(0f, o.Utility - o.CostIfSuccess);
             else if (operatorHost)
-                fate += dFate * AiConfigV2.equipOperatorFateValue;   // owner-set value per Fate point
+                luck += dLuck * AiConfigV2.equipOperatorLuckValue;   // owner-set value per Luck point
 
             // ---- anti-air reactions ---------------------------------------------------------------
             float antiAir = ctx.IsHero ? 0f
@@ -180,10 +180,10 @@ namespace Game.Ai.V2
                 float Mix(float armed, float later) => later + (armed - later) * first;
                 ap = Mix(ap, steady.Ap); move = Mix(move, steady.Move);
                 vision = Mix(vision, steady.Vision); detection = Mix(detection, steady.Detection);
-                stealth = Mix(stealth, steady.Stealth); fate = Mix(fate, steady.Fate);
+                stealth = Mix(stealth, steady.Stealth); luck = Mix(luck, steady.Luck);
             }
 
-            return new UtilityBreakdown(dC, offense, defense, ap, move, vision, detection, stealth, fate, antiAir);
+            return new UtilityBreakdown(dC, offense, defense, ap, move, vision, detection, stealth, luck, antiAir);
         }
 
         private static bool IsDefensiveAbility(string a) =>
@@ -594,7 +594,7 @@ namespace Game.Ai.V2
                 s.HitPoints + c.Delta(EquipmentStat.HitPoints), s.Range + c.Delta(EquipmentStat.Range),
                 s.Move + c.Delta(EquipmentStat.MoveMax), s.Initiative + c.Delta(EquipmentStat.Initiative),
                 s.ActivationAp + c.Delta(EquipmentStat.ActivationApCost),
-                s.Fate + c.Delta(EquipmentStat.Fate) - c.FateSpentExcess);
+                s.Luck + c.Delta(EquipmentStat.Luck) - c.LuckSpentExcess);
 
         // The same contact horizon, now carrying the host's HP distribution AND armed/spent
         // state. One real attack spends the item, not the contact/round itself. Enemy-first

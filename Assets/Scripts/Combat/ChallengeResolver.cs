@@ -27,14 +27,23 @@ namespace Game.Combat
             return tokens;
         }
 
-        public static bool HasMiss(bool[] tokens)
+        // Token arithmetic shared by every challenge (ground, Capture/Kill, research/production,
+        // the AI policy and the simulation). Index loops, no allocation: the simulation calls
+        // these inside its Monte Carlo. A null row counts as empty.
+        public static int CountHits(bool[] tokens)
         {
-            if (tokens == null)
-                return false;
-            foreach (bool hit in tokens)
-                if (!hit)
-                    return true;
-            return false;
+            int hits = 0;
+            if (tokens != null)
+                for (int i = 0; i < tokens.Length; i++)
+                    if (tokens[i]) hits++;
+            return hits;
         }
+
+        public static int CountMisses(bool[] tokens) => tokens == null ? 0 : tokens.Length - CountHits(tokens);
+
+        // The token a Luck reroll replaces: the first miss, or -1 when there is none.
+        public static int FirstMiss(bool[] tokens) => tokens == null ? -1 : System.Array.IndexOf(tokens, false);
+
+        public static bool HasMiss(bool[] tokens) => FirstMiss(tokens) >= 0;
     }
 }

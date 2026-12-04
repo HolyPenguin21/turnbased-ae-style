@@ -10,19 +10,21 @@ namespace Game.Combat
         CaptureKill,
     }
 
-    // Presentation-neutral mutable state for one tokens/Fate challenge. The popup may animate and
-    // ask a human what to do, but tokens, remaining Fate and rerolls live here.
+    // Presentation-neutral mutable state for one tokens/Luck challenge. The popup may animate and
+    // ask a human what to do, but tokens, remaining Luck, rerolls and the decision order live here.
     public sealed class BattleChallengeSession : IDisposable
     {
         private readonly UnitData _attacker;
         private readonly UnitData _defender;
         private readonly AbilityMagnitudes _magnitudes;
-        private readonly bool _defenderIsRetreating;
         private readonly Func<int, bool[]> _rollTokens;
-        private FateDuelOrder _fateOrder;
+        private ChallengeDecisionOrder _decisionOrder;
         private bool? _decisionSide;
         private bool _attackerTacticUsed, _defenderTacticUsed;
-        private bool _rolled, _cancelled, _accepted, _duelComplete, _windowSpent;
+        private bool _rolled, _cancelled, _accepted, _duelComplete;
+        // The open decision turn changed the result (a Luck reroll or an accepted tactical card);
+        // EndDecisionTurn re-opens the other side on it.
+        private bool _turnChangedResult;
         public bool IsAccepted => _accepted;
         public bool IsCancelled => _cancelled;
         private bool Closed => _accepted || _cancelled;
@@ -37,26 +39,26 @@ namespace Game.Combat
         public bool[] AttackerTokens => _attackerTokens == null ? null : (bool[])_attackerTokens.Clone();
         private bool[] _defenderTokens;
         public bool[] DefenderTokens => _defenderTokens == null ? null : (bool[])_defenderTokens.Clone();
-        public int AttackerFateRemaining { get; private set; }
-        public int DefenderFateRemaining { get; private set; }
+        public int AttackerLuckRemaining { get; private set; }
+        public int DefenderLuckRemaining { get; private set; }
         public bool LastSpendHit { get; private set; }
 
         public BattleChallengeSession(BattleChallengeMode mode,
             UnitData attacker, UnitData defender,
             int attackerPoolSize, int defenderPoolSize,
-            int attackerFate, int defenderFate,
+            int attackerLuck, int defenderLuck,
             AbilityMagnitudes magnitudes, bool defenderIsRetreating = false,
             Func<int, bool[]> rollTokens = null, bool tacticsCritical = false)
         {
+            // defenderIsRetreating is part of the battle screen's call; the Luck policy does not read it.
             Mode = mode;
             _attacker = attacker;
             _defender = defender;
             AttackerPoolSize = Math.Max(0, attackerPoolSize);
             DefenderPoolSize = Math.Max(0, defenderPoolSize);
-            AttackerFateRemaining = Math.Max(0, attackerFate);
-            DefenderFateRemaining = Math.Max(0, defenderFate);
+            AttackerLuckRemaining = Math.Max(0, attackerLuck);
+            DefenderLuckRemaining = Math.Max(0, defenderLuck);
             _magnitudes = magnitudes;
-            _defenderIsRetreating = defenderIsRetreating;
             _rollTokens = rollTokens ?? ChallengeResolver.RollTokens;
             TacticsCritical = tacticsCritical;
         }
@@ -74,26 +76,22 @@ namespace Game.Combat
             catch { Dispose(); throw; }
         }
 
-        // Headless presentation runs the same Fate/tactic state machine as the popup.
+        // Headless presentation runs the same Luck/tactic state machine as the popup.
         // interceptor: the Bodyguard that takes this hit, as the popup passes to ChooseAiTactic.
         public void ResolveAiDecisions(UnitData interceptor = null)
         {
-            while (TryNextFateTurn(out bool defenderTurn))
+            while (TryBeginDecisionTurn(out bool defenderTurn))
             {
-                bool spent = false;
                 while (ShouldAiSpend(defenderTurn) && TrySpend(defenderTurn, out _, out bool hit))
-                {
-                    spent = true;
-                    if (!defenderTurn && !hit) break;
-                }
+                    if (!AiLuckSpendPolicy.ContinuesAfterReroll(defenderTurn, hit)) break;
                 var tactic = ChooseAiTactic(defenderTurn, interceptor);
-                if (tactic != null && TryPlayTactic(defenderTurn, tactic)) spent = true;
-                ReportFateTurn(spent);
+                if (tactic != null) TryPlayTactic(defenderTurn, tactic);
+                EndDecisionTurn();
             }
         }
 
-        public bool HasAnyFate => AttackerFateRemaining > 0 || DefenderFateRemaining > 0;
-        public bool HasAnyDecision => !Closed && (HasAnyFate || HasTactic(false) || HasTactic(true));
+        public bool HasAnyLuck => AttackerLuckRemaining > 0 || DefenderLuckRemaining > 0;
+        public bool HasAnyDecision => !Closed && (HasAnyLuck || HasTactic(false) || HasTactic(true));
         public ChallengeResult CurrentResult => new ChallengeResult(
             _attackerTokens ?? Array.Empty<bool>(), _defenderTokens ?? Array.Empty<bool>(),
             AttackerModifier, DefenderModifier);
@@ -129,14 +127,14 @@ namespace Game.Combat
                 defenderSide ? result.AttackerSuccesses : result.DefenderSuccesses, ref a, ref d);
             if (defenderSide) _defenderTacticUsed = true; else _attackerTacticUsed = true;
             AttackerModifier = a; DefenderModifier = d;
-            _windowSpent = true;
+            _turnChangedResult = true;
             try { HandOf(defenderSide).Consume(card); }
             catch { Dispose(); throw; }
             return true;
         }
 
-        // Scarce cards are considered only in an admitted critical encounter, after the existing
-        // Fate policy finishes. Compare real ability-modified damage, not just tokens differences.
+        // Scarce cards are considered only in an admitted critical encounter, after the Luck
+        // policy finishes. Compare real ability-modified damage, not just tokens differences.
         public CardData ChooseAiTactic(bool defenderSide, UnitData interceptor = null)
         {
             if (!TacticsCritical) return null;
@@ -197,32 +195,21 @@ namespace Game.Combat
                 : outcome.Damage;
         }
 
-        public bool HasMiss(bool defenderSide)
-        {
-            bool[] tokens = defenderSide ? _defenderTokens : _attackerTokens;
-            if (tokens == null)
-                return false;
-            foreach (bool value in tokens)
-                if (!value)
-                    return true;
-            return false;
-        }
+        public bool HasMiss(bool defenderSide) => ChallengeResolver.HasMiss(defenderSide ? _defenderTokens : _attackerTokens);
 
         public bool CanSpend(bool defenderSide)
-            => !Closed && (defenderSide ? DefenderFateRemaining : AttackerFateRemaining) > 0
+            => !Closed && (defenderSide ? DefenderLuckRemaining : AttackerLuckRemaining) > 0
                 && HasMiss(defenderSide);
 
         public bool ShouldAiSpend(bool defenderSide)
         {
-            int fate = defenderSide ? DefenderFateRemaining : AttackerFateRemaining;
-            if (fate <= 0 || !HasMiss(defenderSide))
+            int luck = defenderSide ? DefenderLuckRemaining : AttackerLuckRemaining;
+            if (luck <= 0 || !HasMiss(defenderSide))
                 return false;
 
-            return FateDuelAi.ShouldSpendFate(
-                _attackerTokens, _defenderTokens, fate, defenderSide,
+            return AiLuckSpendPolicy.ShouldSpendLuck(
+                _attackerTokens, _defenderTokens, luck, defenderSide,
                 _attacker, _defender, _magnitudes,
-                defenderSide && _defenderIsRetreating,
-                _defender != null ? _defender.HitPointsCurrent : int.MaxValue,
                 Mode == BattleChallengeMode.CaptureKill, AttackerModifier, DefenderModifier);
         }
 
@@ -233,45 +220,46 @@ namespace Game.Combat
             if (_decisionSide != defenderSide || !CanSpend(defenderSide))
                 return false;
 
+            // Rerolls the first missed token; an empty roll from the source counts as a miss.
             bool[] tokens = defenderSide ? _defenderTokens : _attackerTokens;
-            for (int i = 0; i < tokens.Length; i++)
-            {
-                if (tokens[i])
-                    continue;
-                bool[] reroll;
-                try { reroll = _rollTokens(1); } catch { Dispose(); throw; }
-                bool hit = reroll != null && reroll.Length > 0 && reroll[0];
-                tokens[i] = hit;
-                rerolledIndex = i;
-                rerolledHit = hit;
-                LastSpendHit = hit;
-                _windowSpent = true;
-                if (defenderSide)
-                    DefenderFateRemaining--;
-                else
-                    AttackerFateRemaining--;
-                return true;
-            }
-            return false;
+            int i = ChallengeResolver.FirstMiss(tokens);
+            if (i < 0)
+                return false;
+            bool[] reroll;
+            try { reroll = _rollTokens(1); } catch { Dispose(); throw; }
+            bool hit = reroll != null && reroll.Length > 0 && reroll[0];
+            tokens[i] = hit;
+            rerolledIndex = i;
+            rerolledHit = hit;
+            LastSpendHit = hit;
+            _turnChangedResult = true;
+            if (defenderSide)
+                DefenderLuckRemaining--;
+            else
+                AttackerLuckRemaining--;
+            return true;
         }
 
-        public bool TryNextFateTurn(out bool defenderTurn)
+        // Opens the next side's decision turn (defender first). While a turn is open, a repeated
+        // call returns that same side; false once the challenge is closed or both sides are done.
+        public bool TryBeginDecisionTurn(out bool defenderTurn)
         {
             defenderTurn = false;
             if (!_rolled || Closed || _duelComplete) return false;
             if (_decisionSide.HasValue) { defenderTurn = _decisionSide.Value; return true; }
-            bool hasTurn = _fateOrder.TryNext(out defenderTurn);
+            bool hasTurn = _decisionOrder.TryNext(out defenderTurn);
             _decisionSide = hasTurn ? defenderTurn : (bool?)null;
-            _windowSpent = false;
+            _turnChangedResult = false;
             if (!hasTurn) _duelComplete = true;
             return hasTurn;
         }
 
-        public void ReportFateTurn(bool spent)
+        // Closes the open turn. A turn that changed the result re-opens the other side.
+        public void EndDecisionTurn()
         {
             if (Closed || !_decisionSide.HasValue) return;
             _decisionSide = null;
-            _fateOrder.Report(_windowSpent);
+            _decisionOrder.Report(_turnChangedResult);
         }
 
         public bool TryAccept(out BattleChallengeRollResult result)
@@ -309,6 +297,6 @@ namespace Game.Combat
             new BattleChallengeRollResult(
                 (bool[])(_attackerTokens ?? Array.Empty<bool>()).Clone(),
                 (bool[])(_defenderTokens ?? Array.Empty<bool>()).Clone(),
-                AttackerFateRemaining, DefenderFateRemaining, AttackerModifier, DefenderModifier);
+                AttackerLuckRemaining, DefenderLuckRemaining, AttackerModifier, DefenderModifier);
     }
 }
