@@ -57,7 +57,11 @@ namespace Game.Multiplayer
 - Пакеты приходят: клиенту — `FeedBatch` от хоста (подписки ещё нет); хосту для своего игрока — в
   `OnlineTurnCoordinator.OnFeedBatch` (сейчас отбрасывается).
 - `BattleAt.WinnerPlayerId`: `null` — начат, `""` — итог без победителя. Место события — `Hexes[0]`.
-- Класс кодека — `MatchPresentationCodec` (`RestoreVisual` в файле `MatchPresentationVisualCodec.cs`).
+- Класс кодека — `MatchPresentationCodec` (файл `MatchPresentationVisualCodec.cs`): снимок — `CaptureLiveAppearance(live)`
+  (JSON UTF-8 замороженной копии), обратное — `internal RestoreVisual`; симметричный `RestoreAppearance(bytes)` добавить
+  рядом, а не разбирать JSON в презентере.
+- `ArmyGone(LeftView)` приходит и без шага армии — зритель потерял обзор (`VisionSystem.VisibilityChanged`); `Strike` взрыва
+  начинается с гекса пусковой армии (`HasFrom = false`, если зритель его не видит).
 
 ## 4. Шаги
 1. **Очередь событий:** `Enqueue` раскладывает события по времени `AtMs`; корутина проигрывает их по очереди.
@@ -65,7 +69,7 @@ namespace Game.Multiplayer
 2. **`ArmyAppeared(armyId, appearance, hex)`:** призрак:
    - если у зрителя есть живой визуал этой армии (`ArmyRegistry` → `army.Controller.Visual`) — `visual.CreateFrozenSnapshot(ghostRoot)`
      и спрятать живой визуал (`SetVisible(false)`), запомнив, что прятали;
-   - иначе `appearance != null` → `MatchPresentationVisualCodec.RestoreVisual(MatchSaveJson.Deserialize<MatchFrozenVisualData>(UTF8(appearance)))`,
+   - иначе `appearance != null` → `MatchPresentationCodec.RestoreVisual(MatchSaveJson.Deserialize<MatchFrozenVisualData>(UTF8(appearance)))`,
      родитель `ghostRoot`;
    - позиция — `map.HexToWorld(hex)`; регистрация в `FeedGhostRegistry`.
 3. **`ArmyPath(armyId, hexes[])`:** призрак (если нет — как п. 2 из живого визуала; если нет и живого — пропустить) идёт по
