@@ -156,8 +156,12 @@ namespace Game.UI
             // The result callback may open another prompt before this frame is rendered.
             if (_pendingCardDissolves.Count == 0 || DamageFlashCovered) return;
             foreach (var dissolve in _pendingCardDissolves)
-                if (dissolve.Visual != null && dissolve.Visual.gameObject.activeInHierarchy)
-                    PlayCardDissolve(dissolve.Visual, dissolve.Tint);
+            {
+                if (dissolve.Visual == null) continue;
+                // A hidden visual would stay in its layer forever and keep the layer alive.
+                if (dissolve.Visual.gameObject.activeInHierarchy) PlayCardDissolve(dissolve.Visual, dissolve.Tint);
+                else Destroy(dissolve.Visual.gameObject);
+            }
             _pendingCardDissolves.Clear();
         }
 
