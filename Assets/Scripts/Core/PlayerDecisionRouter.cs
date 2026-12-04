@@ -11,7 +11,7 @@ namespace Game.Core
         Immediate,
         // Another local human holds the screen: curtain to the owner, decide, curtain back.
         Handoff,
-        // A human at another machine decides (online). Until S13b the call sites use the AI policy.
+        // A human at another machine decides (online). Until S13b Decide uses the AI policy for it.
         Remote,
     }
 
@@ -74,7 +74,59 @@ namespace Game.Core
             if (player == null || Handoff == null) yield break;
             yield return Handoff.ReturnTo(player);
         }
+
+        // One decision of `owner`, one path for every route: the AI policy, the owner's own screen, the hotseat
+        // curtain to the owner and back, and (S13b) the owner's machine. `onChoice` runs at most once, and never
+        // after `cancelled()` turned true: a cancelled decision takes no game action and shows nothing more (no
+        // curtain back either; the canceller — exit, match end, in-place apply — owns the screen from then on).
+        // `presentLocally` shows the decision on this screen and ends when its callback is given the choice or the
+        // decision is cancelled. `returnScreen` false keeps the screen with the owner after a hotseat curtain (a
+        // series of decisions whose next step curtains the screen itself, e.g. the initiative purchases).
+        // `kind`, `remotePayload` and `decodeRemote` are the network side; until S13b a remote owner gets the AI
+        // policy (temporary since S05), and the call sites pass null for both delegates.
+        public static System.Collections.IEnumerator Decide<TChoice>(
+            PlayerSetupData owner, string handoffReason,
+            DecisionKind kind,
+            Func<byte[]> remotePayload,
+            Func<Action<TChoice>, System.Collections.IEnumerator> presentLocally,
+            Func<TChoice> aiChoice,
+            Func<byte[], TChoice> decodeRemote,
+            Action<TChoice> onChoice,
+            Func<bool> cancelled,
+            bool returnScreen = true)
+        {
+            if (cancelled()) yield break;
+            switch (Route(owner))
+            {
+                case DecisionRoute.Ai:
+                case DecisionRoute.Remote:
+                    onChoice(aiChoice());
+                    yield break;
+                case DecisionRoute.Immediate:
+                {
+                    bool done = false; TChoice choice = default;
+                    yield return presentLocally(c => { if (done) return; choice = c; done = true; });
+                    if (done && !cancelled()) onChoice(choice);
+                    yield break;
+                }
+                case DecisionRoute.Handoff:
+                {
+                    PlayerSetupData returnTo = null;
+                    yield return TakeScreenFor(owner, handoffReason, p => returnTo = p);
+                    if (cancelled()) yield break;
+                    bool done = false; TChoice choice = default;
+                    yield return presentLocally(c => { if (done) return; choice = c; done = true; });
+                    if (!done || cancelled()) yield break;
+                    if (returnScreen && returnTo != null) yield return GiveScreenBack(returnTo);
+                    if (!cancelled()) onChoice(choice);
+                    yield break;
+                }
+            }
+        }
     }
+
+    // What a routed decision is about. The network bridge (S13b) maps it to its message; declared once, here.
+    public enum DecisionKind { AntiAirFire, InitiativePurchase, Acknowledge }
 
     public interface IDecisionHandoff
     {
