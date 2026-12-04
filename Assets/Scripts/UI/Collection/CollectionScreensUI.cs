@@ -301,7 +301,7 @@ namespace Game.UI
             RefreshAddButton();
             string title = selected == null ? LabelFaction(faction) : CollectionCardDetail.Title(selected);
             string type = selected == null ? string.Empty : CollectionCardDetail.Type(selected);
-            string description = CollectionCardDetail.Description(selected, config, selected == null ? 0 : collection.Owned(selected.authoredKey));
+            string description = CollectionCardDetail.Description(selected, config);
             if (cardTitle != null) cardTitle.text = title;
             if (cardType != null) cardType.text = type;
             if (cardDescription != null) cardDescription.text = description;

@@ -111,9 +111,6 @@ MonoBehaviour:
   - key: Prefabs/Rewards/CollectionRewards
     assets:
     - {fileID: 1001, guid: 3852179eca984d7192c20690cb4e7273, type: 3}
-  - key: Prefabs/Rewards/RewardDialog
-    assets:
-    - {fileID: 1001, guid: 83608cf1ca5642b2bdb03f1c6b06f07e, type: 3}
   - key: Shaders/CampaignSurface
     assets:
     - {fileID: 4800000, guid: 17ab6d85e2eb43138e0dd5f53b0a7c99, type: 3}
@@ -251,10 +248,6 @@ MonoBehaviour:
     assets:
     - {fileID: 2800000, guid: 2b3380d0ab2b48959d28e58e14332a66, type: 3}
     - {fileID: 21300000, guid: 2b3380d0ab2b48959d28e58e14332a66, type: 3}
-  - key: UI/Panels/Rewards/RewardDialog_1060x630
-    assets:
-    - {fileID: 2800000, guid: c90615e9534d4d59b243fd16e793bcfc, type: 3}
-    - {fileID: 21300000, guid: c90615e9534d4d59b243fd16e793bcfc, type: 3}
   - key: UI/TutorialHints/AircraftHint
     assets:
     - {fileID: 1000, guid: 8aa1df4383275b4395c4a02f373aebd3, type: 3}

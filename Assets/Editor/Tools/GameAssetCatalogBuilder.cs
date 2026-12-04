@@ -41,7 +41,6 @@ public static class GameAssetCatalogBuilder
         ("Assets/Prefabs/UI/Cards/Card_Reward.prefab", CollectionRewardUI.RewardCardKey),
         ("Assets/Prefabs/UI/Panels/CollectionRewards.prefab", CollectionRewardUI.RewardPanelKey),
         ("Assets/Prefabs/UI/Panels/CollectionMessageDialog.prefab", CollectionMessageUI.MessageDialogKey),
-        ("Assets/Prefabs/UI/Panels/RewardDialog.prefab", CollectionMessageUI.RewardDialogKey),
     };
 
     [MenuItem("Tools/Rebuild Game Asset Catalog")]
