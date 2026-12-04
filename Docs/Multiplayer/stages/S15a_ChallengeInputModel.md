@@ -16,7 +16,9 @@
 | `UI/BattleScreen/BattleAttackPopupUI.Duel.cs` | вызовы `_challengeSession`: `Roll`, `TrySpend` ×3, `CanSpend`, `TryPlayTactic`, `TryBeginDecisionTurn`, `EndDecisionTurn`, `TryAccept`, `ShouldAiSpend`, `ChooseAiTactic` |
 | `UI/BattleScreen/BattleAttackPopupUI.Tactics.cs` | `TryPlayTactic`, `TacticUnavailableReason`, `HasTactic` |
 | `UI/BattleScreen/BattleAttackPopupUI.ResearchProduction.cs` | `session.Roll`, `TrySpendWithModifiers` (испытание производства — свой ход, без удалённой стороны) |
-| `Aviation/AviationCombatHeadlessAdapter.cs` | `ResolveAiDecisions` без попапа |
+| `Aviation/AviationCombatOperation.cs` | `AviationCombatHeadlessAdapter.Resolve` (`Roll` → `ResolveAiDecisions` → `Complete`), `ChallengeRequest.Complete` (`TryAccept`) |
+| `UI/BattleScreen/BattleScreenUI.Combat.cs`, `UI/BattleScreen/ExplosionAttackPresenter.cs` | то же испытание без попапа (`Roll` → `ResolveAiDecisions` → `TryAccept` → `ToRollResult`) |
+| `Combat/ChallengeDecisionOrder.cs` | приватные флаги порядка решений (для `Digest`) |
 
 ## 2. Границы
 ### Создать
@@ -30,6 +32,8 @@
 |---|---|
 | `Combat/BattleChallengeSession.cs` | `Execute`, `InputExecuted`, `Digest`; `ResolveAiDecisions` через `Execute` |
 | `UI/BattleScreen/BattleAttackPopupUI.Duel.cs`, `.Tactics.cs` | все изменения сессии — через `Execute` |
+| `Combat/ChallengeDecisionOrder.cs` | `internal` чтение флагов для `Digest` (ответ владельца 2026-12-04) |
+| `Aviation/AviationCombatOperation.cs`, `UI/BattleScreen/BattleScreenUI.Combat.cs`, `UI/BattleScreen/ExplosionAttackPresenter.cs` | отдельный refactor-коммит: 4 копии испытания без попапа → общий `BattleChallengeSession.ResolveHeadless`; `ChallengeRequest.Complete` → `Execute(Accept)` (ответ владельца 2026-12-04) |
 ### Запрещено трогать
 Правила испытания, `ChallengeResolver.RollTokens` (офлайн остаётся источником), испытание производства (кроме перевода на `Execute`, если оно
 пользуется теми же методами — по желанию; обязательно только для Duel/Tactics).
