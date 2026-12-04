@@ -2,7 +2,6 @@
 using Game.Economy;
 using Game.Map;
 using Game.Players;
-using Game.UI;
 using NUnit.Framework;
 
 namespace Game.EditorTests
@@ -32,7 +31,7 @@ namespace Game.EditorTests
             int tokens = root.BonusInitiativeTokens, units = root.CurrentTokenUnitsContributed;
 
             // Energy, Human, then a second Energy the stock no longer has.
-            bool applied = TurnOrderPopupUI.ApplyContributions(root,
+            bool applied = root.TryPurchaseInitiativeContributions(
                 new[] { ResourceType.Energy, ResourceType.Human, ResourceType.Energy });
 
             Assert.That(applied, Is.False);
@@ -45,7 +44,7 @@ namespace Game.EditorTests
 
         [Test] public void FittingChoiceApplied()
         {
-            Assert.That(TurnOrderPopupUI.ApplyContributions(root, new[] { ResourceType.Energy, ResourceType.Human }), Is.True);
+            Assert.That(root.TryPurchaseInitiativeContributions(new[] { ResourceType.Energy, ResourceType.Human }), Is.True);
             Assert.That(root.GetResource(ResourceType.Human), Is.EqualTo(1));
             Assert.That(root.GetResource(ResourceType.Energy), Is.EqualTo(0));
             Assert.That(root.CaptureEconomyState().InitiativeContributions, Is.EqualTo(new[] { ResourceType.Energy, ResourceType.Human }));

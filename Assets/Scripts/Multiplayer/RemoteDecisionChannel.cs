@@ -13,17 +13,18 @@ using UnityEngine;
 namespace Game.Multiplayer
 {
     // How the owner of a decision is shown it (the scene's popups; tests record). Show: false — it cannot be shown here
-    // (no popup in the scene); the host then closes the decision by its timeout.
+    // (no popup in the scene). `dismissed`: the popup closed without an answer by something else than Close (a scene
+    // reset, the exit). Either way the host closes the decision by its timeout.
     internal interface IDecisionOwnerView
     {
-        bool Show(DecisionRequest request, Action<byte[]> answer);
+        bool Show(DecisionRequest request, Action<byte[]> answer, Action dismissed);
         void Close(DecisionRequest request);
     }
 
     // The scene's popups: the AA choice (AaChoicePopupUI) and the initiative purchase on a draft (TurnOrderPopupUI).
     internal sealed class SceneDecisionOwnerView : IDecisionOwnerView
     {
-        public bool Show(DecisionRequest request, Action<byte[]> answer)
+        public bool Show(DecisionRequest request, Action<byte[]> answer, Action dismissed)
         {
             switch (request.Kind)
             {
@@ -33,7 +34,7 @@ namespace Game.Multiplayer
                     if (popup == null) return false;
                     popup.Show(DecisionPayloads.DecodeAa(request.Payload),
                         onAttack: () => answer(DecisionPayloads.EncodeBool(true)),
-                        onSkip: () => answer(DecisionPayloads.EncodeBool(false)));
+                        onSkip: () => answer(DecisionPayloads.EncodeBool(false)), onCancelled: dismissed);
                     return popup.IsShowing;
                 }
                 case Game.Net.DecisionKind.InitiativePurchase:
@@ -42,7 +43,7 @@ namespace Game.Multiplayer
                     if (popup == null) return false;
                     DecisionPayloads.DraftState draft = DecisionPayloads.DecodeInitiative(request.Payload);
                     popup.ShowRemotePurchase(new DraftInitiativePurchase(draft.Stock, draft.Existing),
-                        contributions => answer(DecisionPayloads.EncodeContributions(contributions)));
+                        contributions => answer(DecisionPayloads.EncodeContributions(contributions)), dismissed);
                     return true;
                 }
                 default:
@@ -88,7 +89,8 @@ namespace Game.Multiplayer
         private readonly HostSession host;      // null on a client
         private readonly ClientSession client;  // null on the host
         private readonly Func<long> clockMs;
-        private readonly Func<GameTurnController> turns;
+        private readonly Func<string, bool> showWaitLine;   // the coordinator's line under the current turn; null: none
+        private readonly Action endWaitLine;
         private readonly IDecisionOwnerView ownerView;
         private readonly DecisionArbiter arbiter;   // host only
         private readonly Dictionary<string, Pending> pending = new Dictionary<string, Pending>(StringComparer.Ordinal);
@@ -98,16 +100,18 @@ namespace Game.Multiplayer
         private string waitText;
         private bool disposed;
 
-        // hostContext: the host's round, phase and active lease (the coordinator's); turns: the scene's controller for
-        // the waiting line (null: no line).
+        // hostContext: the host's round, phase and active lease; showWaitLine / endWaitLine: the waiting line under the
+        // current turn and the turn's own picture after it (all three the coordinator's; the lines may be null: none).
         internal RemoteDecisionChannel(HostSession host, ClientSession client, Func<long> clockMs,
-            Func<DecisionContextCheck> hostContext, Func<GameTurnController> turns, IDecisionOwnerView ownerView = null)
+            Func<DecisionContextCheck> hostContext, Func<string, bool> showWaitLine = null, Action endWaitLine = null,
+            IDecisionOwnerView ownerView = null)
         {
             if ((host == null) == (client == null)) throw new ArgumentException("Exactly one session is required.");
             this.host = host;
             this.client = client;
             this.clockMs = clockMs ?? throw new ArgumentNullException(nameof(clockMs));
-            this.turns = turns;
+            this.showWaitLine = showWaitLine;
+            this.endWaitLine = endWaitLine;
             this.ownerView = ownerView ?? new SceneDecisionOwnerView();
             if (host != null)
             {
@@ -172,13 +176,15 @@ namespace Game.Multiplayer
             closed(p.Done ? p.Outcome : RemoteDecisionOutcome.Cancelled, p.Done ? p.Payload : null);
         }
 
-        // From the coordinator's Tick: the host's timeouts, the waiting line's countdown. A request whose coroutine was
+        // From the coordinator's Tick: the host's timeouts, the owner's next popup after a dismissed one, the waiting
+        // line's countdown. A request whose coroutine was
         // stopped from outside (StopAllCoroutines of its owner: no finally runs) is withdrawn here once cancelled() turns
         // true, and a closed one is let go here.
         public void Tick(long nowMs)
         {
             if (disposed) return;
             arbiter?.Tick(nowMs);
+            ShowNextOwnerDecision();
             foreach (Pending p in pending.Values.ToList())
             {
                 WithdrawIfCancelled(p);
@@ -244,7 +250,7 @@ namespace Game.Multiplayer
             if (pending.TryGetValue(m.DecisionId, out Pending p) && !p.Done)
             {
                 p.Done = true;
-                p.Outcome = ToOutcome(m.Outcome);
+                p.Outcome = DecisionPayloads.FromWire(m.Outcome);
                 p.Payload = m.Outcome == DecisionOutcome.Answered ? m.ChoicePayload : null;
             }
             ownerQueue.RemoveAll(r => r.DecisionId == m.DecisionId);
@@ -254,17 +260,6 @@ namespace Game.Multiplayer
                 shown = null;
                 ownerView.Close(closed);
                 ShowNextOwnerDecision();
-            }
-        }
-
-        private static RemoteDecisionOutcome ToOutcome(DecisionOutcome outcome)
-        {
-            switch (outcome)
-            {
-                case DecisionOutcome.Answered: return RemoteDecisionOutcome.Answered;
-                case DecisionOutcome.TimedOut: return RemoteDecisionOutcome.TimedOut;
-                case DecisionOutcome.OwnerReplacedByAi: return RemoteDecisionOutcome.OwnerReplacedByAi;
-                default: return RemoteDecisionOutcome.Cancelled;
             }
         }
 
@@ -286,12 +281,21 @@ namespace Game.Multiplayer
                 ownerQueue.RemoveAt(0);
                 shown = r;
                 bool ok;
-                try { ok = ownerView.Show(r, payload => Answer(r, payload)); }
+                try { ok = ownerView.Show(r, payload => Answer(r, payload), () => Dismissed(r)); }
                 catch (Exception ex) { Debug.LogException(ex); ok = false; }
                 if (ok) return;
                 if (ReferenceEquals(shown, r)) shown = null;
                 Debug.LogWarning("[MP] Decision " + r.DecisionId + " cannot be shown here: the host decides by its timeout");
             }
+        }
+
+        // The popup went away unanswered (not by the host's close): the host decides by its timeout. The next one shows
+        // on the next Tick, not inside the popup's own Hide (a local Show may be replacing it right now).
+        private void Dismissed(DecisionRequest r)
+        {
+            if (disposed || !ReferenceEquals(shown, r)) return;
+            shown = null;
+            Debug.LogWarning("[MP] Decision " + r.DecisionId + " closed here without an answer: the host decides by its timeout");
         }
 
         private void Answer(DecisionRequest r, byte[] payload)
@@ -306,23 +310,20 @@ namespace Game.Multiplayer
 
         // ---- Requester: the waiting line ----
 
-        // "Waiting for <owner>'s decision… 0:45" under the current turn while requests of this machine are open (never
-        // over a decision of the popup itself, nor at the round start, which has no current turn to name); afterwards
-        // the turn's own picture comes back.
+        // "Waiting for <owner>'s decision… 0:45" under the current turn while requests of this machine are open (the
+        // coordinator refuses it over another line or decision, and at the round start); afterwards the turn's own
+        // picture comes back.
         private void RefreshWait()
         {
-            GameTurnController t = turns?.Invoke();
-            if (t == null) return;
+            if (showWaitLine == null) return;
             if (disposed || !pending.Values.Any(p => !p.Done))
             {
                 if (!waitShown) return;
                 waitShown = false;
                 waitText = null;
-                if (t.CurrentPlayer != null && !t.CurrentPlayer.IsLocalHuman) t.ShowOtherTurn(t.CurrentPlayer);
-                else t.HideConnectionNotice();
+                endWaitLine?.Invoke();
                 return;
             }
-            if (t.CurrentPlayer == null) return;
             long now = clockMs();
             List<Pending> open = pending.Values.Where(p => !p.Done).ToList();
             long remainingMs = open.Max(p => p.DeadlineMs) - now;
@@ -330,7 +331,7 @@ namespace Game.Multiplayer
             string names = string.Join(", ", open.Select(p => p.OwnerName).Distinct());
             string text = string.Format(WaitingText, names, seconds / 60, seconds % 60);
             if (waitShown && text == waitText) return;
-            if (t.ShowConnectionNotice(text)) { waitShown = true; waitText = text; }
+            if (showWaitLine(text)) { waitShown = true; waitText = text; }
         }
     }
 }

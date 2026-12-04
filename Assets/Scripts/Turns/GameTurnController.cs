@@ -1124,8 +1124,9 @@ namespace Game.Turns
         // The host's line while a remote human plays its turn (S11a).
         internal const string WaitingForTurnText = "Waiting for the turn…";
 
-        // Online (S11c): a line about the connection under the current turn, never over a decision still open (the
-        // "Your turn" confirmation, a hint) — showing it would cancel that decision. false: not shown (only logged).
+        // Online: a line under the current turn — about the connection (S11c) or the wait for another player's decision
+        // (S13b) — never over a decision still open (the "Your turn" confirmation, a hint): showing it would cancel that
+        // decision. false: not shown (only logged).
         internal bool ShowConnectionNotice(string text)
         {
             if (popupPanel == null || _gameOver || popupPanel.HasPendingDecision) return false;
