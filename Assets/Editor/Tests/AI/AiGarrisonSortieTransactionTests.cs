@@ -107,14 +107,11 @@ namespace Game.EditorTests
                 MoverArmyId = response.Sortie.Detachment.ArmyId, ActiveDefenceTarget = t,
                 ClaimedAp = response.Sortie.TotalAp, FocusHex = Goal, ExecutionHex = Goal };
         }
-        private static void Drain(IEnumerator sequence)
-        { while (sequence.MoveNext()) if (sequence.Current is IEnumerator nested) Drain(nested); }
-
         [TestCase(false)] [TestCase(true)]
         public void TaskStep_ExtractsExactlyOnceAndReportsActualActorAndActualAp(bool create)
         {
             var pm = Pending(create); int before = root.ActionPoints; var output = new List<ExecutionResult>();
-            Drain(TaskExecutor.ExecuteStep(owner, root, ctx, pm, output, snapshot, enforceFreshPlan: false));
+            TestRoutines.Drain(TaskExecutor.ExecuteStep(owner, root, ctx, pm, output, snapshot, enforceFreshPlan: false));
             var r = output.Single(); Assert.That(r.ActorMaterialized, Is.True); Assert.That(r.Outcome.StateChanged, Is.True);
             Assert.That(r.StopReason, Is.EqualTo(ExecutionStopReason.StepCompleted)); Assert.That(r.StepsMoved, Is.Zero);
             Assert.That(r.ApSpent, Is.EqualTo(create ? ArmyActions.CreateArmyApCost : 0));

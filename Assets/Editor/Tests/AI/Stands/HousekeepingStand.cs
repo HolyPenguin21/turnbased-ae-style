@@ -606,8 +606,6 @@ namespace Game.EditorTests
         }
 
         // A paced AI routine run to its end (the shared runner of the pure Housekeeping planners).
-        internal static void Drain(IEnumerator routine) => HousekeepingPlannerRuns.Drain(routine);
-
         // One owner's end-of-turn Housekeeping on the live world, with the standing checks.
         public StandTurn EndTurn(string note = null)
         {
@@ -634,7 +632,7 @@ namespace Game.EditorTests
             int apBefore = _root.ActionPoints;
             var result = new HousekeepingResult();
             HousekeepingTime.Start();
-            Drain(HousekeepingManager.Run(snapshot, Me, _root, Ctx, commitments, result));
+            TestRoutines.Drain(HousekeepingManager.Run(snapshot, Me, _root, Ctx, commitments, result));
             HousekeepingTime.Stop();
             turn.Result = result;
             turn.ApSpent = apBefore - _root.ActionPoints;
@@ -677,7 +675,7 @@ namespace Game.EditorTests
                     .Groups.SelectMany(g => g.Containers).Where(c => c.IsFist)
                 .Select(c => c.ArmyId));
             var nightMoved = new int[1];
-            Drain(HousekeepingNightFold.FoldRoutine(Me, Ctx, nightCommitments, night, null, nightMoved));
+            TestRoutines.Drain(HousekeepingNightFold.FoldRoutine(Me, Ctx, nightCommitments, night, null, nightMoved));
             turn.NightMoved = nightMoved[0];
             HousekeepingTime.Stop();
             turn.NightApSpent = apNight - _root.ActionPoints;

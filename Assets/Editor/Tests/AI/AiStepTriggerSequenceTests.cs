@@ -56,21 +56,9 @@ namespace Game.EditorTests
         private StepTriggerOutcome Run(int pairs)
         {
             StepTriggerOutcome outcome = default;
-            Drain(StepTriggerSequence.Run(pairs, Take, Reenter,
+            TestRoutines.Drain(StepTriggerSequence.Run(pairs, Take, Reenter,
                 () => _firstReentryChanged && _reentries.Count == 1, o => outcome = o));
             return outcome;
-        }
-
-        private static void Drain(IEnumerator root)
-        {
-            var stack = new Stack<IEnumerator>();
-            stack.Push(root);
-            while (stack.Count > 0)
-            {
-                if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
-                if (stack.Peek().Current is IEnumerator nested)
-                    stack.Push(nested);
-            }
         }
 
         private StrategicInvalidationReason Pending => StrategicInterruptRegistry.Peek(_player, Turn).Reasons;

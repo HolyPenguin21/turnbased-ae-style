@@ -66,17 +66,6 @@ namespace Game.EditorTests
             }
         }
 
-        private static void Run(IEnumerator e)
-        {
-            var stack = new Stack<IEnumerator>();
-            stack.Push(e);
-            while (stack.Count > 0)
-            {
-                if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
-                if (stack.Peek().Current is IEnumerator nested) stack.Push(nested);
-            }
-        }
-
         private static readonly HashSet<DesireAxis> All = new HashSet<DesireAxis>(DesireAxes.All);
 
         [Test]
@@ -96,12 +85,12 @@ namespace Game.EditorTests
             var rig = new Rig();
             DecisionFrame f = rig.NewFrame();
             WorldSnapshot snapshot = f.Snapshot;
-            Run(f.RefreshOperationalDecision());
+            TestRoutines.Drain(f.RefreshOperationalDecision());
             Assert.That(rig.Take(), Is.EqualTo("warm > recon > aggressionFacts > aggression > resolve > actors"));
             Assert.That(f.Snapshot, Is.SameAs(snapshot), "it never refreshes the snapshot itself");
             var recon = f.Recon; var intents = f.Intents;
             // no "revision unchanged -> skip": ResolveActive and RefreshActors are not pure reads
-            Run(f.RefreshOperationalDecision());
+            TestRoutines.Drain(f.RefreshOperationalDecision());
             Assert.That(rig.Take(), Is.EqualTo("warm > recon > aggressionFacts > aggression > resolve > actors"));
             Assert.That(f.Recon, Is.Not.SameAs(recon));
             Assert.That(f.Intents, Is.Not.SameAs(intents));
@@ -112,17 +101,17 @@ namespace Game.EditorTests
         {
             var rig = new Rig();
             DecisionFrame f = rig.NewFrame();
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             Assert.That(rig.Take(), Is.EqualTo("knowledge > warm > recon > aggressionFacts > aggression > resolve > actors"));
 
             f.StartWithCredit(true);
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             Assert.That(rig.Take(), Is.Empty, "a credit means the derived part is already current");
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             Assert.That(rig.Take(), Does.StartWith("knowledge > warm"), "the credit was spent by the first admission");
 
             f.StartWithCredit(false);
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             Assert.That(rig.Take(), Does.StartWith("knowledge > warm"));
         }
 
@@ -132,20 +121,20 @@ namespace Game.EditorTests
             var rig = new Rig();
             DecisionFrame f = rig.NewFrame();
 
-            Run(f.AcceptChangedPhaseA());
+            TestRoutines.Drain(f.AcceptChangedPhaseA());
             Assert.That(rig.Take(), Is.EqualTo("knowledge > warm > recon > aggressionFacts > aggression > resolve > actors"));
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             Assert.That(rig.Take(), Does.StartWith("knowledge"), "the first Phase A grants no credit by itself");
 
-            Run(f.AcceptChangedReentry());
+            TestRoutines.Drain(f.AcceptChangedReentry());
             Assert.That(rig.Take(), Is.EqualTo("knowledge > warm > recon > aggressionFacts > aggression > resolve > actors"));
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             Assert.That(rig.Take(), Is.Empty);
 
-            Run(f.AcceptChangedCold(default(WorldAnalysis.StepObservationStamp), All));
+            TestRoutines.Drain(f.AcceptChangedCold(default(WorldAnalysis.StepObservationStamp), All));
             string sequence = rig.Take();
             Assert.That(sequence, Does.StartWith("observe > warm > recon > aggressionFacts > aggression > resolve > actors > generate:"));
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             Assert.That(rig.Take(), Is.Empty);
         }
 
@@ -155,7 +144,7 @@ namespace Game.EditorTests
             var rig = new Rig();
             DecisionFrame f = rig.NewFrame();
             WorldSnapshot first = f.Snapshot;
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             WorldSnapshot second = f.Snapshot;
             Assert.That(second, Is.Not.SameAs(first));
             f.ObserveSettled(default(WorldAnalysis.StepObservationStamp), null);
@@ -193,7 +182,7 @@ namespace Game.EditorTests
             var rig = new Rig();
             DecisionFrame f = rig.NewFrame();
             f.StartWithCredit(true);
-            Run(f.PrepareColdResidual());
+            TestRoutines.Drain(f.PrepareColdResidual());
             Assert.That(rig.Take(), Is.EqualTo("knowledge > warm > recon > aggressionFacts > aggression > resolve > actors"),
                 "the cold stage always refreshes, whatever credit is held");
         }
@@ -283,15 +272,15 @@ namespace Game.EditorTests
             f.EnumerateObjectives();
             f.ResolveInitialOwnership();
             f.RebuildDemands(All);
-            Run(f.PrepareAdmission());
+            TestRoutines.Drain(f.PrepareAdmission());
             f.RebuildDemands(All);
-            Run(f.AcceptChangedReentry());
+            TestRoutines.Drain(f.AcceptChangedReentry());
             f.RefreshAfterFormation();
             f.RebuildDemands(All);
             f.PrepareTempoOwnership();
-            Run(f.PrepareColdResidual());
+            TestRoutines.Drain(f.PrepareColdResidual());
             f.GenerateDemands(All);
-            Run(f.AcceptChangedCold(default(WorldAnalysis.StepObservationStamp), All));
+            TestRoutines.Drain(f.AcceptChangedCold(default(WorldAnalysis.StepObservationStamp), All));
             f.RefreshFinalOwnership();
             Assert.That(violations, Is.Empty, string.Join("; ", violations));
             Assert.That(f.Snapshot, Is.SameAs(current), "the frame holds the newest snapshot");
@@ -415,7 +404,7 @@ namespace Game.EditorTests
                 var frame = new DecisionFrame(world, services);
 
                 // first refresh: A is stale and goes; the foreign operation's row stays
-                try { Run(frame.RefreshOperationalDecision()); }
+                try { TestRoutines.Drain(frame.RefreshOperationalDecision()); }
                 catch (TypeInitializationException) when (useRealResolve)
                 {
                     Assert.Inconclusive("the real ResolveActive needs the Unity engine (UnityEngine.Object)");
@@ -434,7 +423,7 @@ namespace Game.EditorTests
                     StrategicReservedResource.Human, 1);
                 trace.Record(turn, "Reentry", "second_stale_intent");
                 Assert.That(StrategicResourceReservationLedger.Rows(player, turn).Count, Is.EqualTo(2));
-                Run(frame.RefreshOperationalDecision());
+                TestRoutines.Drain(frame.RefreshOperationalDecision());
                 trace.Record(turn, "Reentry", "operational_refresh");
                 Assert.That(state.TryGet(staleC.IntentKey, out _), Is.False, "a refresh on an unchanged world still resolves");
                 rows = StrategicResourceReservationLedger.Rows(player, turn);
@@ -487,7 +476,7 @@ namespace Game.EditorTests
                 },
             };
             var f = new DecisionFrame(new WorldSnapshot(), services);
-            Run(f.RebuildDemandsPaced(new HashSet<DesireAxis> { DesireAxis.Development, DesireAxis.Recon,
+            TestRoutines.Drain(f.RebuildDemandsPaced(new HashSet<DesireAxis> { DesireAxis.Development, DesireAxis.Recon,
                 DesireAxis.Economy }));
 
             Assert.That(calls, Is.EqualTo(new[] { "Recon", "Economy", "Development" }));

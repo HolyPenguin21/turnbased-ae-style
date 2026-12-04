@@ -266,16 +266,11 @@ namespace Game.EditorTests
             try
             {
                 AviationCombatPresenter.HeadlessRng = new System.Random(4);
-                Drain(presenter.ResolveAirStrikeAtCurrentHex(wing, hex, AirStrikePolicy.Standard));
+                TestRoutines.Drain(presenter.ResolveAirStrikeAtCurrentHex(wing, hex, AirStrikePolicy.Standard));
             }
             finally { AviationCombatPresenter.HeadlessRng = previous; VisionSystem.VisibleContentChanged -= changed; }
             Assert.That(observations, Is.GreaterThan(0)); Assert.That(intermediate, Is.False);
             Assert.That(victim.HitPointsCurrent, Is.Zero); Assert.That(aircraft.HitPointsCurrent, Is.Zero);
-        }
-        private static void Drain(System.Collections.IEnumerator operation)
-        {
-            while (operation.MoveNext())
-                if (operation.Current is System.Collections.IEnumerator nested) Drain(nested);
         }
         [Test] public void SplitAcceptsTheSourceRosterAsItsReadOnlyInput()
         {

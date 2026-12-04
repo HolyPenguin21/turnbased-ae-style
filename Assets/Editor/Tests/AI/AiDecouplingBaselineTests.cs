@@ -141,7 +141,7 @@ namespace Game.EditorTests
                 }),
                 reentryChanged: () => reentries == 1,
                 done: o => outcome = o);
-            Drain(run);
+            TestRoutines.Drain(run);
 
             Assert.That(takes, Is.EqualTo(expectedTakes));
             Assert.That(reentries, Is.EqualTo(expectedTakes));
@@ -152,18 +152,6 @@ namespace Game.EditorTests
                 Is.EqualTo(!compoundSeenByThisStep),
                 "the compound fact of the first reentry stays pending for the next take");
             Assert.That(outcome.StrategicChanged, Is.True);
-        }
-
-        // Runs nested coroutines to completion the way the AI controller unwinds yielded IEnumerators.
-        private static void Drain(System.Collections.IEnumerator root)
-        {
-            var stack = new System.Collections.Generic.Stack<System.Collections.IEnumerator>();
-            stack.Push(root);
-            while (stack.Count > 0)
-            {
-                if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
-                if (stack.Peek().Current is System.Collections.IEnumerator nested) stack.Push(nested);
-            }
         }
 
         private static System.Collections.IEnumerator Reenter(System.Action body)
