@@ -117,7 +117,7 @@ namespace Game.Saves
             finally
             {
                 foreach (var visual in created)
-                    if (visual != null) DestroyTemporary(visual.gameObject);
+                    if (visual != null) UnityObjectLifetime.Destroy(visual.gameObject);
             }
         }
         internal static MapObjectVisual RestoreVisual(MatchFrozenVisualData data)
@@ -161,12 +161,7 @@ namespace Game.Saves
                 for (int i = nodes.Count - 1; i >= 0; i--) nodes[i].gameObject.SetActive(data.Nodes[i].Active);
                 return result;
             }
-            catch { if (root != null) DestroyTemporary(root); throw; }
-        }
-        private static void DestroyTemporary(GameObject value)
-        {
-            if (Application.isPlaying) UnityEngine.Object.Destroy(value);
-            else UnityEngine.Object.DestroyImmediate(value);
+            catch { if (root != null) UnityObjectLifetime.Destroy(root); throw; }
         }
     }
 }
