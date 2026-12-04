@@ -6,6 +6,7 @@ using Game.HexGrid;
 using Game.Map;
 using Game.Net;
 using Game.Saves;
+using Game.Setup;
 using Game.Turns;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -15,9 +16,11 @@ namespace Game.Multiplayer
     // The turn feed at the viewer (S14b): another machine's turn, already filtered by this player's fog (TurnFeedProducer),
     // is played here as a picture over the unchanged world — ghost markers walk the hexes, a battle shows a marker, a
     // strike an arrow, a changed building a short highlight, the AI's phrase goes under "Current turn". Nothing here
-    // changes the world: the live marker of an army with a ghost is only hidden, and the next canon (CanonApplied) clears
-    // the whole picture. The camera is never moved. OnlineMatchLauncher binds Enqueue to the match's coordinator.
-    public sealed class TurnFeedPresenter : MonoBehaviour
+    // changes the world: the live and the remembered marker of an army with a ghost are only hidden, and the whole picture
+    // goes with the world it was drawn over (ResetForSnapshot: the in-place apply of a canon, of the host's rollback or of
+    // the final map; a reload makes a new scene). The camera is never moved. OnlineMatchLauncher binds Enqueue to the
+    // match's coordinator.
+    public sealed class TurnFeedPresenter : MonoBehaviour, IMatchSceneReset
     {
         private const float HighlightSeconds = 1f;
         private const float StrikeSteps = 2f;   // a strike's arrow stays this many steps
@@ -28,25 +31,21 @@ namespace Game.Multiplayer
 
         private readonly FeedQueue queue = new FeedQueue();
         private readonly FeedGhostRegistry ghosts = new FeedGhostRegistry();
-        // The live markers hidden behind a ghost, with whether they showed before.
-        private readonly Dictionary<int, (MapObjectVisual Live, bool WasVisible)> hiddenLive =
-            new Dictionary<int, (MapObjectVisual, bool)>();
+        // The markers this world shows for an army with a ghost (its live one, the viewer's remembered one), hidden, with
+        // whether they showed before; by army.
+        private readonly Dictionary<int, List<(MapObjectVisual Marker, bool WasVisible)>> hidden =
+            new Dictionary<int, List<(MapObjectVisual, bool)>>();
         private readonly Dictionary<HexCoord, GameObject> battleMarkers = new Dictionary<HexCoord, GameObject>();
         private readonly List<GameObject> highlights = new List<GameObject>();
         private MoveArrowMarker pathArrow, strikeArrow;
         private Coroutine playing;
         private HexMap map;
         private GameTurnController turns;
+        private HexSelectionController selection;
 
         private Transform Root => ghostRoot != null ? ghostRoot : transform;
 
-        private void OnEnable() => MatchSnapshotService.CanonApplied += OnCanonApplied;
-
-        private void OnDisable()
-        {
-            MatchSnapshotService.CanonApplied -= OnCanonApplied;
-            ClearAll();
-        }
+        private void OnDisable() => ClearAll();
 
         private void OnDestroy()
         {
@@ -54,7 +53,8 @@ namespace Game.Multiplayer
             if (strikeArrow != null) UnityObjectLifetime.Destroy(strikeArrow.gameObject);
         }
 
-        private void OnCanonApplied(long canonSeq) => ClearAll();
+        // The in-place apply resets the scene before another world is restored into it (MatchSnapshotApplier.ResetOrder).
+        public void ResetForSnapshot() => ClearAll();
 
         // A batch for this machine's player. The coordinator may still hold this method after the scene was unloaded.
         public void Enqueue(FeedBatch batch)
@@ -64,8 +64,8 @@ namespace Game.Multiplayer
             if (playing == null) playing = StartCoroutine(Play());
         }
 
-        // Called on CanonApplied: the new world shows everything as it is — every ghost, marker and arrow goes, the hidden
-        // live markers that still exist show as before, nothing waits any more.
+        // The picture goes: every ghost, marker and arrow, the hidden markers that still exist show as before, nothing
+        // waits any more.
         public void ClearAll()
         {
             StopAllCoroutines();
@@ -73,9 +73,10 @@ namespace Game.Multiplayer
             queue.Clear();
             foreach (int id in new List<int>(ghosts.Ids)) DestroyGhost(id);
             ghosts.Clear();
-            foreach (var hidden in hiddenLive.Values)
-                if (hidden.Live != null) hidden.Live.SetVisible(hidden.WasVisible);
-            hiddenLive.Clear();
+            foreach (var markers in hidden.Values)
+                foreach (var marker in markers)
+                    if (marker.Marker != null) marker.Marker.SetVisible(marker.WasVisible);
+            hidden.Clear();
             foreach (GameObject marker in battleMarkers.Values)
                 if (marker != null) UnityObjectLifetime.Destroy(marker);
             battleMarkers.Clear();
@@ -99,7 +100,7 @@ namespace Game.Multiplayer
                 {
                     if (!queue.TryDequeue(out FeedEventDto e)) break;
                     if (Map == null) continue;
-                    KeepLiveHidden();
+                    KeepHidden();
                     IEnumerator shown = null;
                     try { shown = Show(e); }
                     catch (Exception ex) { Debug.LogException(ex); }
@@ -158,9 +159,10 @@ namespace Game.Multiplayer
         {
             MapObjectVisual ghost = Ghost(e.ArmyId, e.Appearance);
             if (ghost == null || e.Hexes == null || e.Hexes.Length == 0) yield break;
-            var route = new List<Vector3> { ghost.transform.position };
-            foreach (HexDto hex in e.Hexes) route.Add(WorldAt(hex.ToHex(), ghost.transform.position.y));
-            Arrow(ref pathArrow, "Feed Path Arrow").ShowRoute(route, Config != null ? Config.moveArrowMoveColor : Color.white);
+            var hexes = new List<HexCoord> { Map.WorldToHex(ghost.transform.position) };
+            foreach (HexDto hex in e.Hexes) hexes.Add(hex.ToHex());
+            Arrow(ref pathArrow, "Feed Path Arrow").ShowRoute(MoveArrowMarker.RoutePoints(Map, hexes),
+                Config != null ? Config.moveArrowMoveColor : Color.white);
             foreach (HexDto hex in e.Hexes) yield return MoveTo(ghost, hex.ToHex());
             pathArrow.Hide();
         }
@@ -189,7 +191,7 @@ namespace Game.Multiplayer
                 return;
             }
             if (marker != null || battleMarkerPrefab == null) return;
-            battleMarkers[hex] = Instantiate(battleMarkerPrefab, Map.HexToWorld(hex), Quaternion.identity, Root);
+            battleMarkers[hex] = Instantiate(battleMarkerPrefab, Map.HexToWorld(hex), battleMarkerPrefab.transform.rotation, Root);
         }
 
         // From the launcher to the target; an end the viewer does not see is on the screen's edge, out along the line from
@@ -231,19 +233,14 @@ namespace Game.Multiplayer
 
         // ---- Ghosts ----
 
-        // The army's ghost: the existing one, else a frozen copy of its live marker here (then hidden), else the marker
-        // the event brought; null when there is neither.
+        // The army's ghost: the existing one, else a frozen copy of its live marker here, else the marker the event
+        // brought; null when there is neither. The army's own markers here (live, remembered) are hidden behind it.
         private MapObjectVisual Ghost(int armyId, byte[] appearance)
         {
             if (ghosts.TryGet(armyId, out MapObjectVisual ghost) && ghost != null) return ghost;
             ghosts.Remove(armyId);
             MapObjectVisual live = LiveMarker(armyId);
-            if (live != null)
-            {
-                ghost = live.CreateFrozenSnapshot(Root);
-                if (!hiddenLive.ContainsKey(armyId)) hiddenLive[armyId] = (live, live.IsVisible);
-                live.SetVisible(false);
-            }
+            if (live != null) ghost = live.CreateFrozenSnapshot(Root);
             else if (appearance != null)
             {
                 try
@@ -258,6 +255,8 @@ namespace Game.Multiplayer
                 }
             }
             if (ghost == null) return null;
+            Hide(armyId, live);
+            Hide(armyId, Selection != null ? Selection.RememberedArmyMarker(NetMatchContext.LocalPlayer, armyId) : null);
             ghost.name = "Feed Ghost " + armyId;
             ghost.SetVisible(true);
             ghosts.Add(armyId, ghost);
@@ -279,11 +278,20 @@ namespace Game.Multiplayer
             return null;
         }
 
-        // A map refresh may show a hidden live marker again: its ghost stands for it until the canon.
-        private void KeepLiveHidden()
+        private void Hide(int armyId, MapObjectVisual marker)
         {
-            foreach (var hidden in hiddenLive.Values)
-                if (hidden.Live != null && hidden.Live.IsVisible) hidden.Live.SetVisible(false);
+            if (marker == null) return;
+            if (!hidden.TryGetValue(armyId, out var markers)) hidden[armyId] = markers = new List<(MapObjectVisual, bool)>();
+            if (!markers.Exists(m => m.Marker == marker)) markers.Add((marker, marker.IsVisible));
+            marker.SetVisible(false);
+        }
+
+        // A map refresh may show a hidden marker again: the ghost stands for it until the world is replaced.
+        private void KeepHidden()
+        {
+            foreach (var markers in hidden.Values)
+                foreach (var marker in markers)
+                    if (marker.Marker != null && marker.Marker.IsVisible) marker.Marker.SetVisible(false);
         }
 
         // One step: to a neighbouring hex (or the same one) in StepSeconds, further at once (a gap in what the viewer saw).
@@ -306,6 +314,7 @@ namespace Game.Multiplayer
 
         private HexMap Map => map != null ? map : map = MatchSaveApplication.SceneMap();
         private GameTurnController Turns => turns != null ? turns : turns = MatchSnapshotService.SceneTurns();
+        private HexSelectionController Selection => selection != null ? selection : selection = MatchSaveApplication.SceneSelection();
         private GameConfig Config => Turns != null ? Turns.SaveConfiguration : null;
 
         private Vector3 WorldAt(HexCoord hex, float height)

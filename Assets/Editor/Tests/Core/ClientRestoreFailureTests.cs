@@ -72,33 +72,6 @@ namespace Game.EditorTests
             Assert.That(Fail("again"), Is.True);
         }
 
-        // A CanonApplied listener that throws (S14b clears its ghosts there) neither undoes the completed restore nor
-        // keeps the other listeners or the waiting canon from running.
-        [Test] public void ListenerErrorKeepsTheRestore()
-        {
-            var heard = new List<long>();
-            Action<long> broken = seq => throw new InvalidOperationException("listener broke");
-            Action<long> next = heard.Add;
-            MatchSnapshotService.CanonApplied += broken;
-            MatchSnapshotService.CanonApplied += next;
-            try
-            {
-                MatchSnapshotService.BeginApply(5);
-                kit.Host.Broadcast(new CanonUpdate { Envelope = OnlineTurnTestKit.Envelope(6).ToDto() });
-                kit.Pump();
-                LogAssert.Expect(LogType.Exception, new Regex("listener broke"));
-                coordinator.OnRestoreCompleted(SnapshotPhase.AwaitingConfirmation);
-                Assert.That(MatchSnapshotService.LastAppliedCanonSeq, Is.EqualTo(5));
-                Assert.That(heard, Is.EqualTo(new[] { 5L }));
-                Assert.That(applied, Is.EqualTo(new[] { 6L }));
-            }
-            finally
-            {
-                MatchSnapshotService.CanonApplied -= broken;
-                MatchSnapshotService.CanonApplied -= next;
-            }
-        }
-
         [Test] public void CanonDeferredWhileApplying()
         {
             MatchSnapshotService.BeginApply(4);

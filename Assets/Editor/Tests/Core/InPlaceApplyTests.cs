@@ -108,6 +108,24 @@ namespace Game.EditorTests
             Assert.That(HexEventRegistry.FindAt(Home)?.Skipped, Is.True, "the skipped event");
         }
 
+        // S14b: the turn feed's picture goes with the outgoing world (a canon, the host's rollback, the final map), before
+        // the map's markers it stands over.
+        [Test] public void TheTurnFeedPictureIsResetWithTheOutgoingWorld()
+        {
+            CaptureFile();
+            var feedObject = new GameObject("turn feed");
+            try
+            {
+                var feed = feedObject.AddComponent<TurnFeedPresenter>();
+                InPlaceApplyScene scene = OpenScene();
+                scene.Feed = feed;
+                var order = new System.Collections.Generic.List<IMatchSceneReset>(MatchSnapshotApplier.ResetOrder(scene));
+                Assert.That(order.IndexOf(feed), Is.GreaterThanOrEqualTo(0));
+                Assert.That(order.IndexOf(feed), Is.LessThan(order.IndexOf(outgoingSelection)));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(feedObject); }
+        }
+
         // An error after the completed restore (a listener of OnRestoreCompleted) is not a failed restore: the world is the
         // snapshot's, a reload would restore and complete it a second time.
         [Test] public void ErrorAfterTheCompletedRestoreKeepsTheWorld()

@@ -66,9 +66,6 @@ namespace Game.Multiplayer
         // Host: the last canon, accepted and restored (what a returning player gets and a save writes). Null on a client.
         public static MatchSnapshotEnvelope LastPublished { get; private set; }
 
-        // After OnRestoreCompleted of an applied canon; the argument is its number.
-        public static event Action<long> CanonApplied;
-
         // An apply was started (in place or by reload, a canon or the final map) and neither OnRestoreCompleted nor
         // OnRestoreFailed has come yet.
         public static bool IsApplying => pendingSeq != 0 || finalPending;
@@ -182,7 +179,7 @@ namespace Game.Multiplayer
 
         // The end of an apply: no reload is in flight any more, so the online match ends with the session again (a later
         // exit through the menu must end it; owner's answer 2026-12-02). success: the canon is this machine's last applied
-        // one (Max: a host's return to an older canon never lowers it) and CanonApplied. Failure leaves LastAppliedCanonSeq:
+        // one (Max: a host's return to an older canon never lowers it). Failure leaves LastAppliedCanonSeq:
         // the match goes on (nothing clears it until the next apply or an exit).
         internal static void EndApply(bool success)
         {
@@ -193,14 +190,6 @@ namespace Game.Multiplayer
             LogTiming(success);
             if (!success || seq == 0) return;
             LastAppliedCanonSeq = Math.Max(LastAppliedCanonSeq, seq);
-            // The restore is complete: a listener's error is its own and must not read as a failed restore (this runs
-            // inside the scene's restore, whose catch would report one).
-            if (CanonApplied == null) return;
-            foreach (Action<long> listener in CanonApplied.GetInvocationList())
-            {
-                try { listener(seq); }
-                catch (Exception ex) { Debug.LogException(ex); }
-            }
         }
 
         // The online state of the service: only from NetMatchContext.End.

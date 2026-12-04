@@ -54,6 +54,11 @@ namespace Game.Map
         }
         private readonly Dictionary<PlayerSetupData, Dictionary<int, RememberedArmyVisual>> _rememberedArmyVisuals =
             new Dictionary<PlayerSetupData, Dictionary<int, RememberedArmyVisual>>();
+        // The viewer's remembered marker of an army, or null (read only: the online turn feed hides it behind the army's
+        // ghost while the army is seen elsewhere, TurnFeedPresenter).
+        internal MapObjectVisual RememberedArmyMarker(PlayerSetupData viewer, int armyId) =>
+            viewer != null && _rememberedArmyVisuals.TryGetValue(viewer, out Dictionary<int, RememberedArmyVisual> visuals)
+            && visuals.TryGetValue(armyId, out RememberedArmyVisual remembered) ? remembered?.Visual : null;
         private readonly Dictionary<PlayerSetupData, Dictionary<HexCoord, List<RememberedArmyVisual>>> _rememberedArmyVisualsByHex =
             new Dictionary<PlayerSetupData, Dictionary<HexCoord, List<RememberedArmyVisual>>>();
         // Hexes whose remembered markers were created, moved, re-cloned or removed since the last
