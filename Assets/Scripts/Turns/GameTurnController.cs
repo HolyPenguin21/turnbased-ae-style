@@ -1118,7 +1118,10 @@ namespace Game.Turns
         // activity: the line under it (S11c: the host's wait for a remote turn again after a dropped holder returned).
         internal void ShowOtherTurn(PlayerSetupData player, string activity = null)
         {
-            if (popupPanel != null && !_gameOver) popupPanel.ShowForOther(player, activity);
+            if (popupPanel == null || _gameOver) return;
+            // The banner's line is now this one: the feed's next phrase (ShowOtherTurnActivity) is compared with it.
+            _otherTurnActivity = activity;
+            popupPanel.ShowForOther(player, activity);
         }
 
         // The host's line while a remote human plays its turn (S11a).
@@ -1243,13 +1246,19 @@ namespace Game.Turns
         {
             if (_gameOver || CurrentPlayer == null || CurrentPlayer.IsHuman)
                 return;
-            string phrase = Game.Ai.AiActivityFeed.Phrase(activity);
-            if (phrase == _otherTurnActivity)
+            ShowOtherTurnActivity(CurrentPlayer, Game.Ai.AiActivityFeed.Phrase(activity));
+        }
+
+        // The phrase under "Current turn: <player>": the local AI's (above) and, online, the one the turn feed brings
+        // from another machine (TurnFeedPresenter, S14b).
+        internal void ShowOtherTurnActivity(PlayerSetupData player, string phrase)
+        {
+            if (_gameOver || phrase == _otherTurnActivity)
                 return;
             _otherTurnActivity = phrase;
             // Never over a hint or a human confirmation; a suspended banner picks it up on reshow.
             if (popupPanel != null && popupPanel.IsOtherTurnShowing)
-                popupPanel.ShowForOther(CurrentPlayer, _otherTurnActivity);
+                popupPanel.ShowForOther(player, _otherTurnActivity);
         }
 
         private void ShowNextAviationMessage()

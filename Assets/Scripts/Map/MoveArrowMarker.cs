@@ -218,13 +218,30 @@ namespace Game.Map
         // once the unit's already "activated" this turn, not always 1.
         public void Show(IReadOnlyList<Vector3> hexCenters, int cost, int apCost, int energyCost, Color color)
         {
+            List<Vector3> curve = ShowCurve(hexCenters, color);
+            if (curve == null)
+                return;
+            ShowBadges(curve, cost, apCost, energyCost);
+        }
+
+        // The same arrow without the cost badges: a route shown for information only (another player's move or strike
+        // in the online turn feed, TurnFeedPresenter).
+        public void ShowRoute(IReadOnlyList<Vector3> hexCenters, Color color)
+        {
+            if (ShowCurve(hexCenters, color) != null)
+                HideBadges();
+        }
+
+        // The arrow's fill and outline; null (and everything hidden) for a route shorter than two points.
+        private List<Vector3> ShowCurve(IReadOnlyList<Vector3> hexCenters, Color color)
+        {
             if (!_initialized)
                 Initialize(null);
 
             if (hexCenters == null || hexCenters.Count < 2)
             {
                 Hide();
-                return;
+                return null;
             }
 
             List<Vector3> curve = geometry.BuildCurve(hexCenters);
@@ -240,7 +257,11 @@ namespace Game.Map
             // every other shaft ring, and the whole head, still get the normal outline padding.
             geometry.BuildArrowMesh(curve, _style.outlineThickness, skipTailRing: true, _outlineMesh);
             _outlineRenderer.enabled = true;
+            return curve;
+        }
 
+        private void ShowBadges(List<Vector3> curve, int cost, int apCost, int energyCost)
+        {
             // Always laid out along world X, regardless of which way the arrow itself points —
             // a badge pair offset by the curve's own sideways direction would tilt with the
             // arrow instead of staying level.
@@ -284,6 +305,11 @@ namespace Game.Map
         {
             if (_renderer != null) _renderer.enabled = false;
             if (_outlineRenderer != null) _outlineRenderer.enabled = false;
+            HideBadges();
+        }
+
+        private void HideBadges()
+        {
             if (_badgeRenderer != null) _badgeRenderer.enabled = false;
             if (_badgeBorderRenderer != null) _badgeBorderRenderer.enabled = false;
             if (_badgeText != null) _badgeText.gameObject.SetActive(false);

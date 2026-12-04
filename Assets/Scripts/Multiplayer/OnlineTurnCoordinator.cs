@@ -88,7 +88,8 @@ namespace Game.Multiplayer
     // a request against the coordinator's round, phase and lease, and shows its waiting line through it.
     // Turn feed (S14a): the match's TurnFeedProducer runs while a turn is played on this machine — the client's lease
     // (from its world being up to the hand-in), the host's own, AI and neutral turns — and is ticked here; the host passes
-    // the lease holder's batches on to their viewers.
+    // the lease holder's batches on to their viewers. A batch for this machine's player goes to the scene's
+    // TurnFeedPresenter (S14b; OnlineMatchLauncher binds it in every loaded Game scene).
     public sealed class OnlineTurnCoordinator : ITurnAuthority, IDisposable
     {
         public const int MaxClientFailures = 3;
@@ -117,6 +118,7 @@ namespace Game.Multiplayer
         private readonly Action<string> exitToMenu;
         private readonly RemoteDecisionChannel decisions;   // the match's decisions outside one's turn (S13b)
         private readonly TurnFeedProducer feed;              // the turn played here, for the remote viewers (S14a)
+        private Action<FeedBatch> feedView;                  // the scene's picture of the others' turns (S14b)
         private GameTurnController turns;
         private bool disposed;
         private long nowMs;                     // the last Tick
@@ -162,9 +164,8 @@ namespace Game.Multiplayer
             this.exitToMenu = exitToMenu ?? ExitToMenu;
             decisions = new RemoteDecisionChannel(host, client, clockMs ?? MultiplayerServices.NowMs, HostDecisionContext,
                 ShowDecisionWait, EndDecisionWait, decisionView);
-            feed = new TurnFeedProducer(SendFeed,
-                () => host != null ? MatchSnapshotService.LastPublished?.CanonSeq ?? 0 : MatchSnapshotService.LastAppliedCanonSeq,
-                () => turns?.CurrentPlayer, clockMs: clockMs ?? MultiplayerServices.NowMs);
+            feed = new TurnFeedProducer(SendFeed, () => CanonSeqHere, () => turns?.CurrentPlayer,
+                clockMs: clockMs ?? MultiplayerServices.NowMs);
             if (host != null)
             {
                 host.Subscribe<CanonRequest>(OnCanonRequest);
@@ -186,8 +187,13 @@ namespace Game.Multiplayer
                 client.Subscribe<TurnStarted>(OnTurnStartedMessage);
                 client.Subscribe<PlayerEliminated>(OnPlayerEliminatedMessage);
                 client.Subscribe<MatchFinished>(OnMatchFinishedMessage);
+                client.Subscribe<FeedBatch>((m, from) => ShowFeed(m));
             }
         }
+
+        // The canon this machine's world stands on: the host's last published one, the client's last applied one.
+        private long CanonSeqHere =>
+            host != null ? MatchSnapshotService.LastPublished?.CanonSeq ?? 0 : MatchSnapshotService.LastAppliedCanonSeq;
 
         internal GameTurnController Turns => turns;
         // PlayerDecisionRouter.Remote of the match (NetMatchContext.UseTurnCoordinator sets it).
@@ -746,14 +752,26 @@ namespace Game.Multiplayer
         }
 
         // Host: the lease holder's batch goes on to its viewer. Only the holder of the active lease feeds; a batch for
-        // the host's own player stays here (its picture comes with S14b), one for the holder itself is dropped.
+        // the host's own player is shown here, one for the holder itself is dropped.
         private void OnFeedBatch(FeedBatch msg, NetPeerId from)
         {
             LeaseRecord lease = journal.Active;
             if (disposed || msg == null || lease == null || NetMatchContext.PeerOf(lease.PlayerId) != from) return;
-            if (msg.ViewerPlayerId == NetMatchContext.LocalPlayerId) return;
+            if (msg.ViewerPlayerId == NetMatchContext.LocalPlayerId) { ShowFeed(msg); return; }
             NetPeerId to = NetMatchContext.PeerOf(msg.ViewerPlayerId);
             if (to.IsValid && to != from) host.SendTo(to, msg);
+        }
+
+        // The scene's picture of the others' turns (TurnFeedPresenter.Enqueue, S14b); the last bound scene's wins.
+        public void ShowFeedIn(Action<FeedBatch> view) => feedView = view;
+
+        // A batch for this machine's player goes to the picture — not while this machine plays its own turn, not after
+        // the match's result, and not one of a turn a newer canon here already holds.
+        private void ShowFeed(FeedBatch msg)
+        {
+            if (disposed || feedView == null || msg?.Events == null || msg.ViewerPlayerId != NetMatchContext.LocalPlayerId) return;
+            if (myLease != null || result != null || msg.CanonSeq < CanonSeqHere) return;
+            feedView(msg);
         }
 
         // ---- Client ----

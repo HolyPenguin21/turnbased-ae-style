@@ -71,8 +71,8 @@ namespace Game.Multiplayer
                 // The match channel starts with the match (a new channel starts empty), before any line of it: a client's
                 // scene may load after the host's first lines; the panel of each loaded scene binds to it (S11c).
                 ChatBridge.Service?.SetChannel(ChatChannel.Match);
-                SceneManager.sceneLoaded -= BindMatchChat;
-                SceneManager.sceneLoaded += BindMatchChat;
+                SceneManager.sceneLoaded -= BindMatchScene;
+                SceneManager.sceneLoaded += BindMatchScene;
                 SceneLoadCurtain.LoadScene(SceneNames.Game, config.PickLoadingScreenImage());
                 return true;
             }
@@ -83,16 +83,34 @@ namespace Game.Multiplayer
             return false;
         }
 
-        // Every load of the Game scene in an online match (the first one and each reload for a canon, S11c): the scene's
-        // chat panel shows the match's chat. The chat lives with the session, so a reload brings its lines back.
-        private static void BindMatchChat(Scene scene, LoadSceneMode mode)
+        // Every load of the Game scene in an online match (the first one and each reload for a canon): the scene's views
+        // of what lives with the session.
+        private static void BindMatchScene(Scene scene, LoadSceneMode mode)
         {
             if (!NetMatchContext.IsOnline || scene.name != SceneNames.Game) return;
+            BindMatchChat();
+            BindTurnFeed();
+        }
+
+        // The scene's chat panel shows the match's chat (S11c). The chat lives with the session, so a reload brings its
+        // lines back.
+        private static void BindMatchChat()
+        {
             ChatService chat = ChatBridge.Service;
             if (chat == null) return;
             ChatPanelUI panel = UnityEngine.Object.FindAnyObjectByType<ChatPanelUI>();
             if (panel == null) { Debug.Log("[MP] No chat panel in the Game scene"); return; }
             panel.Bind(chat, peer => NetMatchContext.PlayerOf(peer)?.ColorIndex);
+        }
+
+        // The scene's TurnFeedPresenter shows the others' turns that reach the match's coordinator (S14b).
+        private static void BindTurnFeed()
+        {
+            OnlineTurnCoordinator coordinator = NetMatchContext.TurnCoordinator;
+            if (coordinator == null) return;
+            TurnFeedPresenter presenter = UnityEngine.Object.FindAnyObjectByType<TurnFeedPresenter>();
+            if (presenter == null) { Debug.Log("[MP] No turn feed presenter in the Game scene"); return; }
+            coordinator.ShowFeedIn(presenter.Enqueue);
         }
 
         private static bool Prepare(MatchStart message, GameConfig config, bool isHost, out string error)

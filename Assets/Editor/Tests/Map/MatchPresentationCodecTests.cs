@@ -220,6 +220,36 @@ namespace Game.EditorTests
                 if (restored != null) Object.DestroyImmediate(restored.gameObject);
             }
         }
+        // S14b: the turn feed's appearance bytes of a live marker come back as a detached frozen marker with its roles.
+        [Test] public void LiveAppearanceRoundtrip_RestoresAFrozenMarkerWithItsRoles()
+        {
+            var live = new GameObject("live army");
+            MapObjectVisual restored = null;
+            try
+            {
+                var marker = live.AddComponent<MapObjectVisual>();
+                var child = new GameObject("circle"); child.transform.SetParent(live.transform, false);
+                var circle = child.AddComponent<SpriteRenderer>(); circle.color = Color.cyan; circle.sharedMaterial = null;
+                typeof(MapObjectVisual).GetField("innerCircle", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(marker, circle);
+                live.transform.position = new Vector3(3, 0, 4);
+                byte[] bytes = MatchPresentationCodec.CaptureLiveAppearance(marker);
+                restored = MatchPresentationCodec.RestoreAppearance(bytes);
+                Assert.That(restored.IsFrozenRememberedAppearance, Is.True);
+                Assert.That(restored.IsVisible, Is.False, "hidden until shown, like every restored appearance");
+                Assert.That(restored.transform.position, Is.EqualTo(new Vector3(3, 0, 4)));
+                restored.SetVisible(true);
+                SpriteRenderer back = restored.GetComponentInChildren<SpriteRenderer>(true);
+                Assert.That(back.enabled, Is.True);
+                Assert.That(back.color, Is.EqualTo(Color.cyan));
+                Assert.That(marker.IsFrozenRememberedAppearance, Is.False, "the live marker is not touched");
+                Assert.Throws<ArgumentNullException>(() => MatchPresentationCodec.RestoreAppearance(null));
+            }
+            finally
+            {
+                Object.DestroyImmediate(live);
+                if (restored != null) Object.DestroyImmediate(restored.gameObject);
+            }
+        }
     }
 }
 #endif
