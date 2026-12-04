@@ -125,7 +125,7 @@ namespace Game.EditorTests
             Assert.That(iterator.MoveNext(), Is.True);
             var challenge = (AviationCombatOperation.ChallengeRequest)iterator.Current;
             Assert.Throws<InvalidOperationException>(() => challenge.Complete(Hit(99)));
-            challenge.Session.Roll(); challenge.Session.ResolveAiDecisions();
+            challenge.Session.ResolveHeadless();
             challenge.Complete(Hit(99)); // callers cannot replace the accepted session's misses
             Assert.That(iterator.MoveNext(), Is.False);
             Assert.That(scenario.wing.Members[0].HitPointsCurrent, Is.EqualTo(3));
@@ -230,8 +230,7 @@ namespace Game.EditorTests
                 else foreach (var request in requests)
                 {
                     var challenge = (AviationCombatOperation.ChallengeRequest)request;
-                    challenge.Session.Roll(); challenge.Session.ResolveAiDecisions();
-                    challenge.Complete(challenge.Session.ToRollResult());
+                    AviationCombatHeadlessAdapter.Resolve(challenge);
                 }
                 return string.Join(",", targets.Members.Select(u => u.HitPointsCurrent)) + ":" + result.DamageDealt;
             }

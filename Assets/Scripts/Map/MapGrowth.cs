@@ -394,13 +394,7 @@ namespace Game.Map
 
         private static float Square(float value) => value * value;
 
-        private static ulong Seed(string matchId)
-        {
-            ulong value = 14695981039346656037UL;
-            foreach (char letter in matchId ?? string.Empty)
-                value = unchecked((value ^ letter) * 1099511628211UL);
-            return value;
-        }
+        private static ulong Seed(string matchId) => Game.Core.Fnv1a64.Of(matchId);
 
         private static ulong CoordinateKey(HexCoord hex) => ((ulong)(uint)hex.Q << 32) | (uint)hex.R;
         internal static int MainArtVariant(string matchId, HexCoord hex) =>
