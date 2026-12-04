@@ -366,11 +366,13 @@ namespace Game.Turns
             cameraController?.CancelPan();
         }
 
-        // The growth drawn for the outgoing world and every turn popup.
+        // The growth drawn for the outgoing world and every turn popup (the turn order popup too: its buy panel holds a
+        // PlayerRoot of the outgoing world).
         private void HideTurnPresentation()
         {
             if (map != null) map.ClearGrowth();
             popupPanel?.Hide();eventChoicePopup?.Hide();eventRewardPopup?.Hide();battleContactPopup?.Hide();
+            turnOrderPopup?.Hide();
         }
 
         public event System.Action<ParticipantResult> ParticipantFinished;

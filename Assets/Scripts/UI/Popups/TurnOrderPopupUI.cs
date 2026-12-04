@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
+using Game.Economy;
 using Game.Map;
 using Game.Players;
 using Game.Turns;
@@ -38,6 +39,8 @@ namespace Game.UI
         private PlayerSetupData _buyer;
         // Hotseat: humans buy one after another (curtain -> panel -> Continue), then one roll.
         private bool _hotseatBuying;
+        // The purchases of the current Show: cancelled by the next Show, by Hide and by a new match.
+        private MatchDecision _purchases;
         private Action<List<PlayerSetupData>> _onResolved;
 
         private void Awake()
@@ -78,6 +81,8 @@ namespace Game.UI
             // Stops a still-pending auto-Roll/auto-Continue coroutine from a PREVIOUS Show() on
             // this same (reused) popup instance from firing against the fresh turn set up below.
             StopAllCoroutines();
+            _purchases?.Cancel();
+            _purchases = new MatchDecision();
 
             _players = players;
             _onResolved = onResolved;
@@ -146,38 +151,40 @@ namespace Game.UI
             ShowBuyPanelFor(seat != null && players.Contains(seat) ? seat : null);
         }
 
-        private void ShowBuyPanelFor(PlayerSetupData human)
+        // The purchase shown (null: the panel hides and keeps nothing).
+        private IInitiativePurchase ShowBuyPanelFor(PlayerSetupData human)
         {
             _buyer = human;
             if (buyPanel == null)
-                return;
+                return null;
             buyPanel.TokenCountChanged -= OnBuyPanelTokenCountChanged;
             buyPanel.TokenCountChanged += OnBuyPanelTokenCountChanged;
             PlayerRoot root = human != null && human.IsHuman ? PlayerRootRegistry.FindFor(human) : null;
-            buyPanel.Show(root != null ? new PlayerRootInitiativePurchase(root) : null);
+            IInitiativePurchase purchase = root != null ? new PlayerRootInitiativePurchase(root) : null;
+            buyPanel.Show(purchase);
+            return purchase;
         }
 
         // Hotseat: every local human takes the screen and buys in turn; the shared roll starts
         // only after the last one pressed Continue. Final token counts are public, as at a roll.
+        // Each purchase is the buyer's decision (PlayerDecisionRouter.Decide); the next buyer's
+        // curtain, then the turn's, follows, so the screen is not given back in between.
         private IEnumerator HotseatPurchases(List<PlayerSetupData> buyers)
         {
             _hotseatBuying = true;
             if (rollButton != null) rollButton.gameObject.SetActive(false);
+            MatchDecision purchases = _purchases;
             foreach (PlayerSetupData buyer in buyers)
             {
-                yield return PlayerDecisionRouter.TakeScreenFor(buyer, $"Initiative purchase: {buyer.Nickname}", null);
-                ShowBuyPanelFor(buyer);
-                bool done = false;
-                if (continueButton != null)
-                {
-                    continueButton.gameObject.SetActive(true);
-                    Game.UI.UIUtility.ResetRuntimeListeners(continueButton);
-                    continueButton.onClick.AddListener(() => done = true);
-                }
-                else done = true;
-                while (!done) yield return null;
-                if (continueButton != null) continueButton.gameObject.SetActive(false);
-                buyPanel?.Lock();
+                yield return PlayerDecisionRouter.Decide<IReadOnlyList<ResourceType>>(buyer,
+                    $"Initiative purchase: {buyer.Nickname}", DecisionKind.InitiativePurchase, remotePayload: null,
+                    presentLocally: done => ShowBuyPanelAndWaitContinue(buyer, purchases, done),
+                    aiChoice: () => Array.Empty<ResourceType>(), decodeRemote: null,
+                    // A local buyer spent through the panel already (PlayerRootInitiativePurchase); S13b
+                    // applies a remote buyer's contributions here.
+                    onChoice: contributions => { },
+                    cancelled: () => !purchases.IsPending, returnScreen: false);
+                if (!purchases.IsPending) yield break;
             }
             _hotseatBuying = false;
             ShowBuyPanelFor(null);
@@ -189,6 +196,46 @@ namespace Game.UI
             }
             if (IsAutoRollEnabled)
                 StartCoroutine(AutoRollAfterDelay());
+        }
+
+        // One buyer's window: the panel until Continue; the choice is the contributions made in it.
+        private IEnumerator ShowBuyPanelAndWaitContinue(PlayerSetupData buyer, MatchDecision purchases,
+            Action<IReadOnlyList<ResourceType>> done)
+        {
+            IInitiativePurchase purchase = ShowBuyPanelFor(buyer);
+            bool pressed = false;
+            if (continueButton != null)
+            {
+                continueButton.gameObject.SetActive(true);
+                Game.UI.UIUtility.ResetRuntimeListeners(continueButton);
+                continueButton.onClick.AddListener(() => pressed = true);
+            }
+            else pressed = true;
+            while (!pressed && purchases.IsPending) yield return null;
+            if (!pressed) yield break;
+            if (continueButton != null) continueButton.gameObject.SetActive(false);
+            buyPanel?.Lock();
+            done(purchase != null ? purchase.SessionContributions : Array.Empty<ResourceType>());
+        }
+
+        // The world this popup was shown for is gone (online in-place apply, S12) or the match exits
+        // (GameTurnController.HideTurnPresentation): no roll, no purchase, nothing of the old players kept.
+        public void Hide()
+        {
+            StopAllCoroutines();
+            _purchases?.Cancel();
+            _purchases = null;
+            _hotseatBuying = false;
+            _onResolved = null;
+            _pendingOrder = null;
+            _players = null;
+            ShowBuyPanelFor(null);
+            ClearRows();
+            if (panelRoot != null && panelRoot.activeSelf)
+            {
+                panelRoot.SetActive(false);
+                UIFocusUtility.SetModal(this, null);
+            }
         }
 
         // The buyer just bought/refunded a die — resize their row's tokens slots to match so
