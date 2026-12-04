@@ -45,6 +45,15 @@ namespace Game.UI
                 yield break;
 
             _challengeSession.Execute(new ChallengeInput(ChallengeInputKind.Roll));
+            yield return PresentRoll();
+            FireRollThought();
+            yield return RunDuel();
+            Resolve();
+        }
+
+        // The fresh roll on both rows; the duel opens once the flips land.
+        private IEnumerator PresentRoll()
+        {
             SyncChallengePresentationState();
 
             var result = new ChallengeResult(_attackerTokens, _defenderTokens);
@@ -73,9 +82,6 @@ namespace Game.UI
 
             PrepareTacticPresentation(HumanParticipant());
             RefreshTacticTotals();
-            FireRollThought();
-            yield return RunDuel();
-            Resolve();
         }
 
         // First-look reaction to the fresh roll, before any Luck is spent — fires for whichever
@@ -185,20 +191,7 @@ namespace Game.UI
                     break;
                 }
 
-                _defenderTurnActive = isDefenderTurn;
-                _humanSpent = false;
-                _humanDeclined = false;
-                _awaitingHumanDecision = true;
-                if (isDefenderTurn)
-                    defenderRow?.SetSpendInteractable(canSpend);
-                else
-                    attackerRow?.SetSpendInteractable(canSpend);
-                if (acceptButton != null)
-                    acceptButton.interactable = true;
-
-                OpenTacticDecision(isDefenderTurn);
-
-                OfferLuckTutorial(isDefenderTurn ? defenderRow : attackerRow, isDefenderTurn, canSpend);
+                OpenHumanDecision(isDefenderTurn, canSpend);
 
                 // Diagnostics for the project owner's own report (Ground Combat, 2026-08-26):
                 // the duel sometimes ends before the defender gets to react to/make a reroll.
@@ -212,12 +205,7 @@ namespace Game.UI
 
                 yield return new WaitUntil(() => _humanSpent || _humanDeclined);
 
-                _awaitingHumanDecision = false;
-                CloseTacticDecision();
-                defenderRow?.SetSpendInteractable(false);
-                attackerRow?.SetSpendInteractable(false);
-                if (acceptButton != null)
-                    acceptButton.interactable = false;
+                CloseHumanDecision();
 
                 if (_humanDeclined)
                     break;
@@ -232,6 +220,35 @@ namespace Game.UI
                 // hit or miss; the turn passes to the other side only on Accept, or automatically
                 // once nothing is left to spend (no Luck or no missed die — the canSpend gate above).
             }
+        }
+
+        // A person's decision window at this screen: Spend (when there is something to reroll), the tactic hand, Accept.
+        private void OpenHumanDecision(bool isDefenderTurn, bool canSpend)
+        {
+            _defenderTurnActive = isDefenderTurn;
+            _humanSpent = false;
+            _humanDeclined = false;
+            _awaitingHumanDecision = true;
+            if (isDefenderTurn)
+                defenderRow?.SetSpendInteractable(canSpend);
+            else
+                attackerRow?.SetSpendInteractable(canSpend);
+            if (acceptButton != null)
+                acceptButton.interactable = true;
+
+            OpenTacticDecision(isDefenderTurn);
+
+            OfferLuckTutorial(isDefenderTurn ? defenderRow : attackerRow, isDefenderTurn, canSpend);
+        }
+
+        private void CloseHumanDecision()
+        {
+            _awaitingHumanDecision = false;
+            CloseTacticDecision();
+            defenderRow?.SetSpendInteractable(false);
+            attackerRow?.SetSpendInteractable(false);
+            if (acceptButton != null)
+                acceptButton.interactable = false;
         }
 
         // AI path for a whole decision turn — mirrors the human Spend/Accept loop exactly (may spend

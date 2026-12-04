@@ -18,7 +18,12 @@ namespace Game.UI
         // Manual: "the number of success rolls for the defender is subtracted from the number of
         // success rolls for the attacker" — one-directional, only the defender ever takes damage
         // in a Ground Combat challenge (no retaliation in this pass).
-        private void ResolveDamage()
+        private void ResolveDamage() => ResolveDamage(
+            _challengeSession != null ? _challengeSession.ResolveGroundOutcome() : default,
+            _challengeSession != null ? _challengeSession.ToRollResult() : default);
+
+        // The result screen for a given outcome of a given roll (the session's own, or a live challenge's close, S15b).
+        private void ResolveDamage(BattleRules.GroundAttackOutcome outcome, BattleChallengeRollResult roll)
         {
             _phase = Phase.Resolved;
             attackerRow?.SetSpendInteractable(false);
@@ -26,14 +31,11 @@ namespace Game.UI
             if (acceptButton != null)
                 acceptButton.interactable = false;
 
-            BattleRules.GroundAttackOutcome outcome = _challengeSession != null
-                ? _challengeSession.ResolveGroundOutcome()
-                : default;
             bool wasHit = outcome.WasHit;
             int damage = outcome.Damage;
             var appliedAbilities = new List<string>(outcome.AppliedAbilities);
 
-            BattleAttackPlan plan = _groundAttackPlan?.Invoke(_challengeSession.ToRollResult());
+            BattleAttackPlan plan = _groundAttackPlan?.Invoke(roll);
             UnitData victim = plan?.Victim ?? _defender;
             if (plan != null)
             {
@@ -85,18 +87,17 @@ namespace Game.UI
         //   Killed   — attacker successes == defender successes (a bare, even win).
         //   Captured — attacker successes > defender successes (a clean win).
         // No HP/damage involved, unlike ResolveDamage.
-        private void ResolveCaptureKill()
+        private void ResolveCaptureKill() => ResolveCaptureKill(
+            _challengeSession != null ? _challengeSession.ResolveCaptureKillOutcome() : CaptureKillOutcome.Killed,
+            _challengeSession?.CurrentResult ?? new ChallengeResult(_attackerTokens, _defenderTokens));
+
+        private void ResolveCaptureKill(CaptureKillOutcome outcome, ChallengeResult result)
         {
             _phase = Phase.Resolved;
             attackerRow?.SetSpendInteractable(false);
             defenderRow?.SetSpendInteractable(false);
             if (acceptButton != null)
                 acceptButton.interactable = false;
-
-            CaptureKillOutcome outcome = _challengeSession != null
-                ? _challengeSession.ResolveCaptureKillOutcome()
-                : CaptureKillOutcome.Killed;
-            var result = _challengeSession?.CurrentResult ?? new ChallengeResult(_attackerTokens, _defenderTokens);
 
             BattleDebugLog.Write($"[ResolveDiag] {_attacker?.Name} (hunter) -> {_defender?.Name} (target hero): " +
                 $"rawSuccesses(attacker={result.AttackerSuccesses},defender={result.DefenderSuccesses}) outcome={outcome}");
