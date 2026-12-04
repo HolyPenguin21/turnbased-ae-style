@@ -175,6 +175,7 @@ namespace Game.EditorTests
             client.Subscribe<MatchAborted>((m, from) => into.Add(m));
             client.Subscribe<PlayerEliminated>((m, from) => into.Add(m));
             client.Subscribe<MatchFinished>((m, from) => into.Add(m));
+            client.Subscribe<FeedBatch>((m, from) => into.Add(m));
         }
 
         public static List<T> Of<T>(List<INetMessage> messages) => messages.OfType<T>().ToList();
