@@ -102,9 +102,14 @@ namespace Game.Saves
             if (cards.TryGetValue(card.RuntimeId, out var old))
             { if (!ReferenceEquals(old, card)) throw new InvalidOperationException("Non-canonical card identity."); return; }
             cards.Add(card.RuntimeId, card);
+            data.cards.Add(CaptureCard(card, content));
+        }
+        // One card's DTO, its content checked against the match catalog (the save and the challenge setup, S15b).
+        internal static CardState CaptureCard(CardData card, MatchContentResolver content)
+        {
             var state = CardState.Capture(card);
             content.Card(state.definitionKey); if (!string.IsNullOrEmpty(state.equipmentKey)) content.Card(state.equipmentKey); if (!string.IsNullOrEmpty(state.mutatorKey)) content.Card(state.mutatorKey);
-            data.cards.Add(state);
+            return state;
         }
         internal void IncludeArmy(ArmyData army)
         {
@@ -141,8 +146,18 @@ namespace Game.Saves
             if (units.TryGetValue(unit.RuntimeId, out var old))
             { if (!ReferenceEquals(old, unit)) throw new InvalidOperationException("Non-canonical unit identity."); return; }
             units.Add(unit.RuntimeId, unit); IncludePlayer(unit.Owner); if (unit.CapturedFrom != null) IncludePlayer(unit.CapturedFrom);
+            data.units.Add(CaptureUnit(unit, content));
+            if (unit.AssignedTransportCarrier != null) IncludeUnit(unit.AssignedTransportCarrier);
+            if (unit.TransportArmy != null) IncludeArmy(unit.TransportArmy);
+            if (unit.CarrierAirfield != null) IncludeArmy(unit.CarrierAirfield);
+            if (unit.CarrierFlightDeck != null) IncludeArmy(unit.CarrierFlightDeck);
+        }
+        // One unit's DTO; the units, armies and players it names are the caller's (the save includes them, the challenge
+        // setup of S15b sends the unit alone).
+        internal static MatchUnitData CaptureUnit(UnitData unit, MatchContentResolver content)
+        {
             var movement = unit.CaptureMovementState(); var links = unit.CaptureCarrierLinksState();
-            data.units.Add(new MatchUnitData
+            return new MatchUnitData
             {
                 id = unit.RuntimeId, name = unit.Name, owner = PlayerId(unit.Owner), capturedFrom = PlayerId(unit.CapturedFrom),
                 source = content.CatalogKey(unit.CatalogSource), origin = content.OptionalKey(unit.OriginatingCard), equipment = content.OptionalKey(unit.Equipment), mutator = content.OptionalKey(unit.Mutator),
@@ -159,11 +174,7 @@ namespace Game.Saves
                 hasOriginalCost = unit.OriginalResourceCost != null, originalCost = CopyCost(unit.OriginalResourceCost), hasRepairCost = unit.RepairResourceCost != null, repairCost = CopyCost(unit.RepairResourceCost),
                 hasAttachmentBase = unit.AttachmentBase.HasValue, attachmentBase = CaptureAttachment(unit.AttachmentBase), hasAttachmentApplied = unit.AttachmentApplied.HasValue, attachmentApplied = CaptureAttachment(unit.AttachmentApplied),
                 hasAttachmentResources = unit.AttachmentResources.HasValue, attachmentResources = CaptureResources(unit.AttachmentResources),
-            });
-            if (unit.AssignedTransportCarrier != null) IncludeUnit(unit.AssignedTransportCarrier);
-            if (unit.TransportArmy != null) IncludeArmy(unit.TransportArmy);
-            if (unit.CarrierAirfield != null) IncludeArmy(unit.CarrierAirfield);
-            if (unit.CarrierFlightDeck != null) IncludeArmy(unit.CarrierFlightDeck);
+            };
         }
         private MatchEventData CaptureEvent(HexCoord hex, HexEventRegistry.Entry entry)
         {

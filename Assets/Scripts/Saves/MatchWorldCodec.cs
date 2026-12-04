@@ -86,7 +86,7 @@ namespace Game.Saves
             foreach (var x in data.cards)
             {
                 if (x == null || x.runtimeId <= 0 || x.runtimeId > identity.CardHighWaterMark || cards.ContainsKey(x.runtimeId) || x.acquiredTurn < -1) throw Invalid("Invalid or duplicate card identity.");
-                cards.Add(x.runtimeId, newCard(x));
+                cards.Add(x.runtimeId, RestoreCard(x, content));
             }
             var heldCards = new HashSet<int>();
             foreach (var x in data.players)
@@ -111,7 +111,7 @@ namespace Game.Saves
             foreach (var x in data.units)
             {
                 if (x == null || x.id <= 0 || x.id > identity.UnitHighWaterMark || units.ContainsKey(x.id)) throw Invalid("Invalid or duplicate unit identity.");
-                var u = UnitData.CreateDetached(x.id); units.Add(x.id, u); RestoreUnit(x, u);
+                var u = UnitData.CreateDetached(x.id); units.Add(x.id, u); RestoreUnit(x, u, content, NeedPlayer);
             }
             foreach (var x in data.armies)
             {
@@ -225,17 +225,20 @@ namespace Game.Saves
                     throw Invalid("An airfield cannot also be a live air wing.");
             }
         }
-        private CardData newCard(CardState x)
+        // One card from its DTO, detached (no registry); the save and the challenge setup (S15b).
+        internal static CardData RestoreCard(CardState x, MatchContentResolver content)
         {
             var c = CardData.CreateDetached(content.Card(x.definitionKey), x.runtimeId);
             c.Equipment = content.OptionalCard(x.equipmentKey); c.Mutator = content.OptionalCard(x.mutatorKey); c.AcquiredTurn = x.acquiredTurn; c.ResearchProductionCreated = x.researchProductionCreated; return c;
         }
-        private void RestoreUnit(MatchUnitData x, UnitData u)
+        // One unit's own state from its DTO into a detached unit (no registry); players by id (needPlayer throws on an
+        // unknown one). Movement and carrier links name other entities and are restored by the caller (the save).
+        internal static void RestoreUnit(MatchUnitData x, UnitData u, MatchContentResolver content, Func<string, PlayerSetupData> needPlayer)
         {
             Require(x.abilities); Require(x.typeTags);
             if (x.moveMax < 0 || x.hasSpent && x.spent < 0 || x.hpMax < 0 || x.hp < 0 || x.hp > x.hpMax || x.fateMax < 0 || x.fate < 0 || x.fate > x.fateMax
                 || x.activationApCost < 0 || x.apCost < 0 || x.airfieldCapacity < 0 || x.unlandedEnds < 0 || x.turnsWithoutRefuel < 0 || x.berserkStacks < 0 || x.berserkDefenseLost < 0 || x.drillAttackBonus < 0 || !Enum.IsDefined(typeof(BattleRow), x.row)) throw Invalid("Invalid unit stats.");
-            u.Name = x.name; u.Owner = NeedPlayer(x.owner); u.CapturedFrom = OptionalPlayer(x.capturedFrom);
+            u.Name = x.name; u.Owner = needPlayer(x.owner); u.CapturedFrom = string.IsNullOrEmpty(x.capturedFrom) ? null : needPlayer(x.capturedFrom);
             u.OriginatingCard = content.OptionalCard(x.origin); u.Equipment = content.OptionalCard(x.equipment); u.Mutator = content.OptionalCard(x.mutator);
             u.CatalogSource = content.OptionalCard(x.source);
             // A catalogued body takes its art from the current card (RebaseOnCatalog); its saved
