@@ -92,26 +92,16 @@ namespace Game.Map
         // can walk back across a just-completed die boundary for free.
         private readonly List<ResourceType> _initiativeUnitContributions = new List<ResourceType>();
 
-        public int BonusInitiativeTokens
-        {
-            get
-            {
-                int tokens = 0;
-                while (tokens < Game.Turns.InitiativeRules.MaxBonusTokens
-                    && _initiativeUnitContributions.Count >= Game.Turns.InitiativeRules.CumulativeUnitsForTokenCount(tokens + 1))
-                    tokens++;
-                return tokens;
-            }
-        }
+        public int BonusInitiativeTokens => Game.Turns.InitiativeRules.BonusTokensForUnits(_initiativeUnitContributions.Count);
 
         // Units already paid toward the die currently being assembled — 0 right after a die
         // completes, resets automatically once BonusInitiativeTokens ticks over.
         public int CurrentTokenUnitsContributed =>
-            _initiativeUnitContributions.Count - Game.Turns.InitiativeRules.CumulativeUnitsForTokenCount(BonusInitiativeTokens);
+            Game.Turns.InitiativeRules.UnitsTowardNextToken(_initiativeUnitContributions.Count);
 
         // Total cost (in resource units, any mix) of the die currently being assembled.
         public int NextInitiativeTokenCost => Game.Turns.InitiativeRules.NextBonusTokenCost(BonusInitiativeTokens);
-        public bool CanBuyMoreInitiativeTokens => BonusInitiativeTokens < Game.Turns.InitiativeRules.MaxBonusTokens;
+        public bool CanBuyMoreInitiativeTokens => Game.Turns.InitiativeRules.CanBuyMoreTokens(_initiativeUnitContributions.Count);
 
         public void ResetBonusInitiativeTokens()
         {
@@ -123,9 +113,8 @@ namespace Game.Map
         // any H/E/M/T in any order the player likes, until NextInitiativeTokenCost units are in.
         public bool CanBuyInitiativeToken(ResourceType resource)
         {
-            return CanBuyMoreInitiativeTokens
-                && _resources.ContainsKey(resource)
-                && GetResource(resource) >= 1;
+            return _resources.ContainsKey(resource)
+                && Game.Turns.InitiativeRules.CanPayUnit(_initiativeUnitContributions.Count, GetResource(resource));
         }
 
         public bool PurchaseInitiativeToken(ResourceType resource)
@@ -143,9 +132,7 @@ namespace Game.Map
         // a die that just finished (as long as nothing has been paid toward the next one yet).
         public bool CanRefundInitiativeToken(ResourceType resource)
         {
-            if (_initiativeUnitContributions.Count == 0)
-                return false;
-            return _initiativeUnitContributions[_initiativeUnitContributions.Count - 1] == resource;
+            return Game.Turns.InitiativeRules.CanRefundUnit(_initiativeUnitContributions, resource);
         }
 
         public bool RefundLastInitiativeToken(ResourceType resource)
