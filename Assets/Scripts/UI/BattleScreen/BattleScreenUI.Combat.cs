@@ -91,12 +91,7 @@ namespace Game.UI
                 // decisions, accept), then the exact callback the popup's Ok would fire.
                 BattleChallengeRollResult roll;
                 using (session)
-                {
-                    session.Roll();
-                    session.ResolveAiDecisions(interceptor);
-                    session.TryAccept(out _);
-                    roll = session.ToRollResult();
-                }
+                    roll = session.ResolveHeadless(interceptor);
                 BattleAttackPlan offscreenPlan = engine.PrepareGroundAttack(request, roll, attackerHero, defenderHero);
                 BattleDebugLog.Write($"[ResolveDiag] offscreen {attacker.Name} -> {defender.Name}: " +
                     $"attacker={BattleDebugLog.TokenString(session.AttackerTokens)} " +
@@ -493,12 +488,7 @@ namespace Game.UI
             using (BattleChallengeSession session = BattleAttackPopupUI.CreateCaptureKillSession(
                 next.HunterArmy, next.Hero,
                 _battleEngine != null ? _battleEngine.Magnitudes : AbilityMagnitudes.Default, _tacticsCritical))
-            {
-                session.Roll();
-                session.ResolveAiDecisions();
-                session.TryAccept(out _);
-                roll = session.ToRollResult();
-            }
+                roll = session.ResolveHeadless();
             onRolled(roll);
         }
 

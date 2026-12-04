@@ -356,9 +356,7 @@ namespace Game.Aviation
     {
         public static void Resolve(AviationCombatOperation.ChallengeRequest challenge)
         {
-            challenge.Session.Roll();
-            challenge.Session.ResolveAiDecisions();
-            challenge.Complete(challenge.Session.ToRollResult());
+            challenge.Complete(challenge.Session.ResolveHeadless());
         }
         public static void Run(IEnumerable<AviationCombatOperation.Request> requests,
             Func<AviationCombatOperation.AaDecisionRequest, bool> decide = null)

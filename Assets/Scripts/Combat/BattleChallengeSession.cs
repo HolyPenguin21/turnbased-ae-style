@@ -90,6 +90,16 @@ namespace Game.Combat
             }
         }
 
+        // The whole challenge without a popup (off-screen fights, explosions, aviation): roll,
+        // the AI Luck/tactic decisions, accept. The popup runs the same steps with presentation.
+        public BattleChallengeRollResult ResolveHeadless(UnitData interceptor = null)
+        {
+            Roll();
+            ResolveAiDecisions(interceptor);
+            TryAccept(out _);
+            return ToRollResult();
+        }
+
         public bool HasAnyLuck => AttackerLuckRemaining > 0 || DefenderLuckRemaining > 0;
         public bool HasAnyDecision => !Closed && (HasAnyLuck || HasTactic(false) || HasTactic(true));
         public ChallengeResult CurrentResult => new ChallengeResult(

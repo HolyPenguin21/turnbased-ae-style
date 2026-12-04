@@ -65,10 +65,7 @@ namespace Game.UI
                     }
                     else
                     {
-                        challenge.Roll();
-                        challenge.ResolveAiDecisions();
-                        challenge.TryAccept(out _);
-                        Apply(challenge.ToRollResult());
+                        Apply(challenge.ResolveHeadless());
                     }
                     if (presentHit != null) yield return presentHit(target, resolvedApplication);
                 }
