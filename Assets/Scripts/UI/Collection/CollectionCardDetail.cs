@@ -28,7 +28,7 @@ namespace Game.UI
             if (card == null) return string.Empty;
             if (card.cardType == CardType.Equipment)
             {
-                string challenge = $"Challenge: {card.fate}";
+                string challenge = $"Challenge: {ResearchProductionSystem.RequiredSuccesses(card)}";
                 string description = EquipmentCardText.Description(card, config);
                 return string.IsNullOrEmpty(description) ? challenge : challenge + "\n" + description;
             }
