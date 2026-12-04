@@ -23,15 +23,13 @@ namespace Game.EditorTests
 
         [Test] public void CorruptedMirrorRecovers()
         {
-            // The channel's debug option (-mpdesync): the mirror's session goes back to before the roll after its first step.
+            // The channel's debug option (-mpdesync): the mirror's session goes back to before the roll after its first step
+            // and asks for the journal at once. (That the authority waits for Resynced: ResyncedMustMatchTheJournal.)
             kit = new ChallengeNetKit(guestDesync: true);
             kit.Start();
-            bool paused = false;
-            kit.RunUntil(() => { paused |= kit.Authority.Paused; return !kit.Playing; });
-            kit.Frame();
+            kit.RunToEnd();
 
             ChallengeMirror mirror = kit.Mirror;
-            Assert.That(paused, Is.True, "the authority waited for the mirror's Resynced");
             Assert.That(kit.Authority.Paused, Is.False);
             Assert.That(kit.Authority.AiPlaysRemote, Is.False, "the person played on after the resync");
             Assert.That(mirror.FellBack, Is.False);

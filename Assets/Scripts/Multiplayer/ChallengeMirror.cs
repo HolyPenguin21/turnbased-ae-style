@@ -452,14 +452,15 @@ namespace Game.Multiplayer
             return result;
         }
 
-        // Debug (tests, the -mpdesync launch option): the mirror's session goes back to before the roll, so the next step's
-        // digest differs and the resync path runs.
+        // Debug (tests, the -mpdesync launch option): the mirror's session goes back to before the roll; the mirror finds
+        // its state differs from the last step's at once (the next step may wait for this person) and the resync path runs.
         internal void DebugCorrupt()
         {
             if (isAuthority || setup == null || state != MirrorState.Live) return;
             Debug.LogWarning("[MP] Challenge " + EncounterId + ": mirror state corrupted on purpose (debug)");
             built = build(setup);
             openTurn = null;
+            RequestResync(applied, Session.Digest());
         }
 
         private void RequestResync(int step, ulong local)

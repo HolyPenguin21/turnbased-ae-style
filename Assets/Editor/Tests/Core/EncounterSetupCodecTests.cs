@@ -120,6 +120,8 @@ namespace Game.EditorTests
                 Assert.That((built.Attacker.Owner.PlayerId, built.Defender.Owner.Control), Is.EqualTo(("a", PlayerControl.RemoteHuman)));
                 Assert.That(built.Defender.Owner.Tactics.Cards.Select(c => (c.RuntimeId, c.Definition)),
                     Is.EqualTo(b.Tactics.Cards.Select(c => (c.RuntimeId, c.Definition))), "same cards, same ids");
+                Assert.That(built.Defender.Owner.Tactics.Cards[0], Is.Not.SameAs(b.Tactics.Cards[0]),
+                    "a played card leaves the copy's hand, never the world's");
                 Assert.That(built.Session.Digest(), Is.EqualTo(session.Digest()));
 
                 // The mirror's play leaves the world's hands; both ends give the same steps and result.
@@ -127,8 +129,6 @@ namespace Game.EditorTests
                 built.Session.InputExecuted += (i, r) => mirrorDigests.Add(built.Session.Digest());
                 BattleChallengeRollResult mirrored = built.Session.ResolveHeadless();
                 Assert.That(built.Session.IsAccepted, Is.True);
-                Assert.That(built.Attacker.Owner.Tactics.Version + built.Defender.Owner.Tactics.Version,
-                    Is.GreaterThan(a.Tactics.Version + b.Tactics.Version), "the fixture plays a tactic (it leaves the copy's hand)");
                 Assert.That((a.Tactics.Cards.Count, b.Tactics.Cards.Count, a.Tactics.Version, b.Tactics.Version),
                     Is.EqualTo((1, 1, 1, 1)), "the world's hands are untouched by the mirror");
                 var authorityDigests = new List<ulong>();
