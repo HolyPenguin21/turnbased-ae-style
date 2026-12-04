@@ -71,8 +71,7 @@ namespace Game.Multiplayer
 - Стрелки (ответ владельца): `MoveArrowMarker.Show` всегда рисует бейджи стоимости; добавлен `ShowRoute(points, color)` — та же
   стрелка без бейджей (`Show` не изменился по поведению). Цвета — `GameConfig.moveArrowMoveColor` (путь) и
   `moveArrowAttackColor` (удар).
-- Подключение: `MatchSnapshotService` не менялся — презентер сам подписан на `CanonApplied` (`OnEnable`/`OnDisable`, там же
-  `ClearAll`). `OnlineMatchLauncher.BindMatchScene` (бывший `BindMatchChat`) при каждой загрузке сцены Game привязывает чат и
+- Подключение: `OnlineMatchLauncher.BindMatchScene` (бывший `BindMatchChat`) при каждой загрузке сцены Game привязывает чат и
   `TurnFeedPresenter.Enqueue` через `OnlineTurnCoordinator.ShowFeedIn`. Координатор (заметка S14a) показывает пакет своего
   игрока: хост — из `OnFeedBatch` (держатель активной аренды), клиент — подписка `FeedBatch`; не во время своей аренды, не
   после итога, не пакет с `CanonSeq` меньше канона этой машины (`CanonSeqHere`, общий с продюсером).
@@ -89,6 +88,23 @@ namespace Game.Multiplayer
   держится два шага.
 - Ошибка в картинке одного события пишется в лог, очередь идёт дальше (`Play` сам прогоняет вложенные шаги).
 - `Notice` не показывается (в шагах его нет).
+
+### Перепроверка (снизу вверх и по горизонтали, 2026-12-04)
+- Очистка (ответ владельца): финальная карта на месте (`ApplyFinal`) не поднимала `CanonApplied` (номера канона нет) —
+  призраки последнего хода оставались на ней. Презентер — `IMatchSceneReset` в `MatchSnapshotApplier.ResetOrder` (перед
+  `HexSelectionController`; `InPlaceApplyScene.Feed`): картина уходит вместе со старым миром при любом применении на месте
+  (канон, откат хоста, финальная карта); перезагрузка даёт новую сцену; `OnDisable` — тоже `ClearAll`. Подписка на
+  `CanonApplied` убрана, событие удалено из `MatchSnapshotService` (других слушателей не было) вместе с тестом
+  `ListenerErrorKeepsTheRestore`. Шаг 9 и строка контракта «`ClearAll` по `CanonApplied`» читать как «по сбросу сцены».
+- Маркер-воспоминание армии зрителя (`HexSelectionController.RememberedArmyMarker`, только чтение) прячется за призраком вместе с
+  живым: стоял рядом с призраком.
+- Маркер боя — с поворотом префаба; стрелка пути — общее правило хвоста `MoveArrowMarker.RoutePoints`.
+- Общие помощники вместо копий (refactor-коммит): `MapGround.TryHit` (луч/точка экрана на плоскость карты y = 0; копии были в
+  `RtsCameraController`, `HexSelectionController.RaycastHex`, `CitadelSetupController`), `MoveArrowMarker.Create`
+  (`HexSelectionController.ShowPathArrow`), `MoveArrowMarker.RoutePoints`, `HexShaderHighlight.CreateSelectionMarker`
+  (`CitadelSetupController`).
+- Известное ограничение: если призраком уходит армия, чей маркер представлял стопку своих армий на гексе
+  (`RestackArmiesOn`), остальные армии стопки до канона не показываются.
 
 ## 4. Шаги
 1. **Очередь событий:** `Enqueue` раскладывает события по времени `AtMs`; корутина проигрывает их по очереди.

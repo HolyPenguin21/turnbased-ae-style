@@ -102,6 +102,7 @@ namespace Game.Multiplayer
    GameTurnController → AviationCombatPresenter → BattleScreenUI → CardHandUI → HexSelectionController
    → MapEventDisplay → MapResourceDisplay → SandstormMapLayer → MoveArrowMarker(владелец)
    ```
+   (S14b: перед `HexSelectionController` добавлен `TurnFeedPresenter`.)
    Образец для `HexSelectionController`:
    ```csharp
    public void ResetForSnapshot()

@@ -360,13 +360,7 @@ namespace Game.Setup
             // visible as we move on to the next player. Always the same technical colour
             // (not the player's own) — this marks "your citadel", not "which player".
             if (gameConfig != null)
-            {
-                var highlightObject = new GameObject("SelectedHighlight");
-                highlightObject.transform.SetParent(transform, false);
-                _selectedHighlight = highlightObject.AddComponent<HexShaderHighlight>();
-                _selectedHighlight.ApplyStyle(HexShaderHighlight.FixedMapSelectionStyle);
-                _selectedHighlight.SetColor(TechnicalColors.HexSelection);
-            }
+                _selectedHighlight = HexShaderHighlight.CreateSelectionMarker(transform, "SelectedHighlight");
 
             bool introFramed = _introLandedOn.HasValue && _introLandedOn.Value.Equals(_currentCandidate);
             _introLandedOn = null;
@@ -670,16 +664,10 @@ namespace Game.Setup
             if (targetCamera == null || map == null)
                 return;
 
-            Vector2 mousePos = Mouse.current.position.ReadValue();
-            Ray ray = targetCamera.ScreenPointToRay(mousePos);
-
-            // The map is flat at Y=0 — a math plane intersection instead of Physics.Raycast
-            // against a baked Ground collider, so this can't silently break if that collider's
-            // ever missing/disabled (see HexSelectionController.RaycastHex's identical fix).
-            if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float enter))
+            if (!MapGround.TryHit(targetCamera, Mouse.current.position.ReadValue(), out Vector3 ground))
                 return;
 
-            HexCoord clicked = map.WorldToHex(ray.GetPoint(enter));
+            HexCoord clicked = map.WorldToHex(ground);
             if (!_validHexes.Contains(clicked))
                 return; // outside this player's selectable neighbourhood — ignore
 

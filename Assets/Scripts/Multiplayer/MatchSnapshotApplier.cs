@@ -21,6 +21,7 @@ namespace Game.Multiplayer
         public HexMap Map;
         public GameTurnController Turns;
         public HexSelectionController Selection;
+        public TurnFeedPresenter Feed;          // the picture of the others' turns over the outgoing world (S14b)
         // The fallback (MatchSnapshotService.ApplyByReload / ApplyFinalByReload): it decodes the envelope anew.
         public Action<MatchSnapshotEnvelope, bool, MatchSaveValidation, bool> Reload = MatchSnapshotService.ApplyByReload;
         public Action<MatchFinished> ReloadFinal = MatchSnapshotService.ApplyFinalByReload;
@@ -34,6 +35,7 @@ namespace Game.Multiplayer
             {
                 Turns = turns, Config = turns != null ? turns.SaveConfiguration : null,
                 Map = MatchSaveApplication.SceneMap(), Selection = MatchSaveApplication.SceneSelection(),
+                Feed = Object.FindAnyObjectByType<TurnFeedPresenter>(),
             };
         }
     }
@@ -210,7 +212,8 @@ namespace Game.Multiplayer
         }
 
         // The fixed order of S12 §4 step 3: GameTurnController → AviationCombatPresenter → BattleScreenUI → CardHandUI →
-        // HexSelectionController (it owns the move arrow) → MapEventDisplay → MapResourceDisplay → SandstormMapLayer.
+        // TurnFeedPresenter (S14b: its ghosts stand over the live markers) → HexSelectionController (it owns the move
+        // arrow) → MapEventDisplay → MapResourceDisplay → SandstormMapLayer.
         internal static IReadOnlyList<IMatchSceneReset> ResetOrder(InPlaceApplyScene scene)
         {
             var order = new List<IMatchSceneReset>();
@@ -218,6 +221,7 @@ namespace Game.Multiplayer
             Add(order, scene.Selection != null ? scene.Selection.AviationCombatPresenter : null);
             Add(order, scene.Turns != null ? scene.Turns.SceneBattleScreen : null);
             Add(order, scene.Turns != null ? scene.Turns.SceneCardHand : null);
+            Add(order, scene.Feed);
             Add(order, scene.Selection);
             Add(order, scene.Map != null ? scene.Map.GetComponent<MapEventDisplay>() : null);
             Add(order, scene.Map != null ? scene.Map.GetComponent<MapResourceDisplay>() : null);

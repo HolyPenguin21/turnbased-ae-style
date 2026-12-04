@@ -86,6 +86,19 @@ namespace Game.Map
         // animated noise/glow values are copied only to preserve the shared config contract used
         // by the citadel setup highlight; the ordinary map selection receives the fixed preset
         // above and therefore has no editable GameConfig values.
+        // A new single-hex marker under parent in the map selection's look (FixedMapSelectionStyle, the technical
+        // selection colour), hidden until ShowAt: the citadel pick (CitadelSetupController), a changed building in the
+        // online turn feed (TurnFeedPresenter).
+        public static HexShaderHighlight CreateSelectionMarker(Transform parent, string name)
+        {
+            var highlightObject = new GameObject(name);
+            highlightObject.transform.SetParent(parent, false);
+            var highlight = highlightObject.AddComponent<HexShaderHighlight>();
+            highlight.ApplyStyle(FixedMapSelectionStyle);
+            highlight.SetColor(TechnicalColors.HexSelection);
+            return highlight;
+        }
+
         public void ApplyStyle(HexHighlightStyle style)
         {
             if (style == null)

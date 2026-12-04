@@ -101,7 +101,7 @@ public static void ApplyByReload(MatchSnapshotEnvelope e, bool mayAct,
 // применить этот же конверт (тот же CanonSeq), и откат всё равно обязан выполниться и закончиться OnRestoreCompleted.
 // = ApplyByReload(e, mayAct: false, Settled, hostRollback: true); S12 переключает на ApplyInPlace с тем же флагом.
 public static void RestoreHostCanon(MatchSnapshotEnvelope e);
-public static event System.Action<long> CanonApplied;                         // после OnRestoreCompleted, аргумент — seq
+public static event System.Action<long> CanonApplied;                         // после OnRestoreCompleted, аргумент — seq (удалено при перепроверке S14b: слушателей нет)
 // Применение запущено (pendingSeq != 0), а OnRestoreCompleted / OnRestoreFailed ещё не было.
 public static bool IsApplying { get; }
 // Завершение применения: pendingSeq = 0 и EndsWithSession = true в обоих случаях (перезагрузки больше нет; ответ владельца
