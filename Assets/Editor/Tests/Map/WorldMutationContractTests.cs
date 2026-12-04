@@ -19,13 +19,13 @@ namespace Game.EditorTests
         private PlayerSetupData owner, capturer, stranger;
         [SetUp] public void SetUp()
         {
-            ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); VisionSystem.Configure(null); StealthSystem.Clear();
+            ArmyTestKit.ResetWorld();
             owner = new PlayerSetupData { PlayerId = "old", IsHuman = true, Hand = new PlayerHandData(null, 0) };
             capturer = new PlayerSetupData { PlayerId = "new", IsHuman = true };
             stranger = new PlayerSetupData { PlayerId = "stranger", IsHuman = true };
         }
         [TearDown] public void TearDown()
-        { ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); StealthSystem.Clear(); }
+        { ArmyTestKit.ResetWorld(); }
         private ArmyData Army(PlayerSetupData player, params UnitData[] units)
         {
             var army = new ArmyData { Owner = player, Hex = hex }; army.Members.AddRange(units);

@@ -42,10 +42,8 @@ namespace Game.Map
             VisionSystem.PublishAfterMutation(Observed, viewer, hex);
         }
         internal static List<ArmyData> ObservedEnemyArmiesAt(PlayerSetupData viewer, HexCoord hex) =>
-            ArmyRegistry.At(hex).Where(a => a.Owner != viewer && a.Owner != null
-                && a.Members.Count > 0 && !a.IsPrison && !a.IsAirfield && !a.IsCarrierContainer
-                && !HexEventRegistry.IsEventGuardArmy(hex, a)
-                && !StealthSystem.ArmyFullyHiddenFrom(a, viewer)).ToList();
+            ArmyRegistry.At(hex).Where(a => a.Owner != viewer && a.Owner != null && ArmyVisibility.HasMarker(a)
+                && !HexEventRegistry.IsEventGuardArmy(hex, a) && ArmyVisibility.CanSee(viewer, a, hex)).ToList();
         public static void ObserveAllViewers()
         {
             foreach (var player in VisionSystem.KnownViewers()) ObserveVisible(player);

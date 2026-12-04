@@ -94,12 +94,7 @@ namespace Game.Net
         public void Write(NetWriter w)
         {
             w.WriteString(MatchId);
-            if (Roster == null) w.WriteInt(-1);
-            else
-            {
-                w.WriteInt(Roster.Length);
-                for (int i = 0; i < Roster.Length; i++) Roster[i].Write(w);
-            }
+            w.WriteArray(Roster, (x, p) => p.Write(x));
             w.WriteInt(MapSize);
             w.WriteInt(Biome);
             w.WriteInt(WeatherProfile);
@@ -113,13 +108,7 @@ namespace Game.Net
         public static MatchStart Read(NetReader r)
         {
             var m = new MatchStart { MatchId = LobbyWire.Clamp(r.ReadString(), SessionWire.MaxId) };
-            int n = r.ReadInt();
-            if (n != -1)
-            {
-                if (n < 0 || n > LobbyRules.SlotCount) throw new NetProtocolException("Bad match roster length: " + n);
-                m.Roster = new RosterPlayerDto[n];
-                for (int i = 0; i < n; i++) m.Roster[i] = RosterPlayerDto.Read(r);
-            }
+            m.Roster = r.ReadArray(RosterPlayerDto.Read, 1, "match roster", LobbyRules.SlotCount);
             m.MapSize = r.ReadInt();
             m.Biome = r.ReadInt();
             m.WeatherProfile = r.ReadInt();
@@ -303,29 +292,16 @@ namespace Game.Net
         public void Write(NetWriter w)
         {
             Settings.Write(w);
-            if (Slots == null) w.WriteInt(-1);
-            else
-            {
-                w.WriteInt(Slots.Length);
-                for (int i = 0; i < Slots.Length; i++) Slots[i].Write(w);
-            }
+            w.WriteArray(Slots, (x, slot) => slot.Write(x));
             w.WriteString(MpSaveMatchId);
         }
 
         public static LobbyStateDto Read(NetReader r)
         {
             var dto = new LobbyStateDto { Settings = LobbySettingsDto.Read(r) };
-            int n = r.ReadInt();
-            if (n != -1)
-            {
-                if (n < 0 || n > LobbyRules.SlotCount) throw new NetProtocolException("Bad lobby slot count: " + n);
-                dto.Slots = new LobbySlotDto[n];
-                for (int i = 0; i < n; i++)
-                {
-                    dto.Slots[i] = LobbySlotDto.Read(r);
-                    if (dto.Slots[i].Index != i) throw new NetProtocolException("Lobby slot out of order: " + dto.Slots[i].Index);
-                }
-            }
+            dto.Slots = r.ReadArray(LobbySlotDto.Read, 1, "lobby slot", LobbyRules.SlotCount);
+            for (int i = 0; dto.Slots != null && i < dto.Slots.Length; i++)
+                if (dto.Slots[i].Index != i) throw new NetProtocolException("Lobby slot out of order: " + dto.Slots[i].Index);
             dto.MpSaveMatchId = r.ReadString();
             return dto;
         }

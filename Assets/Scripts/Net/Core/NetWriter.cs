@@ -68,11 +68,14 @@ namespace Game.Net
         public void WritePeer(NetPeerId v) => WriteULong(v.Value);
 
         // null → int -1; otherwise int n + n strings.
-        public void WriteStringArray(string[] v)
+        public void WriteStringArray(string[] v) => WriteArray(v, (w, s) => w.WriteString(s));
+
+        // Every array of the protocol: its length (null → -1, Messages.md §1), then each element by `write`.
+        public void WriteArray<T>(T[] items, Action<NetWriter, T> write)
         {
-            if (v == null) { WriteInt(-1); return; }
-            WriteInt(v.Length);
-            for (int i = 0; i < v.Length; i++) WriteString(v[i]);
+            if (items == null) { WriteInt(-1); return; }
+            WriteInt(items.Length);
+            for (int i = 0; i < items.Length; i++) write(this, items[i]);
         }
 
         public byte[] ToArray()

@@ -69,7 +69,7 @@ namespace Game.EditorTests
         [Test] public void OversizedListsAreRefused()
         {
             NetMessageCodec codec = SessionTestKit.Codec();
-            var hexes = new HexDto[65];   // HexDto.MaxArray (64) + 1; internal to Game.Net.Core
+            var hexes = new HexDto[HexDto.MaxArray + 1];
             Assert.IsFalse(codec.TryDecode(codec.Encode(new PlacementTurn { PlayerId = "p", ValidHexes = hexes }), out _, out _));
             var roster = new RosterPlayerDto[LobbyRules.SlotCount + 1];
             Assert.IsFalse(codec.TryDecode(codec.Encode(new MatchStart { MatchId = "m", Roster = roster }), out _, out _));

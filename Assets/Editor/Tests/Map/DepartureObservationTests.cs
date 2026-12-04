@@ -3,8 +3,8 @@ using System.Linq;
 using Game.HexGrid;
 using Game.Map;
 using Game.Players;
-using Game.Units;
 using NUnit.Framework;
+using static Game.EditorTests.ArmyTestKit;
 
 namespace Game.EditorTests
 {
@@ -18,7 +18,7 @@ namespace Game.EditorTests
 
         [SetUp] public void SetUp()
         {
-            ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); VisionSystem.Configure(null); StealthSystem.Clear();
+            ArmyTestKit.ResetWorld();
             human = new PlayerSetupData { PlayerId = "h", IsHuman = true };
             otherHuman = new PlayerSetupData { PlayerId = "h2", IsHuman = true };
             ai = new PlayerSetupData { PlayerId = "ai" };
@@ -27,17 +27,7 @@ namespace Game.EditorTests
 
         [TearDown] public void TearDown()
         {
-            ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); StealthSystem.Clear();
-        }
-
-        private static ArmyData Army(PlayerSetupData owner, HexCoord at, params bool[] hiddenMembers)
-        {
-            var army = new ArmyData { Owner = owner, Hex = at };
-            if (hiddenMembers.Length == 0) hiddenMembers = new[] { false };
-            foreach (bool hidden in hiddenMembers)
-                army.Members.Add(new UnitData { Owner = owner, HitPointsCurrent = 3, MoveCurrent = 2, MoveMax = 2, IsHidden = hidden });
-            ArmyRegistry.Register(army);
-            return army;
+            ArmyTestKit.ResetWorld();
         }
 
         // The step through the registry, with the extracted list computed first (it reads the army before the step).

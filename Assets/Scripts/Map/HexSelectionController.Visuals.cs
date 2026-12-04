@@ -84,7 +84,7 @@ namespace Game.Map
                 return;
             }
             foreach (var army in ArmyRegistry.At(hex))
-                if (!StealthSystem.ArmyFullyHiddenFrom(army, viewer)
+                if (ArmyVisibility.CanSee(viewer, army, hex)
                     && HumanVisualMemory.TryGetArmySighting(viewer, army.Id, out var sighting) && sighting.Hex.Equals(hex))
                     UpdateRememberedArmyVisual(viewer, army);
             BuildingData building = BuildingRegistry.FindAt(hex);
@@ -463,8 +463,7 @@ namespace Game.Map
             // (see ArmyData.IsPrison's own comment), so it must never become an owner's
             // "representative" army here either, or a real army (e.g. that owner's garrison)
             // would lose its marker to a Prison that was never meant to have one at all.
-            return ArmyRegistry.AllAt(hex).FindAll(a => a.Members.Count > 0 && !a.IsPrison
-                && !a.IsAirfield && !a.IsCarrierContainer);
+            return ArmyRegistry.AllAt(hex).FindAll(ArmyVisibility.HasMarker);
         }
 
         // Every HexObjectLayout offset is in hex-radius units (x = left/right, y = world Z) —

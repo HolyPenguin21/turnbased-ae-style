@@ -105,7 +105,7 @@ namespace Game.Multiplayer
         {
             if (host == null || player == null) return;
             var hexes = new HexDto[validHexes?.Count ?? 0];
-            for (int i = 0; i < hexes.Length; i++) hexes[i] = new HexDto(validHexes[i].Q, validHexes[i].R);
+            for (int i = 0; i < hexes.Length; i++) hexes[i] = validHexes[i].ToDto();
             host.Broadcast(new PlacementTurn { PlayerId = player.PlayerId, ValidHexes = hexes });
             if (IsLocal(player)) HidePopup();
             else ShowPopup(player, PlacingText);
@@ -114,13 +114,13 @@ namespace Game.Multiplayer
         public void OnLocalPlacementChosen(PlayerSetupData player, HexCoord hex)
         {
             if (client == null) throw new InvalidOperationException("The host decides its own placements.");
-            client.Send(new PlacementChosen { PlayerId = player.PlayerId, Hex = new HexDto(hex.Q, hex.R) });
+            client.Send(new PlacementChosen { PlayerId = player.PlayerId, Hex = hex.ToDto() });
         }
 
         public void OnPlacementDone(PlayerSetupData player, HexCoord hex)
         {
             if (host == null || player == null) return;
-            host.Broadcast(new PlacementDone { PlayerId = player.PlayerId, Hex = new HexDto(hex.Q, hex.R) });
+            host.Broadcast(new PlacementDone { PlayerId = player.PlayerId, Hex = hex.ToDto() });
             HidePopup();
         }
 
@@ -181,7 +181,7 @@ namespace Game.Multiplayer
             if (!IsActive || setup == null || !started) return;
             PlayerSetupData player = NetMatchContext.PlayerOf(from);
             if (player == null || player.PlayerId != msg.PlayerId
-                || !setup.ApplyRemotePlacement(player, new HexCoord(msg.Hex.Q, msg.Hex.R)))
+                || !setup.ApplyRemotePlacement(player, msg.Hex.ToHex()))
                 Debug.LogWarning("[MP] Placement of " + msg.PlayerId + " from " + from + " refused: not its turn");
         }
 
@@ -201,7 +201,7 @@ namespace Game.Multiplayer
             if (!IsLocal(player)) { ShowPopup(player, PlacingText); return; }
             HidePopup();
             var hexes = new List<HexCoord>();
-            foreach (HexDto hex in msg.ValidHexes ?? Array.Empty<HexDto>()) hexes.Add(new HexCoord(hex.Q, hex.R));
+            foreach (HexDto hex in msg.ValidHexes ?? Array.Empty<HexDto>()) hexes.Add(hex.ToHex());
             if (!setup.BeginRemoteChosenPlacement(player, hexes))
                 Debug.LogWarning("[MP] Placement turn of " + msg.PlayerId + " is out of order");
         });
@@ -210,7 +210,7 @@ namespace Game.Multiplayer
         {
             PlayerSetupData player = NetMatchContext.FindPlayer(msg.PlayerId);
             HidePopup();   // before the last placement shows the waiting line
-            if (player == null || !setup.ApplyPlacementDone(player, new HexCoord(msg.Hex.Q, msg.Hex.R)))
+            if (player == null || !setup.ApplyPlacementDone(player, msg.Hex.ToHex()))
                 Debug.LogWarning("[MP] Placement of " + msg.PlayerId + " is out of order");
         });
 

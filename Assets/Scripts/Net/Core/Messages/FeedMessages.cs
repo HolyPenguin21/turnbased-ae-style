@@ -18,21 +18,15 @@ namespace Game.Net
         {
             w.WriteString(ViewerPlayerId);
             w.WriteLong(CanonSeq);
-            if (Events == null) { w.WriteInt(-1); return; }
-            w.WriteInt(Events.Length);
-            for (int i = 0; i < Events.Length; i++) Events[i].Write(w);
+            w.WriteArray(Events, (x, e) => e.Write(x));
         }
 
-        public static FeedBatch Read(NetReader r)
+        public static FeedBatch Read(NetReader r) => new FeedBatch
         {
-            var batch = new FeedBatch { ViewerPlayerId = SessionWire.ReadId(r), CanonSeq = r.ReadLong() };
-            int n = r.ReadInt();
-            if (n == -1) return batch;
-            if (n < 0 || n > r.Remaining / FeedEventDto.MinWireSize) throw new NetProtocolException("Bad feed length: " + n);
-            batch.Events = new FeedEventDto[n];
-            for (int i = 0; i < n; i++) batch.Events[i] = FeedEventDto.Read(r);
-            return batch;
-        }
+            ViewerPlayerId = SessionWire.ReadId(r),
+            CanonSeq = r.ReadLong(),
+            Events = r.ReadArray(FeedEventDto.Read, FeedEventDto.MinWireSize, "feed"),
+        };
     }
 
     // One event; which fields carry what depends on Kind:

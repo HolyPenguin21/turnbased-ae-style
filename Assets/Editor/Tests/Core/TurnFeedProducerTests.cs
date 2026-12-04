@@ -6,9 +6,9 @@ using Game.Map;
 using Game.Multiplayer;
 using Game.Net;
 using Game.Players;
-using Game.Units;
 using NUnit.Framework;
 using static Game.EditorTests.TurnTestKit;
+using static Game.EditorTests.ArmyTestKit;
 
 namespace Game.EditorTests
 {
@@ -27,7 +27,7 @@ namespace Game.EditorTests
 
         [SetUp] public void SetUp()
         {
-            ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); VisionSystem.Configure(null); StealthSystem.Clear();
+            ResetWorld();
             me = Player("me", PlayerControl.LocalHuman);
             viewer = Player("v", PlayerControl.RemoteHuman);
             blind = Player("w", PlayerControl.RemoteHuman);   // a remote human without a single army: only fog
@@ -43,18 +43,11 @@ namespace Game.EditorTests
         [TearDown] public void TearDown()
         {
             producer.Stop();
-            ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); StealthSystem.Clear();
+            ResetWorld();
         }
 
-        private static ArmyData Army(PlayerSetupData owner, int q, params bool[] hiddenMembers)
-        {
-            var army = new ArmyData { Owner = owner, Hex = new HexCoord(q, 0) };
-            if (hiddenMembers.Length == 0) hiddenMembers = new[] { false };
-            foreach (bool hidden in hiddenMembers)
-                army.Members.Add(new UnitData { Owner = owner, HitPointsCurrent = 3, MoveCurrent = 5, MoveMax = 5, IsHidden = hidden });
-            ArmyRegistry.Register(army);
-            return army;
-        }
+        private static ArmyData Army(PlayerSetupData owner, int q, params bool[] hiddenMembers) =>
+            ArmyTestKit.Army(owner, new HexCoord(q, 0), hiddenMembers);
 
         private static void Move(ArmyData army, int q) => ArmyRegistry.MoveArmy(army, new HexCoord(q, 0));
 

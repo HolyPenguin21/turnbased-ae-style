@@ -67,8 +67,7 @@ namespace Game.Map
             if (Game.Setup.MatchRestoreScope.IsRestoring) return;
             HumanVisualMemory.ForEachSightingOfArmy(army.Id, (viewer, sighting) =>
             {
-                if (sighting.Hex.Equals(army.Hex) && VisionSystem.IsVisible(viewer, army.Hex)
-                    && !StealthSystem.ArmyFullyHiddenFrom(army, viewer))
+                if (sighting.Hex.Equals(army.Hex) && ArmyVisibility.CanSee(viewer, army, army.Hex))
                 {
                     UpdateRememberedArmyVisual(viewer, army);
                     return;

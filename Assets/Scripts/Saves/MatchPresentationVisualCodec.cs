@@ -9,8 +9,15 @@ namespace Game.Saves
 {
     internal static partial class MatchPresentationCodec
     {
-        // Also the turn feed's army appearance (S14a, TurnFeedProducer.AppearanceBytes).
-        internal static MatchFrozenVisualData CaptureVisual(MapObjectVisual visual)
+        // A live marker's appearance in the save's visual form, as UTF-8 JSON (the online turn feed, S14a): a frozen copy
+        // is captured (CaptureVisual takes nothing else) and destroyed at once.
+        internal static byte[] CaptureLiveAppearance(MapObjectVisual live)
+        {
+            MapObjectVisual frozen = live.CreateFrozenSnapshot();
+            try { return System.Text.Encoding.UTF8.GetBytes(MatchSaveJson.Serialize(CaptureVisual(frozen))); }
+            finally { UnityObjectLifetime.Destroy(frozen.gameObject); }
+        }
+        private static MatchFrozenVisualData CaptureVisual(MapObjectVisual visual)
         {
             if (visual == null || !visual.IsFrozenRememberedAppearance) throw new ArgumentException("Expected frozen appearance clone.");
             var data = new MatchFrozenVisualData { IsFrozen = true, ClickRadius = visual.PersistenceClickRadius };

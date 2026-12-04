@@ -15,7 +15,7 @@ namespace Game.EditorTests
         private readonly HexCoord hex = new HexCoord(1, 0);
         [SetUp] public void SetUp()
         {
-            ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); VisionSystem.Configure(null); StealthSystem.Clear();
+            ArmyTestKit.ResetWorld();
             previousDebugReveal = VisionSystem.DebugRevealAll;
             VisionSystem.DebugRevealAll = false;
             viewer = new PlayerSetupData { PlayerId = "v", IsHuman = true };
@@ -23,15 +23,10 @@ namespace Game.EditorTests
         }
         [TearDown] public void TearDown()
         {
-            ArmyRegistry.Clear(); BuildingRegistry.Clear(); VisionSystem.Clear(); StealthSystem.Clear();
+            ArmyTestKit.ResetWorld();
             VisionSystem.DebugRevealAll = previousDebugReveal;
         }
-        private ArmyData Army(PlayerSetupData owner, HexCoord at)
-        {
-            var army = new ArmyData { Owner = owner, Hex = at };
-            army.Members.Add(new UnitData { Name = "before", Owner = owner, MoveCurrent = 4, MoveMax = 5, HitPointsCurrent = 3 });
-            ArmyRegistry.Register(army); return army;
-        }
+        private static ArmyData Army(PlayerSetupData owner, HexCoord at) => ArmyTestKit.Army(owner, at);
         [Test] public void ObservationWorksWithSelectionDisabled()
         {
             Army(viewer, hex); var live = Army(enemy, hex);

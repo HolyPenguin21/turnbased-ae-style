@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using Game.Ai;
 using Game.Aviation;
 using Game.Combat;
@@ -9,7 +8,6 @@ using Game.HexGrid;
 using Game.Map;
 using Game.Net;
 using Game.Players;
-using Game.Saves;
 using Game.Units;
 using UnityEngine;
 
@@ -271,14 +269,14 @@ namespace Game.Multiplayer
             buffers[viewer].Add(e);
         }
 
-        // Consecutive steps of one army the viewer watches become one path (up to the wire's hex list limit).
+        // Consecutive steps of one army the viewer watches become one path (up to the wire's hex list limit, HexDto.MaxArray).
         private void AddStep(PlayerSetupData viewer, FeedEventDto e)
         {
             List<FeedEventDto> buffer = buffers[viewer];
             if (e.Kind == FeedEventKind.ArmyPath && buffer.Count > 0)
             {
                 FeedEventDto last = buffer[buffer.Count - 1];
-                if (last.Kind == FeedEventKind.ArmyPath && last.ArmyId == e.ArmyId && last.Hexes.Length < MaxPathHexes)
+                if (last.Kind == FeedEventKind.ArmyPath && last.ArmyId == e.ArmyId && last.Hexes.Length < HexDto.MaxArray)
                 {
                     var hexes = new HexDto[last.Hexes.Length + e.Hexes.Length];
                     last.Hexes.CopyTo(hexes, 0);
@@ -291,21 +289,17 @@ namespace Game.Multiplayer
             Add(viewer, e);
         }
 
-        internal const int MaxPathHexes = 64;   // HexDto's wire list limit
-
         // ---- Appearance ----
 
-        // The army's marker as the viewer will draw it: a frozen copy of the live marker in the save's visual form
-        // (MatchPresentationCodec.CaptureVisual takes only frozen copies). null: no marker, or it cannot be written —
-        // the viewer then draws the owner's default marker (S14b).
+        // The army's marker as the viewer will draw it (Game.Saves.MatchPresentationCodec.CaptureLiveAppearance). null: no
+        // marker, or it cannot be written — the viewer then draws the owner's default marker (S14b).
         internal static byte[] AppearanceBytes(ArmyData army)
         {
             MapObjectVisual live = army?.Controller != null ? army.Controller.Visual : null;
             if (live == null) return null;
-            MapObjectVisual frozen = live.CreateFrozenSnapshot();
             try
             {
-                byte[] bytes = Encoding.UTF8.GetBytes(MatchSaveJson.Serialize(MatchPresentationCodec.CaptureVisual(frozen)));
+                byte[] bytes = Game.Saves.MatchPresentationCodec.CaptureLiveAppearance(live);
                 return bytes.Length <= FeedEventDto.MaxAppearance ? bytes : null;
             }
             catch (Exception e)
@@ -313,7 +307,6 @@ namespace Game.Multiplayer
                 Debug.LogWarning("[MP] feed: no appearance for army " + army.Id + ": " + e.Message);
                 return null;
             }
-            finally { UnityObjectLifetime.Destroy(frozen.gameObject); }
         }
     }
 }
