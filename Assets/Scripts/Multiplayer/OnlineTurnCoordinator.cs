@@ -110,6 +110,7 @@ namespace Game.Multiplayer
         private readonly ClientSession client;  // null on the host
         private readonly IMatchSnapshots snapshots;
         private readonly Action<string> exitToMenu;
+        private readonly RemoteDecisionChannel decisions;   // the match's decisions outside one's turn (S13b)
         private GameTurnController turns;
         private bool disposed;
         private long nowMs;                     // the last Tick
@@ -142,16 +143,19 @@ namespace Game.Multiplayer
         public OnlineTurnCoordinator() : this(MultiplayerServices.Host, MultiplayerServices.Client) { }
 
         // Explicit sessions and snapshots (tests: Loopback sessions and a recording fake instead of the scene; exitToMenu
-        // records instead of leaving the scene). Message subscriptions cannot be removed: after Dispose the handlers go
-        // idle; the session events are released by Dispose.
+        // records instead of leaving the scene; clockMs and decisionView replace the wall clock and the scene's decision
+        // popups). Message subscriptions cannot be removed: after Dispose the handlers go idle; the session events are
+        // released by Dispose.
         internal OnlineTurnCoordinator(HostSession host, ClientSession client, IMatchSnapshots snapshots = null,
-            Action<string> exitToMenu = null)
+            Action<string> exitToMenu = null, Func<long> clockMs = null, IDecisionOwnerView decisionView = null)
         {
             if ((host == null) == (client == null)) throw new ArgumentException("Exactly one session is required.");
             this.host = host;
             this.client = client;
             this.snapshots = snapshots ?? new SceneMatchSnapshots();
             this.exitToMenu = exitToMenu ?? ExitToMenu;
+            decisions = new RemoteDecisionChannel(host, client, clockMs ?? MultiplayerServices.NowMs, HostDecisionContext,
+                () => turns, decisionView);
             if (host != null)
             {
                 host.Subscribe<CanonRequest>(OnCanonRequest);
@@ -176,6 +180,8 @@ namespace Game.Multiplayer
         }
 
         internal GameTurnController Turns => turns;
+        // PlayerDecisionRouter.Remote of the match (NetMatchContext.UseTurnCoordinator sets it).
+        internal RemoteDecisionChannel Decisions => decisions;
         internal bool IsDisposed => disposed;
         internal LeaseJournal Journal => journal;
         internal HostRestoreContext HostRestore => hostRestore;
@@ -188,6 +194,23 @@ namespace Game.Multiplayer
 
         // A client holding an active lease: an elimination at this machine stays in its world (S11b).
         public bool IsLeaseHolderClient => !disposed && client != null && myLease != null;
+
+        // A decision asked here now (S13b): this world's round and phase, and the lease this client plays (the host asks
+        // only in its own turn, the AI turns and the round start — never under a lease).
+        public DecisionContext CurrentDecisionContext => new DecisionContext
+        {
+            Round = turns != null ? turns.TurnNumber : 0,
+            Phase = turns != null ? turns.Phase : StrategicTurnPhase.Inactive,
+            LeaseId = client != null ? myLease?.LeaseId : null,
+        };
+
+        // The host's side of the decision check (DecisionArbiter): its round, its phase, the active lease.
+        private DecisionContextCheck HostDecisionContext() => new DecisionContextCheck
+        {
+            Round = turns != null ? turns.TurnNumber : 0,
+            HostPhase = turns != null ? turns.Phase : StrategicTurnPhase.Inactive,
+            ActiveLeaseId = journal.Active?.LeaseId,
+        };
 
         // Host: the match has ended (the result is out, or this world has just entered Finished and sends it next).
         private bool MatchOver => finished != null || (turns != null && turns.IsMatchFinished);
@@ -216,6 +239,7 @@ namespace Game.Multiplayer
             TryEnd();
             TryReconnect();
             TryAutoSubmit();
+            decisions.Tick(nowMs);
         }
 
         // Host: a human's turn starts. Its own human: this world is the canon everyone else shows. A remote human: the
@@ -391,6 +415,7 @@ namespace Game.Multiplayer
                 client.Connected -= OnConnected;
             }
             disposed = true;
+            decisions.Dispose();
             reconnecting = false;
             endingText = null;
             deferred = null;

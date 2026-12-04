@@ -32,6 +32,8 @@ namespace Game.Net
         }
 
         public SessionRoster Roster => roster;
+        // The host's own peer: the roster's seat 0, always connected, never sent to.
+        public NetPeerId HostPeer => hostPeer;
 
         // How many members a new Hello may fill (the host counts); the lobby room keeps it at people + open slots (S08).
         // Members already in are never removed by lowering it.
