@@ -8,7 +8,7 @@ using Game.UI;
 namespace Game.Multiplayer
 {
     // The bodies of decision messages (Protocol.md §3.5): what the owner is shown and what the owner chose, plus the
-    // translation between the game's decision kind (Game.Core.DecisionKind) and its wire byte. Decoders refuse malformed
+    // translation between the game's decision kind and outcome (Game.Core) and their wire bytes. Decoders refuse malformed
     // data with NetProtocolException.
     public static class DecisionPayloads
     {
@@ -41,6 +41,19 @@ namespace Game.Multiplayer
                 case Game.Net.DecisionKind.InitiativePurchase: return Game.Core.DecisionKind.InitiativePurchase;
                 case Game.Net.DecisionKind.Acknowledge: return Game.Core.DecisionKind.Acknowledge;
                 default: throw new NetProtocolException("Unknown decision kind: " + kind);
+            }
+        }
+
+        // How the host closed a decision, as the requester's game sees it.
+        public static Game.Core.RemoteDecisionOutcome FromWire(DecisionOutcome outcome)
+        {
+            switch (outcome)
+            {
+                case DecisionOutcome.Answered: return Game.Core.RemoteDecisionOutcome.Answered;
+                case DecisionOutcome.TimedOut: return Game.Core.RemoteDecisionOutcome.TimedOut;
+                case DecisionOutcome.Cancelled: return Game.Core.RemoteDecisionOutcome.Cancelled;
+                case DecisionOutcome.OwnerReplacedByAi: return Game.Core.RemoteDecisionOutcome.OwnerReplacedByAi;
+                default: throw new NetProtocolException("Unknown decision outcome: " + outcome);
             }
         }
 

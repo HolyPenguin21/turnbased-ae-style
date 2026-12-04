@@ -161,9 +161,7 @@ namespace Game.EditorTests
         {
             Assert.IsTrue(Apply(Host, LobbyIntentKind.AddAi, 3));
             Assert.IsTrue(Apply(A, LobbyIntentKind.SetDeck, 1, payload: new byte[] { Iron }));
-            NetMessageCodec codec = SessionTestKit.Codec();
-            Assert.IsTrue(codec.TryDecode(codec.Encode(LobbyStateMsg.From(state)), out INetMessage decoded, out string error), error);
-            LobbyState copy = ((LobbyStateMsg)decoded).State.ToState();
+            LobbyState copy = SessionTestKit.RoundTrip<LobbyStateMsg>(LobbyStateMsg.From(state)).State.ToState();
             Assert.That(copy.Settings.Name, Is.EqualTo("Room"));
             Assert.That(copy.Slots.Select(s => s.Kind), Is.EqualTo(state.Slots.Select(s => s.Kind)));
             Assert.That(copy.Slots[1].Peer, Is.EqualTo(A));
@@ -173,16 +171,14 @@ namespace Game.EditorTests
             Assert.That(copy.Slots[3].Name, Is.EqualTo("Bot"));
 
             var intent = new LobbyIntent { Kind = LobbyIntentKind.SetDeck, SlotIndex = 1, Payload = new byte[] { 9, 8 } };
-            Assert.IsTrue(codec.TryDecode(codec.Encode(LobbyIntentMsg.From(intent)), out decoded, out error), error);
-            LobbyIntent back = ((LobbyIntentMsg)decoded).ToIntent();
+            LobbyIntent back = SessionTestKit.RoundTrip<LobbyIntentMsg>(LobbyIntentMsg.From(intent)).ToIntent();
             Assert.That(back.Kind, Is.EqualTo(LobbyIntentKind.SetDeck));
             Assert.That(back.Payload, Is.EqualTo(new byte[] { 9, 8 }));
             Assert.That(back.Settings, Is.Null);
 
             var settings = new LobbyIntent { Kind = LobbyIntentKind.ChangeSettings, StringValue = "secret",
                 Settings = new LobbySettings { Name = "R", MaxSlots = 3, Visibility = LobbyVisibility.FriendsOnly } };
-            Assert.IsTrue(codec.TryDecode(codec.Encode(LobbyIntentMsg.From(settings)), out decoded, out error), error);
-            back = ((LobbyIntentMsg)decoded).ToIntent();
+            back = SessionTestKit.RoundTrip<LobbyIntentMsg>(LobbyIntentMsg.From(settings)).ToIntent();
             Assert.That(back.StringValue, Is.Null);                                  // a password never travels
             Assert.That(back.Settings.MaxSlots, Is.EqualTo(3));
             Assert.That(back.Settings.Visibility, Is.EqualTo(LobbyVisibility.FriendsOnly));

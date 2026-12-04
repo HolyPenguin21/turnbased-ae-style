@@ -54,9 +54,6 @@ namespace Game.EditorTests
             }
         }
 
-        private static PlayerSetupData Player(string id, PlayerControl control) =>
-            new PlayerSetupData { PlayerId = id, Nickname = id, Control = control };
-
         private sealed class Run
         {
             public int Presented, AiAsked;
@@ -76,8 +73,8 @@ namespace Game.EditorTests
 
         [Test] public void OutcomesMapped()
         {
-            var remote = Player("r", PlayerControl.RemoteHuman);
-            GameSession.Players = new List<PlayerSetupData> { remote, Player("h", PlayerControl.LocalHuman) };
+            var remote = TurnTestKit.Player("r", PlayerControl.RemoteHuman);
+            GameSession.Players = new List<PlayerSetupData> { remote, TurnTestKit.Player("h", PlayerControl.LocalHuman) };
             var channel = new FakeChannel { Outcome = RemoteDecisionOutcome.Answered, Answer = new byte[] { 5 } };
             PlayerDecisionRouter.Remote = channel;
             var authority = new RecordingTurnAuthority
@@ -115,8 +112,8 @@ namespace Game.EditorTests
 
         [Test] public void WithoutChannelOrPayloadTheAiDecides()
         {
-            var remote = Player("r", PlayerControl.RemoteHuman);
-            GameSession.Players = new List<PlayerSetupData> { remote, Player("h", PlayerControl.LocalHuman) };
+            var remote = TurnTestKit.Player("r", PlayerControl.RemoteHuman);
+            GameSession.Players = new List<PlayerSetupData> { remote, TurnTestKit.Player("h", PlayerControl.LocalHuman) };
             var channel = new FakeChannel { Outcome = RemoteDecisionOutcome.Answered, Answer = new byte[] { 5 }, IsAvailable = false };
             PlayerDecisionRouter.Remote = channel;
             Assert.That(Decide(remote).Choices, Is.EqualTo(new[] { 2 }), "an unavailable channel");

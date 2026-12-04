@@ -146,6 +146,21 @@ namespace Game.Map
             return true;
         }
 
+        // A whole window of purchases made elsewhere (an online owner's contributions, S13b), in order, each through
+        // PurchaseInitiativeToken: the first that does not go through refunds the ones already made, last first, and
+        // the whole choice is rejected (false) — the stock and the tokens are as before.
+        public bool TryPurchaseInitiativeContributions(System.Collections.Generic.IReadOnlyList<ResourceType> contributions)
+        {
+            if (contributions == null) return true;
+            for (int i = 0; i < contributions.Count; i++)
+            {
+                if (PurchaseInitiativeToken(contributions[i])) continue;
+                for (int j = i - 1; j >= 0; j--) RefundLastInitiativeToken(contributions[j]);
+                return false;
+            }
+            return true;
+        }
+
         private readonly Dictionary<ResourceType, int> _resources = new Dictionary<ResourceType, int>
         {
             { ResourceType.Human, 0 },

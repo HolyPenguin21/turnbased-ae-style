@@ -84,6 +84,8 @@ namespace Game.Multiplayer
     // Connection (S11c, until S18b): a dropped client keeps everything and returns every ReconnectIntervalMs with its
     // Hello.resume; the host waits for a dropped lease holder without a timer and answers a return by the branches of
     // Protocol.md §3.9. A host that leaves (or aborts) sends a client back to the menu, except after the result.
+    // Decisions outside one's turn (S13b): the match's RemoteDecisionChannel lives and ends with the coordinator, checks
+    // a request against the coordinator's round, phase and lease, and shows its waiting line through it.
     public sealed class OnlineTurnCoordinator : ITurnAuthority, IDisposable
     {
         public const int MaxClientFailures = 3;
@@ -155,7 +157,7 @@ namespace Game.Multiplayer
             this.snapshots = snapshots ?? new SceneMatchSnapshots();
             this.exitToMenu = exitToMenu ?? ExitToMenu;
             decisions = new RemoteDecisionChannel(host, client, clockMs ?? MultiplayerServices.NowMs, HostDecisionContext,
-                () => turns, decisionView);
+                ShowDecisionWait, EndDecisionWait, decisionView);
             if (host != null)
             {
                 host.Subscribe<CanonRequest>(OnCanonRequest);
@@ -615,10 +617,10 @@ namespace Game.Multiplayer
         {
             if (disposed || MatchOver) return;
             LeaseRecord lease = journal.Active;
-            PlayerSetupData player = NetMatchContext.PlayerOf(peer);
-            if (lease == null || player == null || lease.PlayerId != player.PlayerId) return;
-            Debug.LogWarning("[MP] Lease holder " + player.PlayerId + " lost: waiting for the return");
-            if (turns != null && turns.ShowConnectionNotice(HolderLostText)) waitingNoticeFor = player.PlayerId;
+            string playerId = NetMatchContext.PlayerIdOf(peer);
+            if (lease == null || playerId == null || lease.PlayerId != playerId) return;
+            Debug.LogWarning("[MP] Lease holder " + playerId + " lost: waiting for the return");
+            if (turns != null && turns.ShowConnectionNotice(HolderLostText)) waitingNoticeFor = playerId;
         }
 
         // A member is back with its Hello.resume (Protocol.md §3.9). After the end only the result goes again (S11b).
@@ -942,10 +944,36 @@ namespace Game.Multiplayer
             if (pending != null) client.Send(pending);
             if (!reconnectNoticeShown) return;
             reconnectNoticeShown = false;
+            ShowTurnPicture();
+        }
+
+        // The current turn's own picture here, without a connection line: a client shows the others' turn, its handed-in
+        // turn or its own map; the host shows the turn of an AI or a remote human, or its own map.
+        private void ShowTurnPicture()
+        {
             if (turns == null) return;
-            if (myLease == null) turns.ShowOtherTurn(turns.CurrentPlayer);
-            else if (pending != null) turns.ShowTurnHandedIn();
-            else turns.HideConnectionNotice();
+            if (client != null)
+            {
+                if (myLease == null) turns.ShowOtherTurn(turns.CurrentPlayer);
+                else if (pending != null) turns.ShowTurnHandedIn();
+                else turns.HideConnectionNotice();
+                return;
+            }
+            PlayerSetupData current = turns.CurrentPlayer;
+            if (current == null || current.IsLocalHuman) turns.HideConnectionNotice();
+            else turns.ShowOtherTurn(current, current.Control == PlayerControl.RemoteHuman ? GameTurnController.WaitingForTurnText : null);
+        }
+
+        // The decisions channel's waiting line (S13b): never over the line of a lost connection (the client's reconnect,
+        // the host's wait for a dropped holder), nor at the round start (no current turn to show it under).
+        private bool ShowDecisionWait(string text) =>
+            !disposed && turns != null && turns.CurrentPlayer != null && !reconnecting && waitingNoticeFor == null
+            && turns.ShowConnectionNotice(text);
+
+        // ... and after it the turn's own picture, unless a connection line has taken the place meanwhile.
+        private void EndDecisionWait()
+        {
+            if (!disposed && !reconnecting && waitingNoticeFor == null) ShowTurnPicture();
         }
 
         private void ShowStartedTurn()

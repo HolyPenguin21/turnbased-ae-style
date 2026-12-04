@@ -2,13 +2,15 @@
 using System.Collections.Generic;
 using Game.Economy;
 using Game.Map;
+using Game.Multiplayer;
 using Game.Players;
 using NUnit.Framework;
 
 namespace Game.EditorTests
 {
     // S13a: the purchase of a player of this world and the draft of a remote owner follow the same rules
-    // (InitiativeRules): from the same start, the same clicks give the same state.
+    // (InitiativeRules): from the same start, the same clicks give the same state. The draft starts from what the host
+    // sends the owner (DecisionPayloads.InitiativeDraftOf).
     public sealed class InitiativePurchaseParityTests
     {
         private PlayerRoot root;
@@ -28,9 +30,9 @@ namespace Game.EditorTests
             root = PlayerRoot.Create(new PlayerSetupData { PlayerId = "p", IsHuman = true }, "parity root");
             foreach (KeyValuePair<ResourceType, int> entry in stock) root.AddResource(entry.Key, entry.Value);
             foreach (ResourceType type in earlier) Assert.That(root.PurchaseInitiativeToken(type), Is.True);
-            var left = new Dictionary<ResourceType, int>();
-            foreach (ResourceType type in Types) left[type] = root.GetResource(type);
-            return (new PlayerRootInitiativePurchase(root), new DraftInitiativePurchase(left, new List<ResourceType>(earlier)));
+            // The draft the host sends the owner (S13b) is built from the same root.
+            DecisionPayloads.DraftState state = DecisionPayloads.InitiativeDraftOf(root);
+            return (new PlayerRootInitiativePurchase(root), new DraftInitiativePurchase(state.Stock, state.Existing));
         }
 
         private static void AssertSame(IInitiativePurchase live, IInitiativePurchase draft, string step)

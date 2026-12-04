@@ -36,7 +36,7 @@
 | `Turns/GameTurnController.cs` | вынести AI-ветку в `PresentAiTurnStart(player)` |
 | `Ai/AiHandData.cs` | `MatchHands.ConvertHumanToAi(owner, content)` |
 | `Multiplayer/OnlineTurnCoordinator.cs` | ветки возврата A/B/C (расширение S11c), пауза хода |
-| `Multiplayer/DecisionArbiter.cs` | владелец `Lost` → ждать (снять временное S13b); `CloseAllFor` при замене |
+| `Multiplayer/RemoteDecisionChannel.cs` | владелец `Lost` → ждать (снять временное S13b: `OnMemberLost` и неподключённый владелец в `Forward` сейчас закрывают `TimedOut`); при возврате — повторно показать владельцу его открытые решения и повторить запросы, отправленные клиентом до обрыва; `CloseAllFor(player, OwnerReplacedByAi)` при замене (арбитр: `NetMatchContext.TurnCoordinator.Decisions.Arbiter`) |
 | `Multiplayer/BattleNetSession.cs`, `ChallengeMirror.cs` | возврат участника: повторный `EncounterOpen` + журнал / только журнал |
 | `UI/Multiplayer/LobbyBrowserUI.cs` | кнопка Rejoin для лобби «In game» с сохранённым токеном |
 ### Запрещено трогать

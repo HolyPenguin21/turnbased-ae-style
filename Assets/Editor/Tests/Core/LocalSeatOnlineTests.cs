@@ -16,13 +16,10 @@ namespace Game.EditorTests
         [SetUp] public void SetUp() { previousPlayers = GameSession.Players; LocalSeat.Reset(); NetMatchContext.End(); }
         [TearDown] public void TearDown() { GameSession.Players = previousPlayers; LocalSeat.Reset(); NetMatchContext.End(); }
 
-        private static PlayerSetupData Player(string id, PlayerControl control) =>
-            new PlayerSetupData { PlayerId = id, Nickname = id, Control = control };
-
         [Test] public void SeatIsTheLocalHuman()
         {
-            var a = Player("a", PlayerControl.RemoteHuman);
-            var b = Player("b", PlayerControl.LocalHuman);
+            var a = TurnTestKit.Player("a", PlayerControl.RemoteHuman);
+            var b = TurnTestKit.Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { b, a };
             Assert.That(LocalSeat.Current, Is.SameAs(b));
             Assert.That(LocalSeat.IsHotseat(GameSession.Players), Is.False);
@@ -30,8 +27,8 @@ namespace Game.EditorTests
 
         [Test] public void ContextFindsPlayersAndPeersInTheSession()
         {
-            var a = Player("a", PlayerControl.RemoteHuman);
-            var b = Player("b", PlayerControl.LocalHuman);
+            var a = TurnTestKit.Player("a", PlayerControl.RemoteHuman);
+            var b = TurnTestKit.Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { a, b };
             var peers = new Dictionary<string, NetPeerId> { ["a"] = new NetPeerId(11), ["b"] = new NetPeerId(22) };
             NetMatchContext.Begin("m1", "b", peers, isHost: false);
@@ -46,12 +43,12 @@ namespace Game.EditorTests
             Assert.That(NetMatchContext.PeerOf((string)null), Is.EqualTo(NetPeerId.None));
             Assert.That(NetMatchContext.PlayerOf(new NetPeerId(22)), Is.SameAs(b));
             Assert.That(NetMatchContext.PlayerOf(new NetPeerId(99)), Is.Null);
-            Assert.That(NetMatchContext.PeerOf(Player("x", PlayerControl.Ai)), Is.EqualTo(NetPeerId.None));
+            Assert.That(NetMatchContext.PeerOf(TurnTestKit.Player("x", PlayerControl.Ai)), Is.EqualTo(NetPeerId.None));
         }
 
         [Test] public void ClearMatchEndsTheContextOnlyWhenItEndsWithTheSession()
         {
-            var b = Player("b", PlayerControl.LocalHuman);
+            var b = TurnTestKit.Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { b };
             NetMatchContext.Begin("m1", "b", new Dictionary<string, NetPeerId> { ["b"] = new NetPeerId(22) }, isHost: true);
 

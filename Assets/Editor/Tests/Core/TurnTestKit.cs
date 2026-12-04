@@ -14,6 +14,8 @@ namespace Game.EditorTests
     internal static class TurnTestKit
     {
         public static PlayerSetupData Human(string id) => new PlayerSetupData { PlayerId = id, Nickname = id, IsHuman = true };
+        public static PlayerSetupData Player(string id, PlayerControl control) =>
+            new PlayerSetupData { PlayerId = id, Nickname = id, Control = control };
 
         // A settled turn of a two-or-more player match: every player in the order has one completed turn and saw the
         // greeting. order must list every player of GameSession.Players.

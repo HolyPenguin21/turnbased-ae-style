@@ -29,9 +29,6 @@ namespace Game.EditorTests
             LocalSeat.Reset();
         }
 
-        private static PlayerSetupData Player(string id, PlayerControl control) =>
-            new PlayerSetupData { PlayerId = id, Nickname = id, Control = control };
-
         private sealed class Run
         {
             public int Presented, AiAsked;
@@ -58,8 +55,8 @@ namespace Game.EditorTests
 
         [Test] public void AiUsesPolicy()
         {
-            var ai = Player("ai", PlayerControl.Ai);
-            GameSession.Players = new List<PlayerSetupData> { ai, Player("h", PlayerControl.LocalHuman) };
+            var ai = TurnTestKit.Player("ai", PlayerControl.Ai);
+            GameSession.Players = new List<PlayerSetupData> { ai, TurnTestKit.Player("h", PlayerControl.LocalHuman) };
             Run run = Decide(ai, localChoice: 1, aiChoice: 2);
             Assert.That(run.Presented, Is.Zero);
             Assert.That(run.Choices, Is.EqualTo(new[] { 2 }));
@@ -67,8 +64,8 @@ namespace Game.EditorTests
 
         [Test] public void ImmediatePresents()
         {
-            var human = Player("h", PlayerControl.LocalHuman);
-            GameSession.Players = new List<PlayerSetupData> { human, Player("ai", PlayerControl.Ai) };
+            var human = TurnTestKit.Player("h", PlayerControl.LocalHuman);
+            GameSession.Players = new List<PlayerSetupData> { human, TurnTestKit.Player("ai", PlayerControl.Ai) };
             Assert.That(PlayerDecisionRouter.Route(human), Is.EqualTo(DecisionRoute.Immediate));
             Run run = Decide(human, localChoice: 1, aiChoice: 2);
             Assert.That(run.Presented, Is.EqualTo(1));
@@ -78,7 +75,7 @@ namespace Game.EditorTests
 
         [Test] public void CancelledNoChoice()
         {
-            var human = Player("h", PlayerControl.LocalHuman);
+            var human = TurnTestKit.Player("h", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { human };
             Run run = Decide(human, localChoice: 1, aiChoice: 2, whilePresenting: r => r.Cancelled = true);
             Assert.That(run.Presented, Is.EqualTo(1));
@@ -87,8 +84,8 @@ namespace Game.EditorTests
 
         [Test] public void RemoteFallsBackToAi()
         {
-            var remote = Player("r", PlayerControl.RemoteHuman);
-            var local = Player("h", PlayerControl.LocalHuman);
+            var remote = TurnTestKit.Player("r", PlayerControl.RemoteHuman);
+            var local = TurnTestKit.Player("h", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { remote, local };
             var handoff = new RecordingDecisionHandoff(local);
             PlayerDecisionRouter.Handoff = handoff;
@@ -100,8 +97,8 @@ namespace Game.EditorTests
 
         [Test] public void HandoffCurtainsToTheOwnerAndBack()
         {
-            var a = Player("a", PlayerControl.LocalHuman);
-            var b = Player("b", PlayerControl.LocalHuman);
+            var a = TurnTestKit.Player("a", PlayerControl.LocalHuman);
+            var b = TurnTestKit.Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { a, b };
             LocalSeat.Set(a);
             var handoff = new RecordingDecisionHandoff(a);
@@ -120,8 +117,8 @@ namespace Game.EditorTests
 
         [Test] public void CancelledHandoffNeitherDecidesNorCurtainsBack()
         {
-            var a = Player("a", PlayerControl.LocalHuman);
-            var b = Player("b", PlayerControl.LocalHuman);
+            var a = TurnTestKit.Player("a", PlayerControl.LocalHuman);
+            var b = TurnTestKit.Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { a, b };
             LocalSeat.Set(a);
             var handoff = new RecordingDecisionHandoff(a);

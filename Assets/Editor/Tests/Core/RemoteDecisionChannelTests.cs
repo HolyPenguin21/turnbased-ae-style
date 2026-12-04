@@ -23,11 +23,13 @@ namespace Game.EditorTests
             public readonly List<DecisionRequest> Shown = new List<DecisionRequest>();
             public readonly List<DecisionRequest> Closed = new List<DecisionRequest>();
             public readonly List<Action<byte[]>> Answers = new List<Action<byte[]>>();
+            public readonly List<Action> Dismissals = new List<Action>();
 
-            public bool Show(DecisionRequest request, Action<byte[]> answer)
+            public bool Show(DecisionRequest request, Action<byte[]> answer, Action dismissed)
             {
                 Shown.Add(request);
                 Answers.Add(answer);
+                Dismissals.Add(dismissed);
                 return true;
             }
 
@@ -53,8 +55,8 @@ namespace Game.EditorTests
             hostState = new DecisionContextCheck { Round = 3, HostPhase = StrategicTurnPhase.ExternalTurn, ActiveLeaseId = "lease" };
             hostView = new RecordingOwnerView();
             clientView = new RecordingOwnerView();
-            hostChannel = new RemoteDecisionChannel(kit.Host, null, () => kit.Now, () => hostState, null, hostView);
-            clientChannel = new RemoteDecisionChannel(null, client, () => kit.Now, null, null, clientView);
+            hostChannel = new RemoteDecisionChannel(kit.Host, null, () => kit.Now, () => hostState, ownerView: hostView);
+            clientChannel = new RemoteDecisionChannel(null, client, () => kit.Now, null, ownerView: clientView);
         }
 
         [TearDown] public void TearDown()
@@ -121,6 +123,39 @@ namespace Game.EditorTests
             clientView.Answers[0](DecisionPayloads.EncodeBool(true));
             kit.Pump();
             Assert.That(responses, Is.Empty, "a closed decision is not answered any more");
+        }
+
+        [Test] public void DismissedPopupShowsTheNextAndTheHostTimesOut()
+        {
+            // The owner's popup goes away unanswered (a scene reset): the next decision shows; the host decides by its timeout.
+            hostState.HostPhase = StrategicTurnPhase.Ready;
+            var first = new Result();
+            var second = new Result();
+            var context = new DecisionContext { Round = 3, Phase = StrategicTurnPhase.Ready, LeaseId = null };
+            IEnumerator a = Ask(hostChannel, clientPlayer, context, first);
+            IEnumerator b = Ask(hostChannel, clientPlayer, context, second);
+            Assert.That(a.MoveNext(), Is.True);
+            Assert.That(b.MoveNext(), Is.True);
+            kit.Pump();
+            Assert.That(clientView.Shown.Count, Is.EqualTo(1), "one popup at a time");
+
+            clientView.Dismissals[0]();
+            Assert.That(clientView.Shown.Count, Is.EqualTo(1), "not inside the popup's own Hide");
+            clientChannel.Tick(kit.Now);
+            Assert.That(clientView.Shown.Count, Is.EqualTo(2), "the queued decision shows next");
+            Assert.That(clientChannel.ShownToOwner, Is.SameAs(clientView.Shown[1]));
+            clientView.Dismissals[0]();   // a repeat changes nothing
+            clientChannel.Tick(kit.Now);
+            Assert.That(clientView.Shown.Count, Is.EqualTo(2));
+
+            kit.Now += DecisionArbiter.TimeoutMs + 1;
+            hostChannel.Tick(kit.Now);
+            Assert.That(a.MoveNext(), Is.False);
+            Assert.That(first.Outcome, Is.EqualTo(RemoteDecisionOutcome.TimedOut));
+            Assert.That(b.MoveNext(), Is.False);
+            Assert.That(second.Outcome, Is.EqualTo(RemoteDecisionOutcome.TimedOut));
+            kit.Pump();
+            Assert.That(clientView.Closed, Is.EqualTo(new[] { clientView.Shown[1] }), "only the popup still shown closes");
         }
 
         [Test] public void WithdrawnRequestCancelledAtTheHost()

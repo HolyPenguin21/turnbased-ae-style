@@ -26,13 +26,10 @@ namespace Game.EditorTests
             LocalSeat.Reset();
         }
 
-        private static PlayerSetupData Player(string id, PlayerControl control) =>
-            new PlayerSetupData { PlayerId = id, Nickname = id, Control = control };
-
         [Test] public void RemoteRouteDoesNotThrow()
         {
-            var remote = Player("a", PlayerControl.RemoteHuman);
-            var local = Player("b", PlayerControl.LocalHuman);
+            var remote = TurnTestKit.Player("a", PlayerControl.RemoteHuman);
+            var local = TurnTestKit.Player("b", PlayerControl.LocalHuman);
             Assert.That(PlayerDecisionRouter.Route(remote, local), Is.EqualTo(DecisionRoute.Remote));
             Assert.That(PlayerDecisionRouter.Route(remote, null), Is.EqualTo(DecisionRoute.Remote));
             Assert.That(PlayerDecisionRouter.EncounterHandoffTarget(new[] { remote, local }, local), Is.Null);
@@ -42,8 +39,8 @@ namespace Game.EditorTests
 
         [Test] public void TakeScreenForARemoteOwnerDoesNothing()
         {
-            var remote = Player("a", PlayerControl.RemoteHuman);
-            var local = Player("b", PlayerControl.LocalHuman);
+            var remote = TurnTestKit.Player("a", PlayerControl.RemoteHuman);
+            var local = TurnTestKit.Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { remote, local };
             var handoff = new RecordingDecisionHandoff();
             PlayerDecisionRouter.Handoff = handoff;
