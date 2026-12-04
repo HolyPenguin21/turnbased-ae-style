@@ -175,15 +175,16 @@ namespace Game.Multiplayer
             return (ResourceType)v;
         }
 
-        private static NetReader Reader(byte[] b)
+        // A message body's reader and its end check (the decision and the encounter payloads, S15b).
+        internal static NetReader Reader(byte[] b)
         {
-            if (b == null) throw new NetProtocolException("Missing decision payload");
+            if (b == null) throw new NetProtocolException("Missing payload");
             return new NetReader(b);
         }
 
-        private static void End(NetReader r)
+        internal static void End(NetReader r)
         {
-            if (r.Remaining != 0) throw new NetProtocolException("Trailing decision payload bytes: " + r.Remaining);
+            if (r.Remaining != 0) throw new NetProtocolException("Trailing payload bytes: " + r.Remaining);
         }
     }
 }
