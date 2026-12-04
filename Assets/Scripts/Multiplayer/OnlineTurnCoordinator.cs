@@ -90,6 +90,7 @@ namespace Game.Multiplayer
     // (from its world being up to the hand-in), the host's own, AI and neutral turns — and is ticked here; the host passes
     // the lease holder's batches on to their viewers. A batch for this machine's player goes to the scene's
     // TurnFeedPresenter (S14b; OnlineMatchLauncher binds it in every loaded Game scene).
+    // Live challenges (S15b): the match's EncounterChannel lives, is ticked and ends with the coordinator.
     public sealed class OnlineTurnCoordinator : ITurnAuthority, IDisposable
     {
         public const int MaxClientFailures = 3;
@@ -118,6 +119,7 @@ namespace Game.Multiplayer
         private readonly Action<string> exitToMenu;
         private readonly RemoteDecisionChannel decisions;   // the match's decisions outside one's turn (S13b)
         private readonly TurnFeedProducer feed;              // the turn played here, for the remote viewers (S14a)
+        private readonly EncounterChannel encounters;        // live challenges with a person on another machine (S15b)
         private Action<FeedBatch> feedView;                  // the scene's picture of the others' turns (S14b)
         private GameTurnController turns;
         private bool disposed;
@@ -166,6 +168,7 @@ namespace Game.Multiplayer
                 ShowDecisionWait, EndDecisionWait, decisionView);
             feed = new TurnFeedProducer(SendFeed, () => CanonSeqHere, () => turns?.CurrentPlayer,
                 clockMs: clockMs ?? MultiplayerServices.NowMs);
+            encounters = new EncounterChannel(host, client, () => turns != null ? turns.SaveConfiguration : null);
             if (host != null)
             {
                 host.Subscribe<CanonRequest>(OnCanonRequest);
@@ -199,6 +202,7 @@ namespace Game.Multiplayer
         // PlayerDecisionRouter.Remote of the match (NetMatchContext.UseTurnCoordinator sets it).
         internal RemoteDecisionChannel Decisions => decisions;
         internal TurnFeedProducer Feed => feed;
+        internal EncounterChannel Encounters => encounters;
         internal bool IsDisposed => disposed;
         internal LeaseJournal Journal => journal;
         internal HostRestoreContext HostRestore => hostRestore;
@@ -258,6 +262,7 @@ namespace Game.Multiplayer
             TryAutoSubmit();
             decisions.Tick(nowMs);
             feed.Tick(nowMs);
+            encounters.Tick(nowMs);
         }
 
         // Host: a human's turn starts. Its own human: this world is the canon everyone else shows. A remote human: the
@@ -444,6 +449,7 @@ namespace Game.Multiplayer
             disposed = true;
             decisions.Dispose();
             feed.Stop();
+            encounters.Dispose();
             reconnecting = false;
             endingText = null;
             deferred = null;

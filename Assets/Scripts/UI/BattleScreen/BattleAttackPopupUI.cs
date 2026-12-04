@@ -194,6 +194,8 @@ namespace Game.UI
         public bool IsShowing => panelRoot != null && panelRoot.activeSelf;
         internal bool PresentsSession(BattleChallengeSession session)
             => ReferenceEquals(_challengeSession, session) && IsShowing;
+        // The result of a closed live challenge is still on screen (the next mirror may replace it, S15b).
+        internal bool ShowsClosedMirror => _mirror != null && _mirror.IsClosed && _phase == Phase.Resolved;
 
         // Lets GameTurnController fold this popup into InputBlocked the same way every other
         // map-level popup already is — needed now that Game.Aviation.AviationCombatPresenter can
@@ -269,7 +271,34 @@ namespace Game.UI
             int? attackerPoolSize = null, int? defenderPoolSize = null,
             bool automateHumanSides = false, UnitData interceptor = null, bool isCounterattack = false, bool tacticsCritical = false,
             string challengeTitle = null, Func<UnitData, int, IReadOnlyList<string>> groundHitEffects = null,
-            Func<BattleChallengeRollResult, BattleAttackPlan> groundAttackPlan = null, BattleChallengeSession session = null)
+            Func<BattleChallengeRollResult, BattleAttackPlan> groundAttackPlan = null, BattleChallengeSession session = null,
+            IChallengeInputSource inputSource = null)
+            => BeginCore(attacker, attackerHero, defender, defenderHero, attackerLogo, defenderLogo, onResolved, onAiThought,
+                defenderIsRetreating, defenderTerrainBonus, defenderConstructionBonus, attackerPoolSize, defenderPoolSize,
+                automateHumanSides, interceptor, isCounterattack, tacticsCritical, challengeTitle, groundHitEffects,
+                groundAttackPlan, session, inputSource, null);
+
+        // The remote side's owner shows a live challenge of another machine (S15b): the mirror's detached copies and
+        // session; nothing here is executed locally — the person's own inputs go to the authority and come back as steps.
+        // False when it cannot be shown.
+        internal bool BeginMirror(Game.Multiplayer.ChallengeMirror mirror)
+        {
+            var built = mirror?.Built;
+            if (built?.Session == null || mirror.Ended) return false;
+            BeginCore(built.Attacker, built.AttackerHero, built.Defender, built.DefenderHero, null, null, null, null,
+                false, 0, 0, built.Session.AttackerPoolSize, built.Session.DefenderPoolSize, false, null, false,
+                built.Session.TacticsCritical, built.Title, null, null, built.Session, null, mirror);
+            return IsShowing && ReferenceEquals(_mirror, mirror);
+        }
+
+        private void BeginCore(UnitData attacker, UnitData attackerHero, UnitData defender, UnitData defenderHero,
+            Sprite attackerLogo, Sprite defenderLogo, Action<BattleChallengeRollResult> onResolved, Action<UnitData, AiThoughtCategory, string> onAiThought,
+            bool defenderIsRetreating, int defenderTerrainBonus, int defenderConstructionBonus,
+            int? attackerPoolSize, int? defenderPoolSize,
+            bool automateHumanSides, UnitData interceptor, bool isCounterattack, bool tacticsCritical,
+            string challengeTitle, Func<UnitData, int, IReadOnlyList<string>> groundHitEffects,
+            Func<BattleChallengeRollResult, BattleAttackPlan> groundAttackPlan, BattleChallengeSession session,
+            IChallengeInputSource inputSource, Game.Multiplayer.ChallengeMirror mirror)
         {
             int generation = ++_presentationGeneration;
             _tacticsCritical = tacticsCritical;
@@ -279,6 +308,7 @@ namespace Game.UI
             // this same (pooled/reused) popup instance — otherwise its delayed WaitUntil callbacks
             // could fire against the fields this call is about to overwrite.
             StopAllCoroutines();
+            if (!ReferenceEquals(_mirror, mirror)) ReleaseMirror();
             // Release any abandoned production attempt before this popup is reused.
             CleanupResearchProduction();
             if (generation != _presentationGeneration)
@@ -288,6 +318,9 @@ namespace Game.UI
             }
 
             _automateHumanSides = automateHumanSides;
+            _inputSource = inputSource;
+            _mirror = mirror;
+            _mirrorAwaitingEcho = _mirrorTurnEnded = false;
             _kind = session?.Mode == BattleChallengeMode.CaptureKill
                 ? ChallengeKind.CaptureKill : ChallengeKind.GroundCombat;
             if (_kind == ChallengeKind.CaptureKill)
@@ -350,12 +383,15 @@ namespace Game.UI
                 defenderTerrainBonus, defenderConstructionBonus, defenderBaseDefense);
             attackerRow?.SetSpendInteractable(false);
             defenderRow?.SetSpendInteractable(false);
+            // A mirror's roll is the authority's: it comes as a step.
             if (rollButton != null)
-                rollButton.interactable = true;
+                rollButton.interactable = mirror == null;
             if (acceptButton != null)
                 acceptButton.interactable = false;
 
-            if (RunsAutomatically || IsAutorollEnabled)
+            if (mirror != null)
+                StartCoroutine(RunMirror(mirror, generation));
+            else if (RunsAutomatically || IsAutorollEnabled)
                 StartCoroutine(AutoRollIfNoHuman());
         }
 
@@ -480,6 +516,7 @@ namespace Game.UI
         public void Hide()
         {
             if (_rpActive) { FinalizeResearchProduction(false); return; }
+            ReleaseMirror();
             _challengeSession?.Dispose();
             CloseTacticPresentation();
             _automateHumanSides = false;

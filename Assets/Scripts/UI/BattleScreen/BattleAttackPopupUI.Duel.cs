@@ -51,7 +51,7 @@ namespace Game.UI
             Resolve();
         }
 
-        // The fresh roll on both rows; the duel opens once the flips land.
+        // The fresh roll on both rows; the duel opens once the flips land (a mirror shows the authority's roll the same way).
         private IEnumerator PresentRoll()
         {
             SyncChallengePresentationState();
@@ -158,6 +158,11 @@ namespace Game.UI
         private IEnumerator RunTurn(bool isDefenderTurn)
         {
             UnitData actingUnit = isDefenderTurn ? _defender : _attacker;
+            if (_inputSource != null && _inputSource.Owns(isDefenderTurn))
+            {
+                yield return RunRemoteTurn(isDefenderTurn);
+                yield break;
+            }
             if (IsAiSide(actingUnit))
             {
                 yield return RunAiTurn(isDefenderTurn);
@@ -357,6 +362,12 @@ namespace Game.UI
             // See RunHumanTurn's own OPEN log — the matching close, for the same diagnostics.
             BattleDebugLog.Write($"[LuckDuelDiag] Accept clicked for {(_defenderTurnActive ? "defender" : "attacker")} " +
                 $"{(_defenderTurnActive ? _defenderHero?.Name : _attackerHero?.Name)}");
+            if (_mirror != null)
+            {
+                SubmitToAuthority(new ChallengeInput(ChallengeInputKind.EndDecisionTurn, _defenderTurnActive));
+                _humanDeclined = true;
+                return;
+            }
             _humanDeclined = true;
             defenderRow?.SetSpendInteractable(false);
             attackerRow?.SetSpendInteractable(false);
@@ -389,6 +400,14 @@ namespace Game.UI
             UnitData hero = defenderSide ? _defenderHero : _attackerHero;
             if (_defenderTurnActive != defenderSide || hero == null || _challengeSession == null)
                 return;
+            if (_mirror != null)
+            {
+                if (!_challengeSession.CanSpend(defenderSide)) return;
+                TutorialHintController.Complete(TutorialHintId.Luck);
+                SubmitToAuthority(new ChallengeInput(ChallengeInputKind.SpendLuck, defenderSide));
+                _humanSpent = true;
+                return;
+            }
             var spend = _challengeSession.Execute(new ChallengeInput(ChallengeInputKind.SpendLuck, defenderSide));
             if (!spend.Accepted)
                 return;

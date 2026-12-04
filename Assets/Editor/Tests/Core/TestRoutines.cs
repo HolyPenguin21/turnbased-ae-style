@@ -11,13 +11,30 @@ namespace Game.EditorTests
         // are stepped over at once.
         internal static void Drain(IEnumerator routine)
         {
-            var stack = new Stack<IEnumerator>();
-            stack.Push(routine);
-            while (stack.Count > 0)
+            var frames = new Frames(routine);
+            while (frames.Step()) { }
+        }
+
+        // A routine frame by frame: each Step runs it (and the routines it yields, depth first) to its next frame (a
+        // yielded null or wait). False once it has ended.
+        internal sealed class Frames
+        {
+            private readonly Stack<IEnumerator> stack = new Stack<IEnumerator>();
+
+            public Frames(IEnumerator routine) => stack.Push(routine);
+
+            public bool Done => stack.Count == 0;
+
+            public bool Step()
             {
-                IEnumerator top = stack.Peek();
-                if (!top.MoveNext()) { stack.Pop(); continue; }
-                if (top.Current is IEnumerator nested) stack.Push(nested);
+                while (stack.Count > 0)
+                {
+                    IEnumerator top = stack.Peek();
+                    if (!top.MoveNext()) { stack.Pop(); continue; }
+                    if (top.Current is IEnumerator nested) { stack.Push(nested); continue; }
+                    return true;
+                }
+                return false;
             }
         }
     }

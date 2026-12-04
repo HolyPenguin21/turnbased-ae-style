@@ -25,9 +25,21 @@ namespace Game.Aviation
         public static System.Random HeadlessRng = new System.Random();
         public sealed class AirStrikeResult : AviationCombatResult { }
 
-        private AviationCombatOperation CreateOperation()
+        // The tokens an operation's challenges draw: the operation's own random source, or — for a challenge with a person
+        // on another machine (S15b) — that challenge's seeded roller, which its mirror repeats.
+        private sealed class ChallengeTokens
         {
-            var operation = new AviationCombatOperation(HeadlessRng,
+            private readonly System.Random rng;
+            public SeededTokenRoller Seeded;
+            public ChallengeTokens(System.Random rng) { this.rng = rng; }
+            public bool[] Roll(int count) => Seeded != null ? Seeded.Roll(count) : BattleSimulationKernel.RollTokens(count, rng);
+        }
+
+        private AviationCombatOperation CreateOperation(out ChallengeTokens tokens)
+        {
+            System.Random rng = HeadlessRng ?? new System.Random();
+            tokens = new ChallengeTokens(rng);
+            var operation = new AviationCombatOperation(rng, tokens.Roll,
                 magnitudes: attackPopup != null ? attackPopup.Magnitudes : AbilityMagnitudes.Default);
             operation.StrikeCompleted += army => OperationCompleted?.Invoke(army);
             return operation;
@@ -45,12 +57,12 @@ namespace Game.Aviation
         }
 
         public IEnumerator ResolveStep(ArmyData mover, HexCoord hex, ArmyController.StepResolutionOutcome outcome)
-            => Present(CreateOperation().ResolveStep(mover, hex, outcome), outcome);
+            => Present(CreateOperation(out var tokens).ResolveStep(mover, hex, outcome), tokens, outcome);
         public IEnumerator ResolveTurnStartAntiAir(PlayerSetupData owner)
         {
-            var operation = CreateOperation();
+            var operation = CreateOperation(out var tokens);
             var presentationOutcome = new ArmyController.StepResolutionOutcome();
-            var presentation = Present(operation.ResolveTurnStartAntiAir(owner), presentationOutcome);
+            var presentation = Present(operation.ResolveTurnStartAntiAir(owner), tokens, presentationOutcome);
             try { while (presentation.MoveNext()) yield return presentation.Current; }
             finally { (presentation as IDisposable)?.Dispose(); }
             // The turn owner must not confirm/start planning while mandatory AA remains. A
@@ -63,8 +75,8 @@ namespace Game.Aviation
 
         public IEnumerator ResolveAirStrikeAtCurrentHex(ArmyData airArmy, HexCoord hex,
             AirStrikePolicy policy, AirStrikeResult result = null)
-            => Present(CreateOperation().ResolveAirStrikeAtCurrentHex(airArmy, hex, policy,
-                result ?? new AirStrikeResult()));
+            => Present(CreateOperation(out var tokens).ResolveAirStrikeAtCurrentHex(airArmy, hex, policy,
+                result ?? new AirStrikeResult()), tokens);
 
         // Unity can stop a nested movement coroutine without disposing it. The movement owner
         // therefore holds an explicit cancellation callback while this operation is suspended.
@@ -73,15 +85,19 @@ namespace Game.Aviation
             private readonly AviationCombatPresenter _owner;
             private readonly IEnumerator<AviationCombatOperation.Request> _iterator;
             private readonly ArmyController.StepResolutionOutcome _outcome;
+            private readonly ChallengeTokens _tokens;
             public AviationCombatOperation.ChallengeRequest Challenge;
+            // The live challenge's authority end while a person on another machine plays a side (S15b).
+            public Game.Multiplayer.ChallengeMirror Mirror;
             public AviationCombatOperation.AaDecisionRequest AaDecision;
             public bool IsCancelled { get; private set; }
             private bool _disposed, _finished;
             public void Finish() => _finished = true;
             public PresentationLifetime(AviationCombatPresenter owner,
-                IEnumerator<AviationCombatOperation.Request> iterator, ArmyController.StepResolutionOutcome outcome)
+                IEnumerator<AviationCombatOperation.Request> iterator, ChallengeTokens tokens,
+                ArmyController.StepResolutionOutcome outcome)
             {
-                _owner = owner; _iterator = iterator; _outcome = outcome;
+                _owner = owner; _iterator = iterator; _tokens = tokens; _outcome = outcome;
                 owner._presentations.Add(this);
                 if (outcome != null) outcome.CancelResolution = Cancel;
             }
@@ -104,6 +120,7 @@ namespace Game.Aviation
                 _owner._presentations.Remove(this);
                 if (_outcome != null) _outcome.CancelResolution = null;
                 AaDecision?.Cancel();
+                EndLiveChallenge();
                 try { _iterator.Dispose(); }
                 finally
                 {
@@ -112,13 +129,22 @@ namespace Game.Aviation
                     if (AaDecision != null && _owner.aaChoicePopup != null) _owner.aaChoicePopup.Hide();
                 }
             }
+
+            // The challenge with a remote person is over here (completed, or cancelled — the mirror then closes without
+            // a result); the operation's next challenges draw from its own source again.
+            public void EndLiveChallenge()
+            {
+                Mirror?.Cancel();
+                Mirror = null;
+                if (_tokens != null) _tokens.Seeded = null;
+            }
         }
 
-        private IEnumerator Present(IEnumerable<AviationCombatOperation.Request> requests,
+        private IEnumerator Present(IEnumerable<AviationCombatOperation.Request> requests, ChallengeTokens tokens,
             ArmyController.StepResolutionOutcome outcome = null)
         {
             var iterator = requests.GetEnumerator();
-            using var lifetime = new PresentationLifetime(this, iterator, outcome);
+            using var lifetime = new PresentationLifetime(this, iterator, tokens, outcome);
             AviationCombatOperation.ChallengeRequest previous = null;
             while (!lifetime.IsCancelled && iterator.MoveNext())
             {
@@ -157,15 +183,21 @@ namespace Game.Aviation
                     if (lifetime.IsCancelled) yield break;
                     if (attackPopup != null)
                     {
+                        // A side of a person on another machine: that person plays it live (S15b), the session rolls
+                        // from the seed the mirror repeats. Otherwise (offline, or no mirror) the AI plays it.
+                        lifetime.Mirror = Game.Multiplayer.ChallengeMirror.TryStartAuthority(challenge.Session,
+                            challenge.Attacker, challenge.AttackerHero, challenge.Defender, challenge.DefenderHero,
+                            challenge.Title, roller => tokens.Seeded = roller);
                         attackPopup.Begin(challenge.Attacker, challenge.AttackerHero, challenge.Defender,
                             challenge.DefenderHero, null, null, challenge.Complete,
                             attackerPoolSize: challenge.Session.AttackerPoolSize,
                             defenderPoolSize: challenge.Session.DefenderPoolSize,
                             tacticsCritical: challenge.TacticsCritical, challengeTitle: challenge.Title,
-                            session: challenge.Session);
+                            session: challenge.Session, inputSource: lifetime.Mirror);
                         yield return new WaitUntil(() => lifetime.IsCancelled || challenge.IsCompleted
                             || challenge.Session.IsCancelled || attackPopup == null
                             || !attackPopup.PresentsSession(challenge.Session));
+                        lifetime.EndLiveChallenge();
                         if (challenge.IsCompleted && challengeReturn != null)
                             yield return PlayerDecisionRouter.GiveScreenBack(challengeReturn);
                         if (!challenge.IsCompleted) { lifetime.Cancel(); yield break; }

@@ -38,6 +38,14 @@ namespace Game.Net
             codec.Register(NetMessageType.DecisionCancelled, DecisionCancelled.Read);
             codec.Register(NetMessageType.DecisionClosed, DecisionClosed.Read);
             codec.Register(NetMessageType.FeedBatch, FeedBatch.Read);
+            codec.Register(NetMessageType.EncounterOpen, EncounterOpen.Read);
+            codec.Register(NetMessageType.EncounterInput, EncounterInput.Read);
+            codec.Register(NetMessageType.EncounterStep, EncounterStep.Read);
+            codec.Register(NetMessageType.EncounterResync, EncounterResync.Read);
+            codec.Register(NetMessageType.EncounterClose, EncounterClose.Read);
+            codec.Register(NetMessageType.EncounterResyncRequest, EncounterResyncRequest.Read);
+            codec.Register(NetMessageType.EncounterFallback, EncounterFallback.Read);
+            codec.Register(NetMessageType.EncounterResynced, EncounterResynced.Read);
             codec.Register(NetMessageType.ChatSend, ChatSend.Read);
             codec.Register(NetMessageType.ChatBroadcast, ChatBroadcast.Read);
             codec.Register(NetMessageType.ChatHistory, ChatHistory.Read);
