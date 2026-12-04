@@ -4,7 +4,6 @@ using Game.Aviation;
 using Game.Cards;
 using Game.Core;
 using Game.Units;
-using TMPro;
 using UnityEngine;
 
 namespace Game.UI
@@ -12,8 +11,10 @@ namespace Game.UI
     // Shared detail text only. Each window supplies its own terrain/building defense bonus.
     //
     // Every card detail view (battle, army, base, research/production, collection) uses one
-    // presentation: a centered bold title 2 points above that screen's body text, the type/tag
-    // line where the screen has one, then one "• <stat>" line per shown stat in the order of the
+    // presentation: where the name is the first line of a shared text field (battle, base,
+    // research/production) it is a centered bold title 2 points above that field's text; a
+    // window's own title field keeps its authored style. Then the type/tag line where the screen
+    // has one, then one "• <stat>" line per shown stat in the order of the
     // card face's StatsRow slots (CardUI.RefreshStatsRow / BattleGridCellUI.RefreshCombatStats):
     //   Unit:          Attack, Defense, HP, Move, Range, then Initiative / Fuel / Airfield Capacity;
     //   Hero:          Command Rating, Luck, HP, Move, Initiative, then the screen's extra lines;
@@ -29,17 +30,6 @@ namespace Game.UI
         internal static string Title(string name)
             => "<align=center><b><size=+" + TitleSizeStep.ToString(CultureInfo.InvariantCulture) + ">"
                 + Escape(name) + "</size></b></align>";
-
-        // A window's own title field: plain text styled through the field itself (bold, centered,
-        // 2 points above that window's body text), so no markup is parsed out of the name.
-        internal static void ApplyTitle(TMP_Text field, string name, TMP_Text body)
-        {
-            if (field == null) return;
-            field.text = name ?? string.Empty;
-            field.fontStyle |= FontStyles.Bold;
-            field.horizontalAlignment = HorizontalAlignmentOptions.Center;
-            if (body != null) field.fontSize = body.fontSize + TitleSizeStep;
-        }
 
         // One "• <name value>" line per stat, in the order given. Null/empty entries are skipped,
         // so a stat the screen does not show has no line; no stats give an empty string.

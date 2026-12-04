@@ -491,7 +491,8 @@ namespace Game.UI
                 detailArt.sprite = unit.DetailArt;
                 detailArt.gameObject.SetActive(true);
             }
-            UnitDetailFormatter.ApplyTitle(detailTitleText, unit.Name, detailText);
+            if (detailTitleText != null)
+                detailTitleText.text = unit.Name;
             if (detailText != null)
             {
                 // Every stat the unit actually has, in one place — Activation cost is
