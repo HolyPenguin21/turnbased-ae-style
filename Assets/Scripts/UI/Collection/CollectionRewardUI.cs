@@ -2,11 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Game.Core;
-using Game.Cards;
 using Game.Progression;
 using Game.Turns;
-using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace Game.UI
@@ -34,14 +33,13 @@ namespace Game.UI
             OnMatchResultReady();
         }
 
-        public void Resume(GameConfig gameConfig, Action onClosed = null)
+        public void Resume(GameConfig gameConfig)
         {
             var resumed = MatchResultOperation.Open(gameConfig, MatchResultOrigin.MainMenu);
             resumed.Advance();
-            Present(gameConfig, resumed, onClosed);
-            if (resumed.Current.Stage != MatchResultStage.MenuNotice && onClosed == null
-                && !string.IsNullOrWhiteSpace(ProgressionContext.Notice))
-                CollectionMessageUI.ShowReward(ProgressionContext.Notice, "COLLECTION NOTICE");
+            Present(gameConfig, resumed, null);
+            if (resumed.Current.Stage != MatchResultStage.MenuNotice && !string.IsNullOrWhiteSpace(ProgressionContext.Notice))
+                CollectionMessageUI.Show(ProgressionContext.Notice, "COLLECTION NOTICE");
         }
 
         internal void Present(GameConfig gameConfig, MatchResultOperation result, Action onClosed)
@@ -77,7 +75,7 @@ namespace Game.UI
             if (state.Stage == MatchResultStage.MenuNotice)
             {
                 ClearPresentation();
-                CollectionMessageUI.ShowReward(state.Error, "REWARD UNAVAILABLE");
+                CollectionMessageUI.Show(state.Error, "REWARD UNAVAILABLE");
                 return;
             }
             if (state.Stage != MatchResultStage.Retry && state.Reward == null)
@@ -86,29 +84,31 @@ namespace Game.UI
                 return;
             }
 
-            if (canvas == null)
-            {
-                canvas = CollectionUIElements.Canvas("CollectionRewards", new Vector2(1920, 1080));
-                view = Instantiate(GameAssetCatalog.Load<GameObject>(RewardPanelKey).GetComponent<CollectionRewardView>(), canvas);
-                cardTemplate = GameAssetCatalog.Load<GameObject>(RewardCardKey).GetComponent<CollectionRewardCardView>();
-            }
-            UIFocusUtility.SetModal(this, canvas.gameObject, ModalBlock.Full, view.PrimaryButton);
-            CollectionUIElements.Clear(view.CardsHost);
-            view.CardsHost.gameObject.SetActive(true);
-            view.BodyRoot.SetActive(false);
-            view.Subtitle.gameObject.SetActive(true);
-            view.Status.gameObject.SetActive(true);
-            view.PrimaryButton.onClick.RemoveAllListeners();
-            if (state.Stage == MatchResultStage.Retry)
-            {
-                DrawSaveError(state.Error, () =>
-                {
-                    if (!IsCurrent(displayed) || !ReferenceEquals(state, displayed.Current)) return;
-                    displayed.Advance();
-                    Draw();
-                });
-                return;
-            }
+            EnsureView();
+            Selectable focus = view.PrimaryFocus;
+            if (state.Stage == MatchResultStage.Retry) DrawRetry(displayed, state);
+            else focus = DrawRewards(displayed, state);
+
+            UIFocusUtility.SetModal(this, canvas.gameObject, ModalBlock.Full, view.PrimaryFocus);
+            if (UIFocusUtility.IsTop(this)) focus.Select();
+        }
+
+        private void EnsureView()
+        {
+            if (canvas != null) return;
+            canvas = CollectionUIElements.Canvas("CollectionRewards", new Vector2(1920, 1080));
+            view = Instantiate(GameAssetCatalog.Load<GameObject>(RewardPanelKey).GetComponent<CollectionRewardView>(), canvas);
+            cardTemplate = GameAssetCatalog.Load<GameObject>(RewardCardKey).GetComponent<CollectionRewardCardView>();
+        }
+
+        private void DrawRetry(MatchResultOperation displayed, MatchResultView state)
+        {
+            view.ShowSaveError(state.Error);
+            view.SetPrimaryAction("RETRY", true, BindAction(displayed, state, () => displayed.Advance()));
+        }
+
+        private Selectable DrawRewards(MatchResultOperation displayed, MatchResultView state)
+        {
             var reward = state.Reward;
             if (displayedMatchId != reward.MatchId)
             {
@@ -120,82 +120,57 @@ namespace Game.UI
             var keys = reward.Keys;
             if (!reward.Claimed) selection.RemoveWhere(key => !keys.Contains(key));
             int required = reward.RequiredSelectionCount;
-            string notice = reward.UnavailableCount > 0
-                ? $"{reward.UnavailableCount} reward cards are no longer available." : "";
+            string status = state.Error;
+            if (string.IsNullOrEmpty(status) && reward.UnavailableCount > 0)
+                status = $"{reward.UnavailableCount} reward cards are no longer available.";
             string title = reward.Outcome == MatchOutcome.Victory ? "VICTORY" : "DEFEAT";
-            view.Title.text = title;
-            view.Subtitle.text = keys.Count == 0 ? "No eligible rewards remain." : reward.Claimed ? "REWARD ACQUIRED" : $"Choose {required} rewards - selected {selection.Count}/{required}";
-            Button firstChoice = null, focusedChoice = null;
-            for (int i = 0; i < keys.Count; i++)
+            string summary = reward.Claimed ? "REWARD ACQUIRED" : $"Choose {required} rewards - selected {selection.Count}/{required}";
+            if (keys.Count == 0) summary = "No eligible rewards remain.";
+            view.ShowRewards(title, summary, status ?? string.Empty);
+
+            var collection = ProgressionContext.Collection;
+            Selectable firstChoice = null, focusedChoice = null;
+            foreach (string key in keys)
             {
-                string key = keys[i]; var card = ProgressionContext.Collection.Rules.Resolve(key);
                 var cell = Instantiate(cardTemplate, view.CardsHost);
-                cell.CopyCountLabel.text = $"Owned: {ProgressionContext.Collection.Owned(key)} / {DeckRules.CopyLimit(card)}";
-                cell.Preview.SetupPreview(card, config,
-                    selectedCard => CollectionMessageUI.ShowReward(CollectionCardDetail.Describe(selectedCard, config, ProgressionContext.Collection.Owned(key))),
-                    () => !CollectionMessageUI.IsShowing);
-                cell.DetailsLabel.text = card?.displayName ?? key;
-                cell.DetailsButton.onClick.AddListener(() => CollectionMessageUI.ShowReward(
-                    CollectionCardDetail.Describe(card, config, ProgressionContext.Collection.Owned(key))));
-                cell.ChooseButton.gameObject.SetActive(!reward.Claimed);
-                cell.SetSelected(!reward.Claimed && selection.Contains(key));
-                if (!reward.Claimed)
-                {
-                    var choose = cell.ChooseButton;
-                    choose.onClick.AddListener(() =>
-                    {
-                        if (!IsCurrent(displayed) || !ReferenceEquals(state, displayed.Current)) return;
-                        focusedKey = key;
-                        if (!selection.Remove(key) && selection.Count < required) selection.Add(key);
-                        Draw();
-                    });
-                    if (firstChoice == null) firstChoice = choose;
-                    if (focusedKey == key) focusedChoice = choose;
-                }
+                var choose = reward.Claimed ? null : BindAction(displayed, state, () => ToggleSelection(key, required));
+                cell.Bind(collection.Rules.Resolve(key), key, collection.Owned(key), config,
+                    !reward.Claimed && selection.Contains(key), choose);
+                if (reward.Claimed) continue;
+                if (firstChoice == null) firstChoice = cell.ChoiceFocus;
+                if (focusedKey == key) focusedChoice = cell.ChoiceFocus;
             }
-            view.Status.text = string.IsNullOrEmpty(state.Error) ? notice : state.Error;
-            var button = view.PrimaryButton;
-            view.PrimaryLabel.text = reward.Claimed ? "CONTINUE" : "CONFIRM REWARDS";
-            button.interactable = reward.Claimed || selection.Count == required;
-            if (!reward.Claimed)
-            {
-                button.onClick.AddListener(() =>
-                {
-                    if (!IsCurrent(displayed) || !ReferenceEquals(state, displayed.Current)) return;
-                    displayed.Claim(reward.MatchId, selection);
-                    Draw();
-                });
-                if (UIFocusUtility.IsTop(this)) (focusedChoice ?? firstChoice ?? button).Select();
-            }
+
+            if (reward.Claimed)
+                view.SetPrimaryAction("CONTINUE", true, BindAction(displayed, state, () => displayed.Dismiss(reward.MatchId)));
             else
-            {
-                button.onClick.AddListener(() =>
-                {
-                    if (!IsCurrent(displayed) || !ReferenceEquals(state, displayed.Current)) return;
-                    displayed.Dismiss(reward.MatchId);
-                    Draw();
-                });
-                if (UIFocusUtility.IsTop(this)) button.Select();
-            }
+                view.SetPrimaryAction("CONFIRM REWARDS", selection.Count == required,
+                    BindAction(displayed, state, () => displayed.Claim(reward.MatchId, selection)));
+            return focusedChoice ?? firstChoice ?? view.PrimaryFocus;
         }
-        private void DrawSaveError(string message, Action retry)
+
+        private void ToggleSelection(string key, int required)
         {
-            view.Title.text = "REWARD ERROR";
-            view.CardsHost.gameObject.SetActive(false);
-            view.Subtitle.gameObject.SetActive(false);
-            view.Status.gameObject.SetActive(false);
-            view.BodyRoot.SetActive(true);
-            view.Body.text = message;
-            view.PrimaryLabel.text = "RETRY";
-            view.PrimaryButton.interactable = true;
-            view.PrimaryButton.onClick.AddListener(() => retry());
-            if (UIFocusUtility.IsTop(this)) view.PrimaryButton.Select();
+            focusedKey = key;
+            if (!selection.Remove(key) && selection.Count < required) selection.Add(key);
         }
+
+        private UnityAction BindAction(MatchResultOperation displayed, MatchResultView state, Action action)
+        {
+            return () =>
+            {
+                if (!IsCurrent(displayed) || !ReferenceEquals(state, displayed.Current)
+                    || !UIFocusUtility.CanHandleInput(this)) return;
+                action();
+                Draw();
+            };
+        }
+
         private void CompletePresentation()
         {
-            Close();
             var callback = resumedOnClosed;
             resumedOnClosed = null;
+            Close();
             callback?.Invoke();
         }
 

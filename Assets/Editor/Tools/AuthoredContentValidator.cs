@@ -386,14 +386,14 @@ namespace Game.EditorTools
                     Issue(catalog, entry.key, "entries", "Missing or duplicate runtime identity.");
             ValidatePrefab(CollectionRewardUI.RewardPanelKey, typeof(CollectionRewardView));
             ValidatePrefab(CollectionRewardUI.RewardCardKey, typeof(CollectionRewardCardView));
-            ValidatePrefab(CollectionMessageUI.RewardDialogKey, typeof(CollectionRewardView));
+            ValidatePrefab(CollectionMessageUI.MessageDialogKey, typeof(CollectionMessageUI));
 
             void ValidatePrefab(string key, Type component)
             {
                 // The player loads the first GameObject for the key and uses a root component.
                 var prefab = entries.FirstOrDefault(entry => entry.key == key).assets?.OfType<GameObject>().FirstOrDefault();
                 if (prefab == null || prefab.GetComponent(component) == null)
-                    Issue(catalog, key, "entries", $"Runtime reward prefab requires a root {component.Name}.");
+                    Issue(catalog, key, "entries", $"Runtime prefab requires a root {component.Name}.");
             }
         }
     }

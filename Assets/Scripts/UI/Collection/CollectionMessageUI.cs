@@ -6,11 +6,9 @@ using UnityEngine.UI;
 
 namespace Game.UI
 {
-    // Owns the lifetime and input of transient profile errors and card descriptions.
     internal sealed class CollectionMessageUI : MonoBehaviour
     {
         internal const string MessageDialogKey = "Prefabs/Collection/MessageDialog";
-        internal const string RewardDialogKey = "Prefabs/Rewards/RewardDialog";
 
         [SerializeField] private TMP_Text body;
         [SerializeField] private ScrollRect scroll;
@@ -19,40 +17,24 @@ namespace Game.UI
         private GameObject canvasRoot;
         internal static bool IsShowing => UIFocusUtility.Contains<CollectionMessageUI>() || UIFocusUtility.ClosedThisFrame;
 
-        internal static void Show(string message)
+        internal static void Show(string message, string title = null)
         {
-            var canvas = CreateCanvas(null);
+            var canvas = CollectionUIElements.Canvas("CollectionMessage");
+            canvas.GetComponent<Canvas>().sortingOrder = 250;
             var prefab = GameAssetCatalog.Load<GameObject>(MessageDialogKey);
             var dialog = Instantiate(prefab.GetComponent<CollectionMessageUI>(), canvas);
-            dialog.body.text = message;
-            var width = dialog.scroll.content.rect.width;
-            float height = Mathf.Max(1, dialog.body.GetPreferredValues(message, width, 10000).y);
-            dialog.scroll.content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
-            SceneUIAudioBinder.BindCreatedRoot(dialog.closeButton);
-            dialog.Open(canvas.gameObject, dialog.closeButton);
+            dialog.Open(canvas.gameObject, title == null ? message : $"<b>{title}</b>\n\n{message}");
         }
 
-        internal static void ShowReward(string message, string title = "REWARD DETAILS")
+        private void Open(GameObject root, string message)
         {
-            var canvas = CreateCanvas(new Vector2(1920, 1080));
-            var view = Instantiate(GameAssetCatalog.Load<GameObject>(RewardDialogKey).GetComponent<CollectionRewardView>(), canvas);
-            view.Title.text = title;
-            view.Body.text = message;
-            canvas.gameObject.AddComponent<CollectionMessageUI>().Open(canvas.gameObject, view.PrimaryButton);
-        }
-
-        private static RectTransform CreateCanvas(Vector2? resolution)
-        {
-            var canvas = CollectionUIElements.Canvas("CollectionMessage", resolution);
-            canvas.GetComponent<Canvas>().sortingOrder = 250;
-            return canvas;
-        }
-
-        private void Open(GameObject root, Button button)
-        {
+            body.text = message;
+            float height = Mathf.Max(1, body.GetPreferredValues(message, scroll.content.rect.width, 10000).y);
+            scroll.content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
             canvasRoot = root;
-            button.onClick.AddListener(Close);
-            UIFocusUtility.SetModal(this, root, ModalBlock.Full, button);
+            SceneUIAudioBinder.BindCreatedRoot(closeButton);
+            closeButton.onClick.AddListener(Close);
+            UIFocusUtility.SetModal(this, root, ModalBlock.Full, closeButton);
         }
 
         private void Update()
