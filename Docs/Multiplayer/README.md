@@ -163,7 +163,7 @@
 | `OnlineTurnCoordinator` (`ITurnAuthority`), `LeaseJournal`, `TurnLeaseRules` | аренда хода | S10b/S11a/S11b |
 | `MatchSnapshotApplier` | применение на месте | S12 |
 | `DecisionPayloads`, `RemoteDecisionChannel`, `DecisionArbiter` | решения | S13b |
-| `TurnFeedFilter`, `TurnFeedProducer`, `TurnFeedPresenter`, `FeedGhostRegistry` | лента | S14a/S14b |
+| `TurnFeedFilter`, `TurnFeedProducer`, `TurnFeedPresenter`, `FeedGhostRegistry`, `FeedQueue` | лента | S14a/S14b |
 | `EncounterSetupCodec`, `EncounterJournal`, `ChallengeMirror` | испытание по сети | S15b |
 | `BattleSetupCodec` | снимок участников боя | S17a |
 | `BattleNetSession`, `NetworkBattleInputSource`, `MirrorBattleDriver` | бой по сети | S17b |
@@ -185,6 +185,7 @@
 | `Setup/IMatchSceneReset` | S12 |
 | `UI/Popups/AaChoiceView`, `Map/IInitiativePurchase` (+ две реализации), `PlayerDecisionRouter.Decide` | S13a |
 | `Map/ArmyVisibility`, `Map/DepartureObservation` | S14a |
+| `GameTurnController.ShowOtherTurnActivity`, `MoveArrowMarker.ShowRoute`, `MatchPresentationCodec.RestoreAppearance` | S14b |
 | `Combat/ChallengeInput`, `Combat/SeededTokenRoller`, `BattleChallengeSession.Execute` | S15a |
 | `Combat/IChallengeInputSource` | S15b |
 | `Combat/BattleInput`, `Combat/IBattleInputSource`, `Combat/BattleFlowDriver`, `BattleEngine.Execute` | S16 |
