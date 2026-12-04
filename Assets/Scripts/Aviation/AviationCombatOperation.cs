@@ -26,7 +26,8 @@ namespace Game.Aviation
     public sealed class AviationCombatOperation
     {
         public event Action<ArmyData> StrikeCompleted;
-        // Every completed air strike, presented or headless, with the hex it hit (the online turn feed, S14a).
+        // Every completed air strike with an ordinary (non-explosive) attack, presented or headless, with the hex it hit
+        // (the online turn feed, S14a). A blast reports itself (ExplosionAttack.Exploded).
         public static event Action<ArmyData, HexCoord> AnyStrikeCompleted;
         public abstract class Request { }
         public sealed class AaDecisionRequest : Request
@@ -219,6 +220,7 @@ namespace Game.Aviation
             if (targets.Count == 0 && !CanExplosionStrikeAt(airArmy, hex)) yield break;
             result = result ?? new AviationCombatResult();
             result.DefenderCountBefore = targets.Sum(a => a.Members.Count);
+            bool ordinaryAttack = false;
             // One strike pass at a hex is one fight for UnitCombatRecord.BattlesSurvived.
             var engagement = new CombatEngagement();
             try
@@ -257,6 +259,7 @@ namespace Game.Aviation
                         engagement.Add(target, targetArmy);
                         var application = BattleEngine.ResolveStandaloneAttack(aircraft, target, challenge.Roll,
                             _magnitudes, null, hero);
+                        ordinaryAttack = true;
                         if (result != null)
                         {
                             result.Attacked = true;
@@ -278,7 +281,7 @@ namespace Game.Aviation
             if (result.Attacked)
             {
                 StrikeCompleted?.Invoke(airArmy);
-                AnyStrikeCompleted?.Invoke(airArmy, hex);
+                if (ordinaryAttack) VisionSystem.PublishAfterMutation(AnyStrikeCompleted, airArmy, hex);
             }
         }
 

@@ -251,6 +251,34 @@ namespace Game.EditorTests
             Assert.That(missile.HitPointsCurrent, Is.Zero);
             Assert.That(wing.Members, Is.Empty);
         }
+        // S14a: the static strike events of the turn feed — an ordinary air attack is one air strike, a blast from an
+        // aircraft is one blast (never both for the same strike).
+        [TestCase(false, 1, 0)]
+        [TestCase(true, 0, 1)]
+        public void StrikeEventsReportAnAirStrikeOrABlastOnce(bool explosive, int airStrikes, int blasts)
+        {
+            var owner = new PlayerSetupData { IsHuman = true }; var foe = new PlayerSetupData();
+            var plane = Body(owner, true);
+            if (explosive) plane.Abilities.Add(UnitAbilities.Explosion3);
+            var wing = Army(owner, plane); Army(foe, Body(foe, hp: 20));
+            int strikes = 0, explosions = 0;
+            void OnStrike(ArmyData army, HexCoord hex) { strikes++; Assert.That(hex, Is.EqualTo(_hex)); }
+            void OnBlast(ExplosionAttack blast) => explosions++;
+            AviationCombatOperation.AnyStrikeCompleted += OnStrike;
+            ExplosionAttack.Exploded += OnBlast;
+            try
+            {
+                AviationCombatHeadlessAdapter.Run(new AviationCombatOperation(new Random(1), Hits)
+                    .ResolveAirStrikeAtCurrentHex(wing, _hex, AirStrikePolicy.Standard));
+            }
+            finally
+            {
+                AviationCombatOperation.AnyStrikeCompleted -= OnStrike;
+                ExplosionAttack.Exploded -= OnBlast;
+            }
+            Assert.That(strikes, Is.EqualTo(airStrikes));
+            Assert.That(explosions, Is.EqualTo(blasts));
+        }
         [Test] public void PresenterWithoutPopupsExecutesAcceptedAaInsteadOfDroppingShot()
         {
             var scenario = Reaction();

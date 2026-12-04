@@ -259,6 +259,7 @@ namespace Game.Multiplayer
         public void OnHumanTurnStarting(PlayerSetupData player)
         {
             if (disposed || host == null || player == null || !player.IsHuman) return;
+            feed.Stop();   // the previous turn's last events go out before the canon that already holds them
             bool remote = player.Control == PlayerControl.RemoteHuman;
             try
             {
