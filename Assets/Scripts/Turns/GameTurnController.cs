@@ -1243,13 +1243,19 @@ namespace Game.Turns
         {
             if (_gameOver || CurrentPlayer == null || CurrentPlayer.IsHuman)
                 return;
-            string phrase = Game.Ai.AiActivityFeed.Phrase(activity);
-            if (phrase == _otherTurnActivity)
+            ShowOtherTurnActivity(CurrentPlayer, Game.Ai.AiActivityFeed.Phrase(activity));
+        }
+
+        // The phrase under "Current turn: <player>": the local AI's (above) and, online, the one the turn feed brings
+        // from another machine (TurnFeedPresenter, S14b).
+        internal void ShowOtherTurnActivity(PlayerSetupData player, string phrase)
+        {
+            if (_gameOver || phrase == _otherTurnActivity)
                 return;
             _otherTurnActivity = phrase;
             // Never over a hint or a human confirmation; a suspended banner picks it up on reshow.
             if (popupPanel != null && popupPanel.IsOtherTurnShowing)
-                popupPanel.ShowForOther(CurrentPlayer, _otherTurnActivity);
+                popupPanel.ShowForOther(player, _otherTurnActivity);
         }
 
         private void ShowNextAviationMessage()
