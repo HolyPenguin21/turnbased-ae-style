@@ -600,15 +600,10 @@ namespace Game.Map
 
         private HexCoord? RaycastHex(Ray ray)
         {
-            // The map is flat at Y=0 (see GameConfig's own "every scene element sits flat at
-            // Y=0" comment) — a math plane intersection instead of Physics.Raycast against a
-            // baked Ground collider, so hex-picking can't silently break if that collider's
-            // ever missing/disabled/not regenerated (see CitadelSetupController.Update's
-            // identical intersection for the citadel-placement step).
-            if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float enter))
+            if (!MapGround.TryHit(ray, out Vector3 ground))
                 return null;
 
-            HexCoord coord = map.WorldToHex(ray.GetPoint(enter));
+            HexCoord coord = map.WorldToHex(ground);
             return map.TryGetTerrainAt(coord, out _) ? coord : (HexCoord?)null;
         }
 

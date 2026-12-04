@@ -309,17 +309,7 @@ namespace Game.Cameras
         // False on a screen point whose ray is parallel to that plane (e.g. genuinely edge-on),
         // which can't happen at this camera's fixed downward angle but is checked anyway since
         // Plane.Raycast itself can fail.
-        private bool TryGetGroundPoint(Vector2 screenPos, out Vector3 groundPoint)
-        {
-            groundPoint = Vector3.zero;
-            if (_camera == null)
-                return false;
-            Ray ray = _camera.ScreenPointToRay(screenPos);
-            var groundPlane = new Plane(Vector3.up, Vector3.zero);
-            if (!groundPlane.Raycast(ray, out float enter))
-                return false;
-            groundPoint = ray.GetPoint(enter);
-            return true;
-        }
+        private bool TryGetGroundPoint(Vector2 screenPos, out Vector3 groundPoint) =>
+            Game.Map.MapGround.TryHit(_camera, screenPos, out groundPoint);
     }
 }

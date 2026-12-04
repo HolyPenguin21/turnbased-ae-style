@@ -135,15 +135,7 @@ namespace Game.Map
         private void ShowPathArrow(HexPath path, ArmyData army)
         {
             if (_pathArrow == null)
-            {
-                var arrowObject = new GameObject("MoveArrow");
-                arrowObject.transform.SetParent(transform, false);
-                _pathArrow = arrowObject.AddComponent<MoveArrowMarker>();
-                // AddComponent runs Awake() synchronously, before there's any chance to hand
-                // over gameConfig — Initialize is the actual place MoveArrowMarker pulls its
-                // tunables (MoveArrowStyle) from.
-                _pathArrow.Initialize(gameConfig);
-            }
+                _pathArrow = MoveArrowMarker.Create(transform, "MoveArrow", gameConfig);
 
             // No longer the mover's own player colour — technical green for a plain move,
             // technical red for a path that ends in enemy contact (see Game.Combat.
@@ -185,14 +177,7 @@ namespace Game.Map
             if (moveCost > army.CurrentMovement)
                 color = gameConfig.moveArrowUnreachableColor;
 
-            var points = new List<Vector3>(path.Hexes.Count);
-            foreach (HexCoord hex in path.Hexes)
-                points.Add(map.HexToWorld(hex));
-            // Tail starts halfway between the origin hex's center and its exit edge rather than
-            // on the center itself (owner's spec) — the shared edge's midpoint is the midpoint of
-            // the two neighbouring centers, so halfway to it is a quarter of the first step.
-            if (points.Count >= 2)
-                points[0] = Vector3.Lerp(points[0], points[1], 0.25f);
+            List<Vector3> points = MoveArrowMarker.RoutePoints(map, path.Hexes);
             int apCost = army.PendingActivationApCost;
             int energyCost = army.PendingActivationEnergyCost;
             _pathArrow.Show(points, moveCost, apCost, energyCost, color);

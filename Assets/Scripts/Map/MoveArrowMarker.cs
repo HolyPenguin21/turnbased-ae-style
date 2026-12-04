@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Core;
+using Game.HexGrid;
 using Game.Styles;
 using TMPro;
 using UnityEngine;
@@ -34,7 +35,7 @@ namespace Game.Map
     {
         // Tunables live in GameConfig.moveArrowStyle (see MoveArrowStyle) rather than
         // [SerializeField]s here, since this component is always created purely from code
-        // (HexSelectionController.ShowPathArrow's AddComponent<MoveArrowMarker>()) and never has
+        // (Create: HexSelectionController.ShowPathArrow, TurnFeedPresenter) and never has
         // its own Inspector instance. Defaults to a fresh MoveArrowStyle so it still works if
         // Initialize is skipped or called with a null config.
         private MoveArrowStyle _style = new MoveArrowStyle();
@@ -68,6 +69,31 @@ namespace Game.Map
         // Every Mesh/Material this marker created at runtime — none of them is a scene object,
         // so destroying the GameObject alone does not free them.
         private readonly List<Object> _ownedObjects = new List<Object>();
+
+        // A new arrow under parent with GameConfig's tunables: AddComponent runs Awake() synchronously, before there's any
+        // chance to hand over the config — Initialize is the actual place the tunables (MoveArrowStyle) are pulled from.
+        public static MoveArrowMarker Create(Transform parent, string name, IMoveArrowStyle config)
+        {
+            var arrowObject = new GameObject(name);
+            arrowObject.transform.SetParent(parent, false);
+            var arrow = arrowObject.AddComponent<MoveArrowMarker>();
+            arrow.Initialize(config);
+            return arrow;
+        }
+
+        // The arrow's points for a route of hexes (the start hex included): the hex centres, with the tail starting
+        // halfway between the origin hex's centre and its exit edge rather than on the centre itself (owner's spec) — the
+        // shared edge's midpoint is the midpoint of the two neighbouring centres, so halfway to it is a quarter of the
+        // first step.
+        public static List<Vector3> RoutePoints(HexMap map, IReadOnlyList<HexCoord> hexes)
+        {
+            var points = new List<Vector3>(hexes.Count);
+            foreach (HexCoord hex in hexes)
+                points.Add(map.HexToWorld(hex));
+            if (points.Count >= 2)
+                points[0] = Vector3.Lerp(points[0], points[1], 0.25f);
+            return points;
+        }
 
         private void Awake()
         {

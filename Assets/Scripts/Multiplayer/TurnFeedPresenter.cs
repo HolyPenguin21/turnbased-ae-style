@@ -211,14 +211,10 @@ namespace Game.Multiplayer
         private void Highlight(FeedEventDto e)
         {
             if (!TryHex(e, 0, out HexCoord hex)) return;
-            var highlightObject = new GameObject("Feed Building Highlight");
-            highlightObject.transform.SetParent(Root, false);
-            var highlight = highlightObject.AddComponent<HexShaderHighlight>();
-            highlight.ApplyStyle(HexShaderHighlight.FixedMapSelectionStyle);
-            highlight.SetColor(Game.Styles.TechnicalColors.HexSelection);
+            HexShaderHighlight highlight = HexShaderHighlight.CreateSelectionMarker(Root, "Feed Building Highlight");
             highlight.ShowAt(Map.HexToWorld(hex), Map.OuterRadius);
-            highlights.Add(highlightObject);
-            StartCoroutine(RemoveAfter(highlightObject, HighlightSeconds));
+            highlights.Add(highlight.gameObject);
+            StartCoroutine(RemoveAfter(highlight.gameObject, HighlightSeconds));
         }
 
         private IEnumerator RemoveAfter(GameObject item, float seconds)
@@ -326,15 +322,8 @@ namespace Game.Multiplayer
             return has;
         }
 
-        private MoveArrowMarker Arrow(ref MoveArrowMarker arrow, string name)
-        {
-            if (arrow != null) return arrow;
-            var arrowObject = new GameObject(name);
-            arrowObject.transform.SetParent(Root, false);
-            arrow = arrowObject.AddComponent<MoveArrowMarker>();
-            arrow.Initialize(Config);
-            return arrow;
-        }
+        private MoveArrowMarker Arrow(ref MoveArrowMarker arrow, string name) =>
+            arrow != null ? arrow : arrow = MoveArrowMarker.Create(Root, name, Config);
 
         // Where the line from the screen's centre through a seen point leaves the screen, on the ground (the point itself
         // when there is no camera).
@@ -349,9 +338,7 @@ namespace Game.Multiplayer
             float reach = Mathf.Min(
                 Mathf.Abs(direction.x) > 1e-4f ? centre.x / Mathf.Abs(direction.x) : float.MaxValue,
                 Mathf.Abs(direction.y) > 1e-4f ? centre.y / Mathf.Abs(direction.y) : float.MaxValue);
-            Ray ray = camera.ScreenPointToRay(centre + direction * reach);
-            var ground = new Plane(Vector3.up, seen);
-            return ground.Raycast(ray, out float distance) ? ray.GetPoint(distance) : seen;
+            return MapGround.TryHit(camera, centre + direction * reach, out Vector3 edge) ? edge : seen;
         }
     }
 }
