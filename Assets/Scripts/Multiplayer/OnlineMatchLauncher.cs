@@ -222,14 +222,8 @@ namespace Game.Multiplayer
             return dtos;
         }
 
-        // The host's own peer is the roster's seat 0 (MultiplayerServices.StartHost); a client's comes from Welcome.
-        private static NetPeerId LocalPeer()
-        {
-            HostSession host = MultiplayerServices.Host;
-            if (host != null)
-                foreach (SessionMember member in host.Roster.Members)
-                    if (member.SlotIndex == 0) return member.Peer;
-            return MultiplayerServices.Client?.LocalPeer ?? NetPeerId.None;
-        }
+        // The host's own peer (HostSession.HostPeer); a client's comes from Welcome.
+        private static NetPeerId LocalPeer() =>
+            MultiplayerServices.Host?.HostPeer ?? MultiplayerServices.Client?.LocalPeer ?? NetPeerId.None;
     }
 }
