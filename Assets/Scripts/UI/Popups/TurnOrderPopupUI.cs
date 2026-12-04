@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Game.Core;
 using Game.Economy;
 using Game.Map;
+using Game.Multiplayer;
 using Game.Players;
 using Game.Turns;
 using UnityEngine;
@@ -39,9 +40,17 @@ namespace Game.UI
         private PlayerSetupData _buyer;
         // Hotseat: humans buy one after another (curtain -> panel -> Continue), then one roll.
         private bool _hotseatBuying;
+        // Online host (S13b): the remote humans' purchases still open on their machines; the roll waits for all of them.
+        private int _remoteBuying;
+        // Online owner (S13b): this popup shows only the purchase the host asked of this machine's player.
+        private bool _remotePurchase;
         // The purchases of the current Show: cancelled by the next Show, by Hide and by a new match.
         private MatchDecision _purchases;
         private Action<List<PlayerSetupData>> _onResolved;
+        // A message to a player (GameTurnController.NotifyPlayer): shown now, or queued for that player's turn.
+        private Action<PlayerSetupData, string> _notify;
+
+        public const string PurchaseRejectedText = "Initiative purchase was rejected";
 
         private void Awake()
         {
@@ -76,16 +85,21 @@ namespace Game.UI
                 continueButton.onClick.Invoke();
         }
 
-        public void Show(List<PlayerSetupData> players, Action<List<PlayerSetupData>> onResolved)
+        // notify: a message to a player (the host's rejected remote purchase, S13b); null = none.
+        public void Show(List<PlayerSetupData> players, Action<List<PlayerSetupData>> onResolved,
+            Action<PlayerSetupData, string> notify = null)
         {
             // Stops a still-pending auto-Roll/auto-Continue coroutine from a PREVIOUS Show() on
             // this same (reused) popup instance from firing against the fresh turn set up below.
             StopAllCoroutines();
             _purchases?.Cancel();
             _purchases = new MatchDecision();
+            _remoteBuying = 0;
+            _remotePurchase = false;
 
             _players = players;
             _onResolved = onResolved;
+            _notify = notify;
             _pendingOrder = null;
 
             ClearRows();
@@ -116,7 +130,93 @@ namespace Game.UI
             if (continueButton != null)
                 continueButton.gameObject.SetActive(false);
 
+            // Online host: every remote human buys at the same time on their own machine (S13b).
+            var remoteBuyers = players.FindAll(p => p != null && p.Control == PlayerControl.RemoteHuman && !p.IsEliminated);
+            if (remoteBuyers.Count > 0)
+            {
+                if (rollButton != null) rollButton.gameObject.SetActive(false);
+                _remoteBuying = remoteBuyers.Count;
+                foreach (PlayerSetupData buyer in remoteBuyers)
+                    StartCoroutine(RemotePurchase(buyer, _purchases));
+                return;
+            }
+
             ShowRollButton();
+        }
+
+        // One remote human's purchase (PlayerDecisionRouter.Decide, Remote route): their machine gets a draft of the
+        // stock this world holds now and answers with the contributions made, which are applied here one by one. A
+        // timeout buys nothing (the AI policy of a human: no purchase). The roll shows once the last one is closed.
+        private IEnumerator RemotePurchase(PlayerSetupData buyer, MatchDecision purchases)
+        {
+            PlayerRoot root = PlayerRootRegistry.FindFor(buyer);
+            if (root != null)
+                yield return PlayerDecisionRouter.Decide<IReadOnlyList<ResourceType>>(buyer,
+                $"Initiative purchase: {buyer.Nickname}", DecisionKind.InitiativePurchase,
+                remotePayload: () => DecisionPayloads.EncodeInitiative(DecisionPayloads.InitiativeDraftOf(root)),
+                presentLocally: done => ShowBuyPanelAndWaitContinue(buyer, purchases, done),
+                aiChoice: () => Array.Empty<ResourceType>(), decodeRemote: DecisionPayloads.DecodeContributions,
+                onChoice: contributions => ApplyRemoteContributions(buyer, root, contributions),
+                cancelled: () => !purchases.IsPending);
+            if (!purchases.IsPending) yield break;
+            if (--_remoteBuying == 0) ShowRollButton();
+        }
+
+        private void ApplyRemoteContributions(PlayerSetupData buyer, PlayerRoot root, IReadOnlyList<ResourceType> contributions)
+        {
+            if (!ApplyContributions(root, contributions))
+            {
+                Debug.LogWarning($"[Initiative] {buyer.Nickname}'s purchase was rejected: {contributions.Count} contribution(s) do not fit their stock");
+                _notify?.Invoke(buyer, PurchaseRejectedText);
+            }
+            if (_rowByPlayer.TryGetValue(buyer, out TokenRowUI row))
+                row.SetPlayer(buyer, TurnOrderResolver.TokenCountFor(buyer));
+        }
+
+        // The contributions in order, each through PlayerRoot's own purchase; the first that does not go through
+        // refunds the ones already made, last first, and the whole choice is rejected (Protocol.md §3.5).
+        internal static bool ApplyContributions(PlayerRoot root, IReadOnlyList<ResourceType> contributions)
+        {
+            if (root == null) return false;
+            if (contributions == null) return true;
+            for (int i = 0; i < contributions.Count; i++)
+            {
+                if (root.PurchaseInitiativeToken(contributions[i])) continue;
+                for (int j = i - 1; j >= 0; j--) root.RefundLastInitiativeToken(contributions[j]);
+                return false;
+            }
+            return true;
+        }
+
+        // Online owner (S13b): the purchase the host asked of this machine's player, on a draft of the host's stock
+        // (DraftInitiativePurchase) — the panel and Continue only, no rows and no roll. Continue gives the contributions
+        // made; HideRemotePurchase (the host closed the decision) or Hide closes it without an answer.
+        public void ShowRemotePurchase(IInitiativePurchase draft, Action<IReadOnlyList<ResourceType>> done)
+        {
+            Hide();
+            _remotePurchase = true;
+            MatchDecision decision = _purchases = new MatchDecision();
+            if (panelRoot != null)
+            {
+                panelRoot.SetActive(true);
+                UIFocusUtility.SetModal(this, panelRoot, ModalBlock.Decision);
+            }
+            if (rollButton != null) rollButton.gameObject.SetActive(false);
+            ShowPurchase(null, draft);
+            if (continueButton == null) return;
+            ShowContinueButton(() =>
+            {
+                if (!decision.TryComplete()) return;
+                IReadOnlyList<ResourceType> contributions = draft != null
+                    ? new List<ResourceType>(draft.SessionContributions) : (IReadOnlyList<ResourceType>)Array.Empty<ResourceType>();
+                Hide();
+                done?.Invoke(contributions);
+            });
+        }
+
+        public void HideRemotePurchase()
+        {
+            if (_remotePurchase) Hide();
         }
 
         // Roll is pressed by the player (or auto-pressed after a delay when the toggle is on).
@@ -166,15 +266,25 @@ namespace Game.UI
         // The purchase shown (null: the panel hides and keeps nothing).
         private IInitiativePurchase ShowBuyPanelFor(PlayerSetupData human)
         {
-            _buyer = human;
             if (buyPanel == null)
+            {
+                _buyer = human;
                 return null;
-            buyPanel.TokenCountChanged -= OnBuyPanelTokenCountChanged;
-            buyPanel.TokenCountChanged += OnBuyPanelTokenCountChanged;
+            }
             PlayerRoot root = human != null && human.IsHuman ? PlayerRootRegistry.FindFor(human) : null;
             IInitiativePurchase purchase = root != null ? new PlayerRootInitiativePurchase(root) : null;
-            buyPanel.Show(purchase);
+            ShowPurchase(human, purchase);
             return purchase;
+        }
+
+        private void ShowPurchase(PlayerSetupData human, IInitiativePurchase purchase)
+        {
+            _buyer = human;
+            if (buyPanel == null)
+                return;
+            buyPanel.TokenCountChanged -= OnBuyPanelTokenCountChanged;
+            buyPanel.TokenCountChanged += OnBuyPanelTokenCountChanged;
+            buyPanel.Show(purchase);
         }
 
         // Hotseat: every local human takes the screen and buys in turn; the shared roll starts
@@ -192,8 +302,8 @@ namespace Game.UI
                     $"Initiative purchase: {buyer.Nickname}", DecisionKind.InitiativePurchase, remotePayload: null,
                     presentLocally: done => ShowBuyPanelAndWaitContinue(buyer, purchases, done),
                     aiChoice: () => Array.Empty<ResourceType>(), decodeRemote: null,
-                    // A local buyer spent through the panel already (PlayerRootInitiativePurchase); S13b
-                    // applies a remote buyer's contributions here.
+                    // A local buyer spent through the panel already (PlayerRootInitiativePurchase); a remote
+                    // buyer's contributions are applied by RemotePurchase.
                     onChoice: contributions => { },
                     cancelled: () => !purchases.IsPending, returnScreen: false);
                 if (!purchases.IsPending) yield break;
@@ -226,7 +336,10 @@ namespace Game.UI
             _purchases?.Cancel();
             _purchases = null;
             _hotseatBuying = false;
+            _remoteBuying = 0;
+            _remotePurchase = false;
             _onResolved = null;
+            _notify = null;
             _pendingOrder = null;
             _players = null;
             ShowBuyPanelFor(null);
@@ -249,7 +362,8 @@ namespace Game.UI
 
         private void RollAll()
         {
-            if (_hotseatBuying || (rollButton != null && !rollButton.gameObject.activeSelf))
+            if (_hotseatBuying || _remoteBuying > 0 || _remotePurchase
+                || (rollButton != null && !rollButton.gameObject.activeSelf))
                 return;
             if (buyPanel != null)
                 buyPanel.Lock();

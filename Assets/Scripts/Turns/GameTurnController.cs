@@ -832,7 +832,7 @@ namespace Game.Turns
             {
                 if (resolved || _gameOver || Phase!=StrategicTurnPhase.AwaitingOrder || !GameSession.IsCurrent(generation)) return;
                 resolved = true; OnTurnOrderResolved(order);
-            });
+            }, NotifyPlayer);
         }
 
         // The physical allocation is owned by IncomeProjection; this turn controller only

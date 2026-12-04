@@ -30,12 +30,14 @@ namespace Game.Multiplayer
         // (UseTurnCoordinator), End disposes it. Applying canons keeps it.
         public static OnlineTurnCoordinator TurnCoordinator { get; private set; }
 
-        // The match's coordinator becomes its turn authority too: the one place both are set (End clears both).
+        // The match's coordinator becomes its turn authority and its decision channel too: the one place they are set
+        // (End clears them).
         public static void UseTurnCoordinator(OnlineTurnCoordinator coordinator)
         {
             if (coordinator == null) throw new ArgumentNullException(nameof(coordinator));
             TurnCoordinator = coordinator;
             TurnAuthoritySlot.Set(coordinator);
+            PlayerDecisionRouter.Remote = coordinator.Decisions;
         }
 
         public static NetPeerId PeerOf(PlayerSetupData player) => PeerOf(player?.PlayerId);
@@ -44,11 +46,14 @@ namespace Game.Multiplayer
         public static NetPeerId PeerOf(string playerId) =>
             playerId != null && peersByPlayer.TryGetValue(playerId, out NetPeerId peer) ? peer : NetPeerId.None;
 
-        public static PlayerSetupData PlayerOf(NetPeerId peer)
+        public static PlayerSetupData PlayerOf(NetPeerId peer) => FindPlayer(PlayerIdOf(peer));
+
+        // The player a connection drives, by id only (no player object of the world needed).
+        public static string PlayerIdOf(NetPeerId peer)
         {
             if (!peer.IsValid) return null;
             foreach (KeyValuePair<string, NetPeerId> pair in peersByPlayer)
-                if (pair.Value == peer) return FindPlayer(pair.Key);
+                if (pair.Value == peer) return pair.Key;
             return null;
         }
 
@@ -74,6 +79,7 @@ namespace Game.Multiplayer
             finally
             {
                 TurnAuthoritySlot.Clear();
+                PlayerDecisionRouter.Remote = null;
                 MatchSnapshotService.ResetSession();
                 peersByPlayer.Clear();
                 IsOnline = false;

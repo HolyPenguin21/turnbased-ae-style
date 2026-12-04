@@ -127,16 +127,18 @@ namespace Game.Aviation
                 {
                     lifetime.AaDecision = aa;
                     // The AA owner decides, and it is never their own turn here: an AI owner by its policy,
-                    // a hotseat human behind the curtain and back (PlayerDecisionRouter.Decide). A remote
-                    // human follows the AI policy until it can be asked over the network (S13b). Without a
-                    // popup in the scene the policy decides for everyone.
+                    // a hotseat human behind the curtain and back, a remote human on their own machine
+                    // (PlayerDecisionRouter.Decide; the host closes it, a timeout takes the policy, S13b).
+                    // Without a popup in the scene the policy decides for everyone.
                     if (aaChoicePopup != null)
                     {
                         PlayerSetupData owner = aa.Reaction.AaOwner;
                         yield return PlayerDecisionRouter.Decide<bool>(owner, $"Anti-air decision for {owner?.Nickname}",
-                            DecisionKind.AntiAirFire, remotePayload: null,
+                            DecisionKind.AntiAirFire,
+                            remotePayload: () => AaChoiceView.From(aa.Reaction.AaUnit, aa.Reaction.AirArmy) is AaChoiceView view
+                                ? Game.Multiplayer.DecisionPayloads.EncodeAa(view) : null,
                             presentLocally: done => ShowAaPopup(aa, done, lifetime),
-                            aiChoice: () => aa.SuggestedFire, decodeRemote: null,
+                            aiChoice: () => aa.SuggestedFire, decodeRemote: Game.Multiplayer.DecisionPayloads.DecodeBool,
                             onChoice: aa.Complete, cancelled: () => lifetime.IsCancelled);
                         if (!aa.IsCompleted) { lifetime.Cancel(); yield break; }
                     }

@@ -1,0 +1,336 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Game.Core;
+using Game.Map;
+using Game.Net;
+using Game.Players;
+using Game.Turns;
+using Game.UI;
+using UnityEngine;
+
+namespace Game.Multiplayer
+{
+    // How the owner of a decision is shown it (the scene's popups; tests record). Show: false — it cannot be shown here
+    // (no popup in the scene); the host then closes the decision by its timeout.
+    internal interface IDecisionOwnerView
+    {
+        bool Show(DecisionRequest request, Action<byte[]> answer);
+        void Close(DecisionRequest request);
+    }
+
+    // The scene's popups: the AA choice (AaChoicePopupUI) and the initiative purchase on a draft (TurnOrderPopupUI).
+    internal sealed class SceneDecisionOwnerView : IDecisionOwnerView
+    {
+        public bool Show(DecisionRequest request, Action<byte[]> answer)
+        {
+            switch (request.Kind)
+            {
+                case Game.Net.DecisionKind.AntiAirFire:
+                {
+                    AaChoicePopupUI popup = Find<AaChoicePopupUI>();
+                    if (popup == null) return false;
+                    popup.Show(DecisionPayloads.DecodeAa(request.Payload),
+                        onAttack: () => answer(DecisionPayloads.EncodeBool(true)),
+                        onSkip: () => answer(DecisionPayloads.EncodeBool(false)));
+                    return popup.IsShowing;
+                }
+                case Game.Net.DecisionKind.InitiativePurchase:
+                {
+                    TurnOrderPopupUI popup = Find<TurnOrderPopupUI>();
+                    if (popup == null) return false;
+                    DecisionPayloads.DraftState draft = DecisionPayloads.DecodeInitiative(request.Payload);
+                    popup.ShowRemotePurchase(new DraftInitiativePurchase(draft.Stock, draft.Existing),
+                        contributions => answer(DecisionPayloads.EncodeContributions(contributions)));
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        }
+
+        public void Close(DecisionRequest request)
+        {
+            switch (request.Kind)
+            {
+                case Game.Net.DecisionKind.AntiAirFire: Find<AaChoicePopupUI>()?.Hide(); break;
+                case Game.Net.DecisionKind.InitiativePurchase: Find<TurnOrderPopupUI>()?.HideRemotePurchase(); break;
+            }
+        }
+
+        private static T Find<T>() where T : UnityEngine.Object =>
+            UnityEngine.Object.FindAnyObjectByType<T>(FindObjectsInactive.Include);
+    }
+
+    // The network side of PlayerDecisionRouter's Remote route (Protocol.md §3.5), one per online match: created with the
+    // turn coordinator, ticked and disposed by it (a session's subscriptions cannot be removed; after Dispose they idle).
+    // Requester (any machine): DecisionRequest to the host (the host's own straight into its arbiter), a waiting line,
+    // then only DecisionClosed with the same id ends the request; cancelled() sends DecisionCancelled and ends Cancelled.
+    // Owner (any machine): the request is shown in a modal popup, the choice goes back as DecisionResponse; a close the
+    // owner did not answer hides the popup without applying anything. Host: the arbiter (DecisionArbiter) checks, forwards
+    // and closes; until S18b a dropped owner's decisions close TimedOut at once (the AI policy decides).
+    public sealed class RemoteDecisionChannel : IRemoteDecisionChannel, IDisposable
+    {
+        public const string WaitingText = "Waiting for {0}'s decision… {1}:{2:00}";
+
+        private sealed class Pending
+        {
+            public string Id;
+            public Func<bool> Cancelled;
+            public string OwnerName;
+            public long DeadlineMs;
+            public bool Done;
+            public RemoteDecisionOutcome Outcome = RemoteDecisionOutcome.Cancelled;
+            public byte[] Payload;
+        }
+
+        private readonly HostSession host;      // null on a client
+        private readonly ClientSession client;  // null on the host
+        private readonly Func<long> clockMs;
+        private readonly Func<GameTurnController> turns;
+        private readonly IDecisionOwnerView ownerView;
+        private readonly DecisionArbiter arbiter;   // host only
+        private readonly Dictionary<string, Pending> pending = new Dictionary<string, Pending>(StringComparer.Ordinal);
+        private readonly List<DecisionRequest> ownerQueue = new List<DecisionRequest>();
+        private DecisionRequest shown;              // the owner's decision on screen
+        private bool waitShown;
+        private string waitText;
+        private bool disposed;
+
+        // hostContext: the host's round, phase and active lease (the coordinator's); turns: the scene's controller for
+        // the waiting line (null: no line).
+        internal RemoteDecisionChannel(HostSession host, ClientSession client, Func<long> clockMs,
+            Func<DecisionContextCheck> hostContext, Func<GameTurnController> turns, IDecisionOwnerView ownerView = null)
+        {
+            if ((host == null) == (client == null)) throw new ArgumentException("Exactly one session is required.");
+            this.host = host;
+            this.client = client;
+            this.clockMs = clockMs ?? throw new ArgumentNullException(nameof(clockMs));
+            this.turns = turns;
+            this.ownerView = ownerView ?? new SceneDecisionOwnerView();
+            if (host != null)
+            {
+                arbiter = new DecisionArbiter(clockMs, hostContext ?? throw new ArgumentNullException(nameof(hostContext)),
+                    NetMatchContext.PeerOf);
+                arbiter.Opened += Forward;
+                arbiter.Closed += Deliver;
+                host.Subscribe<DecisionRequest>((m, from) => { if (!disposed) arbiter.Open(m, from); });
+                host.Subscribe<DecisionResponse>((m, from) => { if (!disposed) arbiter.OnResponse(m, from); });
+                host.Subscribe<DecisionCancelled>((m, from) => { if (!disposed) arbiter.OnCancelled(m?.DecisionId, from); });
+                host.MemberLost += OnMemberLost;
+            }
+            else
+            {
+                client.Subscribe<DecisionRequest>((m, from) => { if (!disposed) OnOwnerRequest(m); });
+                client.Subscribe<DecisionClosed>((m, from) => { if (!disposed) OnClosed(m); });
+            }
+        }
+
+        public bool IsAvailable => !disposed && (host != null || client.State == ClientState.Connected);
+        internal DecisionArbiter Arbiter => arbiter;
+        internal bool IsDisposed => disposed;
+        internal DecisionRequest ShownToOwner => shown;
+
+        private NetPeerId LocalPeer => host != null ? host.HostPeer : client.LocalPeer;
+
+        public IEnumerator Request(Game.Core.DecisionKind kind, PlayerSetupData owner, DecisionContext context,
+            byte[] payload, float timeoutSeconds, Action<RemoteDecisionOutcome, byte[]> closed, Func<bool> cancelled)
+        {
+            if (closed == null) throw new ArgumentNullException(nameof(closed));
+            if (disposed || owner == null) { closed(RemoteDecisionOutcome.Cancelled, null); yield break; }
+            string id = Guid.NewGuid().ToString("N");
+            var p = new Pending
+            {
+                Id = id, Cancelled = cancelled, OwnerName = owner.Nickname,
+                DeadlineMs = clockMs() + (long)(timeoutSeconds * 1000f),
+            };
+            pending[id] = p;
+            var request = new DecisionRequest
+            {
+                DecisionId = id, Kind = DecisionPayloads.ToWire(kind), OwnerPlayerId = owner.PlayerId,
+                DeadlineUtcMs = p.DeadlineMs, Payload = payload,
+                Context = new DecisionContextDto { Round = context.Round, Phase = (byte)context.Phase, LeaseId = context.LeaseId },
+            };
+            Debug.Log("[MP] Decision " + id + " (" + kind + ") asked of " + owner.PlayerId);
+            try
+            {
+                if (host != null) arbiter.Open(request, LocalPeer);
+                else client.Send(request);
+                RefreshWait();
+                while (!p.Done && !disposed)
+                {
+                    if (WithdrawIfCancelled(p)) break;
+                    yield return null;
+                }
+            }
+            finally
+            {
+                pending.Remove(id);
+                RefreshWait();
+            }
+            closed(p.Done ? p.Outcome : RemoteDecisionOutcome.Cancelled, p.Done ? p.Payload : null);
+        }
+
+        // From the coordinator's Tick: the host's timeouts, the waiting line's countdown. A request whose coroutine was
+        // stopped from outside (StopAllCoroutines of its owner: no finally runs) is withdrawn here once cancelled() turns
+        // true, and a closed one is let go here.
+        public void Tick(long nowMs)
+        {
+            if (disposed) return;
+            arbiter?.Tick(nowMs);
+            foreach (Pending p in pending.Values.ToList())
+            {
+                WithdrawIfCancelled(p);
+                if (p.Done) pending.Remove(p.Id);
+            }
+            RefreshWait();
+        }
+
+        // The requester gave the decision up: the host closes it Cancelled; nothing is applied here.
+        private bool WithdrawIfCancelled(Pending p)
+        {
+            if (p.Done || p.Cancelled == null || !p.Cancelled()) return false;
+            p.Done = true;
+            p.Outcome = RemoteDecisionOutcome.Cancelled;
+            p.Payload = null;
+            if (host != null) arbiter.OnCancelled(p.Id, LocalPeer);
+            else client.Send(new DecisionCancelled { DecisionId = p.Id });
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            if (host != null) host.MemberLost -= OnMemberLost;
+            DecisionRequest onScreen = shown;
+            shown = null;
+            ownerQueue.Clear();
+            if (onScreen != null) ownerView.Close(onScreen);
+            // The open requests end Cancelled on their next step; the waiting line goes with the match.
+        }
+
+        // ---- Host: the arbiter's outputs ----
+
+        private void Forward(DecisionRequest r, NetPeerId requester, NetPeerId owner)
+        {
+            if (owner == LocalPeer) { OnOwnerRequest(r); return; }
+            SessionMember member = host.Roster.Find(owner);
+            if (member != null && member.State == MemberState.Connected && member.Connection.IsValid) host.SendTo(owner, r);
+            else arbiter.CloseAllFor(r.OwnerPlayerId, DecisionOutcome.TimedOut);   // until S18b: the AI decides at once
+        }
+
+        private void Deliver(DecisionClosed closed, NetPeerId requester, NetPeerId owner)
+        {
+            if (requester == LocalPeer || owner == LocalPeer) OnClosed(closed);
+            if (requester != LocalPeer) host.SendTo(requester, closed);
+            if (owner != LocalPeer && owner != requester) host.SendTo(owner, closed);
+        }
+
+        // Until S18b: a dropped owner is not waited for — the AI policy decides its open decisions now.
+        private void OnMemberLost(NetPeerId peer)
+        {
+            if (disposed) return;
+            string playerId = NetMatchContext.PlayerIdOf(peer);
+            if (playerId != null) arbiter.CloseAllFor(playerId, DecisionOutcome.TimedOut);
+        }
+
+        // ---- Both roles: the host's close ----
+
+        private void OnClosed(DecisionClosed m)
+        {
+            if (m == null || m.DecisionId == null) return;
+            if (pending.TryGetValue(m.DecisionId, out Pending p) && !p.Done)
+            {
+                p.Done = true;
+                p.Outcome = ToOutcome(m.Outcome);
+                p.Payload = m.Outcome == DecisionOutcome.Answered ? m.ChoicePayload : null;
+            }
+            ownerQueue.RemoveAll(r => r.DecisionId == m.DecisionId);
+            if (shown != null && shown.DecisionId == m.DecisionId)
+            {
+                DecisionRequest closed = shown;
+                shown = null;
+                ownerView.Close(closed);
+                ShowNextOwnerDecision();
+            }
+        }
+
+        private static RemoteDecisionOutcome ToOutcome(DecisionOutcome outcome)
+        {
+            switch (outcome)
+            {
+                case DecisionOutcome.Answered: return RemoteDecisionOutcome.Answered;
+                case DecisionOutcome.TimedOut: return RemoteDecisionOutcome.TimedOut;
+                case DecisionOutcome.OwnerReplacedByAi: return RemoteDecisionOutcome.OwnerReplacedByAi;
+                default: return RemoteDecisionOutcome.Cancelled;
+            }
+        }
+
+        // ---- Owner ----
+
+        private void OnOwnerRequest(DecisionRequest r)
+        {
+            if (r == null || r.DecisionId == null) return;
+            ownerQueue.Add(r);
+            ShowNextOwnerDecision();
+        }
+
+        // One decision on screen at a time, in the order they came.
+        private void ShowNextOwnerDecision()
+        {
+            while (shown == null && ownerQueue.Count > 0 && !disposed)
+            {
+                DecisionRequest r = ownerQueue[0];
+                ownerQueue.RemoveAt(0);
+                shown = r;
+                bool ok;
+                try { ok = ownerView.Show(r, payload => Answer(r, payload)); }
+                catch (Exception ex) { Debug.LogException(ex); ok = false; }
+                if (ok) return;
+                if (ReferenceEquals(shown, r)) shown = null;
+                Debug.LogWarning("[MP] Decision " + r.DecisionId + " cannot be shown here: the host decides by its timeout");
+            }
+        }
+
+        private void Answer(DecisionRequest r, byte[] payload)
+        {
+            if (disposed || !ReferenceEquals(shown, r)) return;
+            shown = null;
+            var response = new DecisionResponse { DecisionId = r.DecisionId, ChoicePayload = payload };
+            if (host != null) arbiter.OnResponse(response, LocalPeer);
+            else client.Send(response);
+            ShowNextOwnerDecision();
+        }
+
+        // ---- Requester: the waiting line ----
+
+        // "Waiting for <owner>'s decision… 0:45" under the current turn while requests of this machine are open (never
+        // over a decision of the popup itself, nor at the round start, which has no current turn to name); afterwards
+        // the turn's own picture comes back.
+        private void RefreshWait()
+        {
+            GameTurnController t = turns?.Invoke();
+            if (t == null) return;
+            if (disposed || !pending.Values.Any(p => !p.Done))
+            {
+                if (!waitShown) return;
+                waitShown = false;
+                waitText = null;
+                if (t.CurrentPlayer != null && !t.CurrentPlayer.IsLocalHuman) t.ShowOtherTurn(t.CurrentPlayer);
+                else t.HideConnectionNotice();
+                return;
+            }
+            if (t.CurrentPlayer == null) return;
+            long now = clockMs();
+            List<Pending> open = pending.Values.Where(p => !p.Done).ToList();
+            long remainingMs = open.Max(p => p.DeadlineMs) - now;
+            long seconds = Math.Max(0, (remainingMs + 999) / 1000);
+            string names = string.Join(", ", open.Select(p => p.OwnerName).Distinct());
+            string text = string.Format(WaitingText, names, seconds / 60, seconds % 60);
+            if (waitShown && text == waitText) return;
+            if (t.ShowConnectionNotice(text)) { waitShown = true; waitText = text; }
+        }
+    }
+}

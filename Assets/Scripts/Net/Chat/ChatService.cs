@@ -39,11 +39,9 @@ namespace Game.Net.Chat
             if (isHost)
             {
                 host = session as HostSession ?? throw new ArgumentException("The host chat needs a HostSession", nameof(session));
+                hostPeer = host.HostPeer;
                 foreach (SessionMember member in host.Roster.Members)
-                {
-                    if (member.SlotIndex == 0) hostPeer = member.Peer;
                     NameOf(member.Peer);
-                }
                 host.Subscribe<ChatSend>(OnChatSend);
                 host.MemberJoined += OnMemberJoined;
                 host.MemberLeft += OnMemberLeft;

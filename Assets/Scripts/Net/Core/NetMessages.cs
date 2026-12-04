@@ -33,6 +33,10 @@ namespace Game.Net
             codec.Register(NetMessageType.CanonRequest, CanonRequest.Read);
             codec.Register(NetMessageType.TurnStarted, TurnStarted.Read);
             codec.Register(NetMessageType.TurnAccepted, TurnAccepted.Read);
+            codec.Register(NetMessageType.DecisionRequest, DecisionRequest.Read);
+            codec.Register(NetMessageType.DecisionResponse, DecisionResponse.Read);
+            codec.Register(NetMessageType.DecisionCancelled, DecisionCancelled.Read);
+            codec.Register(NetMessageType.DecisionClosed, DecisionClosed.Read);
             codec.Register(NetMessageType.ChatSend, ChatSend.Read);
             codec.Register(NetMessageType.ChatBroadcast, ChatBroadcast.Read);
             codec.Register(NetMessageType.ChatHistory, ChatHistory.Read);

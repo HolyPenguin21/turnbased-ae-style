@@ -39,8 +39,7 @@ namespace Game.Multiplayer
             if (hosted != null)
             {
                 host = MultiplayerServices.Host ?? throw new InvalidOperationException("No host session.");
-                foreach (SessionMember member in host.Roster.Members)
-                    if (member.SlotIndex == 0) hostPeer = member.Peer;
+                hostPeer = host.HostPeer;
                 password = string.IsNullOrEmpty(hosted.Password) ? null : hosted.Password;
                 state = LobbyState.Create(LobbyController.SettingsOf(hosted));
                 LobbyRules.Join(state, hostPeer, host.Roster.Find(hostPeer)?.Name, hooks);

@@ -54,6 +54,8 @@ namespace Game.EditorTests
         }
         public bool OnRestoreFailed(Exception error) { Failures.Add(error); return TakesFailures; }
         public bool IsLeaseHolderClient => LeaseHolderClient;
+        public DecisionContext DecisionContext;              // CurrentDecisionContext as told (S13b)
+        public DecisionContext CurrentDecisionContext => DecisionContext;
         public void RequestAutoSubmit(bool final) => AutoSubmits.Add(final);
         public void OnPlayerEliminated(PlayerSetupData player) => Eliminated.Add(player);
         public void OnMatchFinished(PlayerSetupData winner) => Winners.Add(winner);

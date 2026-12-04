@@ -11,7 +11,7 @@ namespace Game.Core
         Immediate,
         // Another local human holds the screen: curtain to the owner, decide, curtain back.
         Handoff,
-        // A human at another machine decides (online). Until S13b Decide uses the AI policy for it.
+        // A human at another machine decides (online): asked over IRemoteDecisionChannel, the host closes it (S13b).
         Remote,
     }
 
@@ -58,6 +58,13 @@ namespace Game.Core
         // Network hook for Remote decisions, set by the bridge (S13b); null offline.
         public static IRemoteDecisionChannel Remote { get; set; }
 
+        // How long a connected owner has to answer before the host closes the decision TimedOut (Protocol.md §3.9).
+        public const float RemoteTimeoutSeconds = 60f;
+
+        // The requester's round, phase and lease, from the match's turn authority (online only).
+        private static DecisionContext CurrentContext() =>
+            Game.Turns.TurnAuthoritySlot.Current?.CurrentDecisionContext ?? default;
+
         // Coroutine helper: take the screen for `owner` when the route says so (Handoff only; an
         // Immediate, Ai or Remote route does nothing). `returnTo` receives the player to give the
         // screen back to afterwards (null = nothing to return).
@@ -82,8 +89,10 @@ namespace Game.Core
         // `presentLocally` shows the decision on this screen and ends when its callback is given the choice or the
         // decision is cancelled. `returnScreen` false keeps the screen with the owner after a hotseat curtain (a
         // series of decisions whose next step curtains the screen itself, e.g. the initiative purchases).
-        // `kind`, `remotePayload` and `decodeRemote` are the network side; until S13b a remote owner gets the AI
-        // policy (temporary since S05), and the call sites pass null for both delegates.
+        // `kind`, `remotePayload` and `decodeRemote` are the network side (S13b): a remote owner is asked through
+        // `Remote`, and only the host's close counts — Answered gives the owner's choice, TimedOut and OwnerReplacedByAi
+        // the AI policy, Cancelled nothing. Without a channel (offline) or without a payload (none to send, or nothing to
+        // show the owner) the AI policy decides; so does an answer that cannot be read.
         public static System.Collections.IEnumerator Decide<TChoice>(
             PlayerSetupData owner, string handoffReason,
             DecisionKind kind,
@@ -99,9 +108,42 @@ namespace Game.Core
             switch (Route(owner))
             {
                 case DecisionRoute.Ai:
-                case DecisionRoute.Remote:
                     onChoice(aiChoice());
                     yield break;
+                case DecisionRoute.Remote:
+                {
+                    IRemoteDecisionChannel remote = Remote;
+                    byte[] payload = remote != null && remote.IsAvailable && decodeRemote != null ? remotePayload?.Invoke() : null;
+                    if (payload == null)
+                    {
+                        onChoice(aiChoice());
+                        yield break;
+                    }
+                    RemoteDecisionOutcome outcome = RemoteDecisionOutcome.Cancelled; byte[] answer = null;
+                    yield return remote.Request(kind, owner, CurrentContext(), payload, RemoteTimeoutSeconds,
+                        (o, b) => { outcome = o; answer = b; }, cancelled);
+                    if (cancelled()) yield break;
+                    switch (outcome)
+                    {
+                        case RemoteDecisionOutcome.Answered:
+                        {
+                            TChoice choice;
+                            try { choice = decodeRemote(answer); }
+                            catch (Exception ex)
+                            {
+                                // A malformed answer is no answer: the AI policy decides, as after a timeout.
+                                UnityEngine.Debug.LogWarning("[MP] Remote decision answer unreadable: " + ex.Message);
+                                choice = aiChoice();
+                            }
+                            onChoice(choice);
+                            break;
+                        }
+                        case RemoteDecisionOutcome.TimedOut:
+                        case RemoteDecisionOutcome.OwnerReplacedByAi: onChoice(aiChoice()); break;
+                        case RemoteDecisionOutcome.Cancelled: break;   // no game action
+                    }
+                    yield break;
+                }
                 case DecisionRoute.Immediate:
                 {
                     bool done = false; TChoice choice = default;

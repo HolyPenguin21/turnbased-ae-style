@@ -11,8 +11,27 @@
 ## 1. Прочитать перед началом
 `Protocol.md` §3.5 (контекст, таблица исходов, жизненный цикл), §3.9 (единая политика отсутствующего); `Messages.md` §3.5;
 результат S13a (`Decide` с `returnScreen`, `AaChoiceView`, `IInitiativePurchase`; `DecisionKind` объявлен один раз в `Game.Core`
-(`Core/PlayerDecisionRouter.cs`) — байтовый `DecisionKind` из `Messages.md` только форма в сообщении, мост переводит одно в другое); `Turns/GameTurnController.cs:690–720` (раунд: `PrepareRound`,
+(`Core/PlayerDecisionRouter.cs`) — байтовый `DecisionKind` из `Messages.md` только форма в сообщении, мост переводит одно в другое); `Turns/GameTurnController.cs:812–835` (раунд: `PrepareRound`,
 `InitiativeCoordinatorV2.PlanAndApplyForAll`, `Phase = AwaitingOrder`, `turnOrderPopup.Show`).
+
+Сверка с кодом при выполнении (2026-12-04, ответы владельца):
+- границы расширены: `Turns/ITurnAuthority.cs` + `Multiplayer/OnlineTurnCoordinator.cs` (`CurrentDecisionContext`, шаг 2; фейк
+  `RecordingTurnAuthority`); канал создаёт, тикает и освобождает координатор хода (подписки сессии не снимаются — канал живёт
+  как координатор), `NetMatchContext.UseTurnCoordinator`/`End` ставят и снимают `PlayerDecisionRouter.Remote`; попапы владельца
+  (`AaChoicePopupUI`, `TurnOrderPopupUI`) канал находит поиском по сцене; строка ожидания — существующие
+  `ShowConnectionNotice`/`ShowOtherTurn`/`HideConnectionNotice` (в начале раунда, без текущего хода, строка не показывается);
+- стоп-условие §9 сработало (у `TurnOrderPopupUI` нет ссылки на контроллер): `Show(players, onResolved, notify)` — контроллер
+  передаёт `NotifyPlayer` (одна строка в `GameTurnController`), новой очереди нет;
+- устаревание без аренды: фаза из контекста = фаза хоста и раунд тот же (ПВО самого хоста в свой ход/ход AI не отменяется;
+  покупка инициативы идёт с фазой `AwaitingOrder`);
+- `DecisionArbiter(clockMs, currentContext, peerOf)` + событие `Opened(request, requester, owner)` для пересылки; срок — часы хоста
+  (`TimeoutMs` = 60 с), `DeadlineUtcMs` запроса переписывается им; владелец `Lost` (уже при `Open` или по `MemberLost`) —
+  `CloseAllFor(owner, TimedOut)` (временно до S18b);
+- `HostSession.HostPeer` (вне таблицы): пир хоста для канала; три старые копии «место 0 ростера» заменены им отдельным коммитом;
+- запрос, чью корутину остановили снаружи (`StopAllCoroutines` в `TurnOrderPopupUI.Hide` не выполняет `finally`), отзывается в
+  `Tick` канала по `cancelled()`; нечитаемый ответ владельца — политика AI; `ApplyContributions` — `internal static` в
+  `TurnOrderPopupUI` (тест без сцены); окно владельца — `TurnOrderPopupUI.ShowRemotePurchase/HideRemotePurchase` (панель + Continue,
+  без строк и броска); `RemoteDecisionWaitUI` не создавался (ручная проверка §8).
 
 ## 2. Границы
 ### Создать
@@ -140,8 +159,8 @@ namespace Game.Multiplayer
 Владелец ПВО решает сам; инициативу покупают все люди параллельно; таймаут → AI-выбор; отмена → ничего.
 
 ## 7. Критерии приёмки
-- [ ] Запрашивающий применяет только `DecisionClosed` (поиск обработчиков `DecisionResponse` вне арбитра — пусто).
-- [ ] Тесты §5 зелёные; офлайн/хотсит тесты зелёные.
+- [x] Запрашивающий применяет только `DecisionClosed` (поиск обработчиков `DecisionResponse` вне арбитра — пусто).
+- [x] Тесты §5 зелёные; офлайн/хотсит тесты зелёные.
 
 ## 8. Ручная проверка (владелец)
 Dev: A летит над ПВО B в свой ход → у B попап поверх его карты, «Attack» → у A выстрел. Начало раунда: A и B покупают
@@ -155,4 +174,4 @@ Dev: A летит над ПВО B в свой ход → у B попап пов�
 Применять `DecisionResponse` напрямую; сравнивать фазу хоста для решений под арендой; паузу при обрыве (S18b).
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] 8 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] 8 - [x] тесты - [x] PROGRESS.md

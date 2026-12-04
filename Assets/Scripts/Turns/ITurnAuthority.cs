@@ -16,6 +16,8 @@ namespace Game.Turns
         bool TrySubmitLocalTurn(Game.Players.PlayerSetupData player, out string reason);
         // This machine is a client holding an active lease (S11b): an elimination at it stays in its world only.
         bool IsLeaseHolderClient { get; }
+        // Where a decision asked now stands (S13b): the round, the phase and this machine's active lease (null for none).
+        Game.Core.DecisionContext CurrentDecisionContext { get; }
         // Hand the turn in as soon as the match can be saved (each frame of the authority's tick). final: with the relaxed
         // check FinalTurnSubmission — the match ended at this machine or the holder itself fell (S11b); false: an ordinary
         // hand-in (the turn timer, S18a).
