@@ -346,7 +346,7 @@ namespace Game.EditorTests
             Assert.That(popup.IsShowing, Is.True);
             var first = (BattleChallengeSession)typeof(BattleAttackPopupUI)
                 .GetField("_challengeSession", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(popup);
-            first.Roll(); first.ResolveAiDecisions(); Assert.That(first.TryAccept(out var roll), Is.True);
+            var roll = first.ResolveHeadless(); Assert.That(first.IsAccepted, Is.True);
             ((Action<BattleChallengeRollResult>)typeof(BattleAttackPopupUI)
                 .GetField("_onResolved", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(popup))(roll);
             for (int frame = 0; frame < 120 && ReferenceEquals(first, typeof(BattleAttackPopupUI)

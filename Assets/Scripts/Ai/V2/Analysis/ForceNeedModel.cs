@@ -180,19 +180,8 @@ namespace Game.Ai.V2
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             return $"enemy={enemy.ToString("R", inv)}|def={defensive.ToString("R", inv)}"
                 + $"|surplus={surplus.ToString("R", inv)}|sites={siteKnown}/{siteUnwinnable}"
-                + $"|offensive={Fnv64(CombatOpportunityAnalyzer.ViabilityInputsFingerprint(snap)):x16}";
-        }
-
-        // 64-bit FNV-1a: keeps the (roster-long) viability inputs out of the admission log line.
-        private static ulong Fnv64(string text)
-        {
-            ulong hash = 14695981039346656037UL;
-            foreach (char c in text)
-            {
-                hash ^= c;
-                hash *= 1099511628211UL;
-            }
-            return hash;
+                // The hash keeps the (roster-long) viability inputs out of the admission log line.
+                + $"|offensive={Game.Core.Fnv1a64.Of(CombatOpportunityAnalyzer.ViabilityInputsFingerprint(snap)):x16}";
         }
 
         // 2026-10-04 — the Attack side of the Offensive term (no Monte Carlo, so ChangeKey can carry

@@ -65,9 +65,10 @@ namespace Game.Combat
             TacticsCritical = tacticsCritical;
         }
 
-        public void Roll()
+        // False when already rolled or closed (nothing happens).
+        public bool Roll()
         {
-            if (_rolled || Closed) return;
+            if (_rolled || Closed) return false;
             _rolled = true;
             try
             {
@@ -76,6 +77,7 @@ namespace Game.Combat
                 LastSpendHit = false;
             }
             catch { Dispose(); throw; }
+            return true;
         }
 
         // Every input that changed the session, in order, with its result: the accepted ones, and
@@ -92,14 +94,12 @@ namespace Game.Combat
             switch (input.Kind)
             {
                 case ChallengeInputKind.Roll:
-                    if (_rolled || Closed) { result = ChallengeInputResult.Fail("Already rolled"); break; }
-                    Roll();
-                    result = ChallengeInputResult.Ok();
+                    result = Roll() ? ChallengeInputResult.Ok() : ChallengeInputResult.Fail("Already rolled");
                     break;
                 case ChallengeInputKind.PlayTactic:
                 {
                     var card = FindTactic(input.DefenderSide, input.CardRuntimeId);
-                    string reason = "This tactical card is not in your hand.";
+                    string reason = TacticRules.NotInHandReason;
                     result = card != null && TryPlayTactic(input.DefenderSide, card, out reason)
                         ? ChallengeInputResult.Ok() : ChallengeInputResult.Fail(reason);
                     break;
@@ -117,9 +117,7 @@ namespace Game.Combat
                         ? ChallengeInputResult.Spent(index, hit) : ChallengeInputResult.Fail("Cannot spend");
                     break;
                 case ChallengeInputKind.EndDecisionTurn:
-                    if (Closed || !_decisionSide.HasValue) { result = ChallengeInputResult.Fail("No open decision turn"); break; }
-                    EndDecisionTurn();
-                    result = ChallengeInputResult.Ok();
+                    result = EndDecisionTurn() ? ChallengeInputResult.Ok() : ChallengeInputResult.Fail("No open decision turn");
                     break;
                 case ChallengeInputKind.Accept:
                     result = TryAccept(out _) ? ChallengeInputResult.Ok() : ChallengeInputResult.Fail("Cannot accept");
@@ -145,11 +143,8 @@ namespace Game.Combat
         // lifecycle flags and the decision order. Equal digests after each input = the same challenge.
         public ulong Digest()
         {
-            ulong h = 14695981039346656037UL;
-            void Add(int value)
-            {
-                for (int i = 0; i < 4; i++) { h ^= (byte)(value >> (8 * i)); h *= 1099511628211UL; }
-            }
+            ulong h = Game.Core.Fnv1a64.Offset;
+            void Add(int value) => h = Game.Core.Fnv1a64.Add(h, value);
             void AddTokens(bool[] tokens)
             {
                 Add(tokens == null ? -1 : tokens.Length);
@@ -360,11 +355,13 @@ namespace Game.Combat
         }
 
         // Closes the open turn. A turn that changed the result re-opens the other side.
-        public void EndDecisionTurn()
+        // False when no turn is open (nothing happens).
+        public bool EndDecisionTurn()
         {
-            if (Closed || !_decisionSide.HasValue) return;
+            if (Closed || !_decisionSide.HasValue) return false;
             _decisionSide = null;
             _decisionOrder.Report(_turnChangedResult);
+            return true;
         }
 
         public bool TryAccept(out BattleChallengeRollResult result)

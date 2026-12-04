@@ -21,8 +21,7 @@ namespace Game.EditorTests
             var session = new BattleChallengeSession(BattleChallengeMode.CaptureKill,
                 null, null, 2, 3, 3, 3, AbilityMagnitudes.Default,
                 rollTokens: count => BattleSimulationKernel.RollTokens(count, rng));
-            session.Roll();
-            session.ResolveAiDecisions();
+            session.ResolveHeadless();
             int hunterLuck = 3, heroLuck = 3;
             CaptureKillOutcome estimated = BattleSimulationKernel.ResolveCaptureKill(2, 3,
                 ref hunterLuck, ref heroLuck, new System.Random(seed));
@@ -978,8 +977,7 @@ namespace Game.EditorTests
                 AbilityMagnitudes.Default,
                 rollTokens: Roll);
 
-            session.Roll();
-            session.ResolveAiDecisions();
+            session.ResolveHeadless();
             Assert.That(rollCall, Is.EqualTo(3));
             Assert.That(session.AttackerTokens, Is.EqualTo(new[] { false }));
             Assert.That(session.LastSpendHit, Is.False);
@@ -1018,8 +1016,7 @@ namespace Game.EditorTests
             var session = new BattleChallengeSession(BattleChallengeMode.GroundCombat,
                 null, null, 1, 1, 0, luck, AbilityMagnitudes.Default,
                 rollTokens: count => BattleSimulationKernel.RollTokens(count, sessionRng));
-            session.Roll();
-            session.ResolveAiDecisions();
+            session.ResolveHeadless();
 
             int attackerLuck = 0, defenderLuck = luck;
             var outcome = BattleSimulationKernel.ResolveExchange(1, 1,
@@ -1046,8 +1043,7 @@ namespace Game.EditorTests
                 defenderIsRetreating: retreating,
                 rollTokens: count => ++calls == 1 ? Array.ConvertAll(new bool[count], _ => true)
                     : calls == 2 ? new bool[count] : new[] { true });
-            session.Roll();
-            session.ResolveAiDecisions();
+            session.ResolveHeadless();
 
             Assert.That(session.DefenderTokens, Is.All.True);
             Assert.That(session.DefenderLuckRemaining, Is.EqualTo(3 - defense));
@@ -1061,8 +1057,7 @@ namespace Game.EditorTests
             var session = new BattleChallengeSession(BattleChallengeMode.CaptureKill,
                 null, null, 1, 2, 0, 4, AbilityMagnitudes.Default,
                 rollTokens: count => BattleSimulationKernel.RollTokens(count, rng));
-            session.Roll();
-            session.ResolveAiDecisions();
+            session.ResolveHeadless();
 
             int attackerLuck = 0, defenderLuck = 4;
             var outcome = BattleSimulationKernel.ResolveCaptureKill(1, 2,

@@ -53,6 +53,8 @@ namespace Game.Cards
 
     public static class TacticRules
     {
+        public const string NotInHandReason = "This tactical card is not in your hand.";
+
         public static bool IsTactic(CardDefinition card) => card != null && card.cardType == CardType.Tactic
             && card.tacticAmount > 0 && (card.tacticEffect == TacticEffect.AddSuccess
                 || card.tacticEffect == TacticEffect.SuppressSuccess
@@ -66,7 +68,7 @@ namespace Game.Cards
             if (card == null) return "Select a tactical card.";
             if (!tokensReady) return "Wait for the token roll to finish.";
             if (sideUsed) return "Tactical card already used in this challenge.";
-            if (hand?.Contains(card) != true) return "This tactical card is not in your hand.";
+            if (hand?.Contains(card) != true) return NotInHandReason;
             return null;
         }
 
