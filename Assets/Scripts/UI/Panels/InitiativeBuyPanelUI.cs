@@ -10,8 +10,8 @@ namespace Game.UI
     // planned/applied by InitiativeCoordinatorV2 before the popup opens. Each row spends 1 unit
     // of that resource per click toward the die currently being assembled — the player can mix
     // any of the four resources, in any order, to cover one die's progressive cost (see
-    // InitiativeRules). Works on an IInitiativePurchase only (a player of this world, or in S13b a
-    // draft of a remote owner); it never reads the world. Locked once TurnOrderPopupUI.RollAll
+    // InitiativeRules). Works on an IInitiativePurchase only (a player of this world, or a draft of
+    // a remote owner, S13b); it never reads the world. Locked once TurnOrderPopupUI.RollAll
     // fires, so nothing can change after tokens start rolling.
     public class InitiativeBuyPanelUI : MonoBehaviour
     {
