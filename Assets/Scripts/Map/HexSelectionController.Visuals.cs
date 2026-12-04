@@ -778,13 +778,14 @@ namespace Game.Map
 
         // Only the armies the CURRENT MAP VIEWER can actually see on `hex` — everything the icon
         // layout (HexObjectLayout) is allowed to reason about. Mirrors the per-marker visibility
-        // test in ReconcileHexVisualState so the layout and the shown markers can never disagree:
-        //  - the viewer's own armies always count;
-        //  - an enemy army counts only if the viewer has vision of the hex AND not every member
-        //    is hidden from them (StealthSystem) — a fully-hidden enemy contributes nothing, so
-        //    the viewer's own army never shifts to make room for a phantom (project owner's own
-        //    report, кейс 4). Previously seen neutrals belong to the historical layout, not
-        //    this live query; hidden casualties must not change another marker's position.
+        // test in ReconcileHexVisualState so the layout and the shown markers can never disagree.
+        // The rule itself is ArmyVisibility.CanSee: the viewer's own armies always count; an
+        // enemy army only if the viewer has vision of the hex AND not every member is hidden
+        // from them (StealthSystem) — a fully-hidden enemy contributes nothing, so the viewer's
+        // own army never shifts to make room for a phantom (project owner's own report, кейс 4).
+        // Previously seen neutrals belong to the historical layout, not this live query; hidden
+        // casualties must not change another marker's position. The hex answer is the map's own
+        // (IsVisibleToCurrentViewer, which also honours the debug reveal).
         // With no hot-seat perspective set (CurrentViewer == null — AI-only / pre-game) nothing
         // is filtered, exactly as before this method existed.
         private static List<ArmyData> VisibleForLayout(List<ArmyData> armies, HexCoord hex)
@@ -795,12 +796,8 @@ namespace Game.Map
             bool hexVisible = VisionSystem.IsVisibleToCurrentViewer(hex);
             var result = new List<ArmyData>(armies.Count);
             foreach (ArmyData army in armies)
-            {
-                bool own = army.Owner == viewer;
-                bool visibleEnemy = hexVisible && !StealthSystem.ArmyFullyHiddenFrom(army, viewer);
-                if (own || visibleEnemy)
+                if (ArmyVisibility.CanSee(viewer, army, hexVisible))
                     result.Add(army);
-            }
             return result;
         }
 

@@ -41,7 +41,7 @@ namespace Game.Map
             HumanVisualMemory.ObserveBuilding(viewer, hex, BuildingRegistry.FindAt(hex) != null);
             VisionSystem.PublishAfterMutation(Observed, viewer, hex);
         }
-        private static List<ArmyData> ObservedEnemyArmiesAt(PlayerSetupData viewer, HexCoord hex) =>
+        internal static List<ArmyData> ObservedEnemyArmiesAt(PlayerSetupData viewer, HexCoord hex) =>
             ArmyRegistry.At(hex).Where(a => a.Owner != viewer && a.Owner != null
                 && a.Members.Count > 0 && !a.IsPrison && !a.IsAirfield && !a.IsCarrierContainer
                 && !HexEventRegistry.IsEventGuardArmy(hex, a)
@@ -64,11 +64,7 @@ namespace Game.Map
         internal static Action CaptureDeparture(ArmyData army, HexCoord from, HexCoord to)
         {
             if (Game.Setup.MatchRestoreScope.IsRestoring) return null;
-            var observations = new List<(PlayerSetupData Viewer, ObservedArmy Payload)>();
-            foreach (var viewer in VisionSystem.ViewersOf(from))
-                if (HumanVisualMemory.Tracks(viewer) && !VisionSystem.IsVisible(viewer, to)
-                    && ObservedEnemyArmiesAt(viewer, from).Contains(army))
-                    observations.Add((viewer, ObservedArmy.Capture(army, from, viewer).AtObservedEndpoint(to)));
+            List<DepartureSighting> observations = DepartureObservation.Compute(army, from, to);
             int sourceId = army.Id;
             return () =>
             {
