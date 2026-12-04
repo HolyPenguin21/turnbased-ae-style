@@ -131,6 +131,44 @@ namespace Game.EditorTests
             Assert.That(events[0].Subkind, Is.EqualTo((byte)ArmyGoneReason.Destroyed));
         }
 
+        [Test] public void EmptyShellsAreNotFed()
+        {
+            Army(viewer, 0);
+            var shell = new ArmyData { Owner = enemy, Hex = new HexCoord(0, 0) };
+            ArmyRegistry.Register(shell);
+            producer.Start();
+
+            ArmyRegistry.Unregister(shell);
+            Flush();
+
+            Assert.That(sent, Is.Empty, "an army without members has no marker the viewer could have seen");
+        }
+
+        [Test] public void LosingSightShowsWhereTheArmiesWereLeftAndRegainingItShowsThemAgain()
+        {
+            Army(viewer, 0);
+            ArmyData scout = Army(viewer, 1);
+            ArmyData watched = Army(enemy, 1);
+            producer.Start();
+
+            ArmyRegistry.Unregister(scout);
+            Flush();
+
+            List<FeedEventDto> events = EventsFor(viewer);
+            FeedEventDto left = events.Single(e => e.ArmyId == watched.Id);
+            Assert.That(left.Kind, Is.EqualTo(FeedEventKind.ArmyGone));
+            Assert.That(left.Subkind, Is.EqualTo((byte)ArmyGoneReason.LeftView));
+            Assert.That(left.Hexes, Is.EqualTo(new[] { new HexDto(1, 0) }));
+            Assert.That(events.Single(e => e.ArmyId == scout.Id).Subkind, Is.EqualTo((byte)ArmyGoneReason.Destroyed));
+
+            sent.Clear();
+            Army(viewer, 1);
+            Flush();
+            FeedEventDto back = EventsFor(viewer).Single(e => e.ArmyId == watched.Id);
+            Assert.That(back.Kind, Is.EqualTo(FeedEventKind.ArmyAppeared));
+            Assert.That(back.Appearance, Is.EqualTo(new[] { (byte)watched.Id }));
+        }
+
         [Test] public void BatchesWaitForTheIntervalAndTheTurnEndFlushesTheRest()
         {
             Army(viewer, 0); Army(viewer, 1);
