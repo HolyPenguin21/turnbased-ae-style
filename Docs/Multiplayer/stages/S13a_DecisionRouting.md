@@ -12,12 +12,12 @@
 | Файл | Что |
 |---|---|
 | `Core/PlayerDecisionRouter.cs` | `Route`, `TakeScreenFor`, `GiveScreenBack` |
-| `Aviation/AviationCombatPresenter.cs:118–145` | ветка `AaDecisionRequest`: ручные `TakeScreenFor`/`GiveScreenBack`, `aaChoicePopup.Show(aaUnit, airArmy, …)` |
+| `Aviation/AviationCombatPresenter.cs:126–153` (до S13a) | ветка `AaDecisionRequest`: ручные `TakeScreenFor`/`GiveScreenBack`, `aaChoicePopup.Show(aaUnit, airArmy, …)` |
 | `Aviation/AviationCombatOperation.cs` | `AaDecisionRequest`: `Complete(bool)`, `IsCompleted`, `SuggestedFire`, `Reaction.AaUnit/AirArmy/AaOwner` |
-| `UI/Popups/AaChoicePopupUI.cs:34–70` | что показывает: арт юнита ПВО (`DetailArt ?? Art`), арт первого члена воздушной армии из `StealthSystem.TargetableMembersFor(airArmy, aaUnit.Owner)`, текст `"{aaUnit.Name} can fire on {airArmy.Name}."` |
+| `UI/Popups/AaChoicePopupUI.cs:34–85` (до S13a) | что показывает: арт юнита ПВО (`DetailArt ?? Art`), арт первого члена воздушной армии из `StealthSystem.TargetableMembersFor(airArmy, aaUnit.Owner)`, текст `"{aaUnit.Name} can fire on {airArmy.Name}."` |
 | `UI/Panels/InitiativeBuyPanelUI.cs` | `Show(player, root)`, `OnBuy/OnRefund`, `RefreshRows` → `BuyTokenRowUI.Refresh(_root, _locked)` |
-| `UI/Panels/BuyTokenRowUI.cs` (или где объявлен `BuyTokenRowUI`) | что читает из `PlayerRoot` |
-| `Map/PlayerRoot.cs:95–160` | `BonusInitiativeTokens`, `CurrentTokenUnitsContributed`, `NextInitiativeTokenCost`, `CanBuyMoreInitiativeTokens`, `CanBuyInitiativeToken`, `PurchaseInitiativeToken`, `CanRefundInitiativeToken`, `RefundLastInitiativeToken`, `GetResource` |
+| `UI/Tokens/BuyTokenRowUI.cs` | что читает из `PlayerRoot` |
+| `Map/PlayerRoot.cs:93–160` (до S13a) | `BonusInitiativeTokens`, `CurrentTokenUnitsContributed`, `NextInitiativeTokenCost`, `CanBuyMoreInitiativeTokens`, `CanBuyInitiativeToken`, `PurchaseInitiativeToken`, `CanRefundInitiativeToken`, `RefundLastInitiativeToken`, `GetResource` |
 | `UI/Popups/TurnOrderPopupUI.cs:76–200` | `Show`, `ShowBuyPanel*`, `HotseatPurchases`, `RollAll` |
 | `Core/MatchDecision.cs` | одноразовое решение с поколением |
 
@@ -36,6 +36,25 @@
 | `UI/Panels/InitiativeBuyPanelUI.cs`, `BuyTokenRowUI` | работа через `IInitiativePurchase` |
 | `Aviation/AviationCombatPresenter.cs` | решение ПВО через `Decide` |
 | `UI/Popups/TurnOrderPopupUI.cs` | хотсит-покупки через `Decide` |
+Сверка с кодом при выполнении (2026-12-04):
+- `Decide` получил необязательный последний параметр `bool returnScreen = true` (ответ владельца 2026-12-04): `HotseatPurchases`
+  экран между покупателями не возвращал (`TakeScreenFor(…, null)`) — следующая шторка покупателя, затем шторка хода; с `false`
+  шторки те же. ПВО — по умолчанию (экран возвращается, как раньше);
+- отмена в `Decide`: после `cancelled()` нет ни `onChoice`, ни новой шторки (в т.ч. возврата экрана) — так же вела себя ветка ПВО
+  (возврат только при `aa.IsCompleted`); офлайн отмена — выход/конец матча, где `HandTo`/`ReturnTo` сами выходят по `_gameOver`;
+- без попапа ПВО в сцене (`aaChoicePopup == null`) решает политика AI для всех, как раньше, — эта проверка осталась у вызывающего;
+- `DecisionKind` объявлен в `Core/PlayerDecisionRouter.cs` рядом с `Decide` (в коде нет `Game.Net.DecisionKind`);
+  `PlayerDecisionRouter` не `partial` — `Decide` в том же файле;
+- одноразовость: `onChoice` вызывается не более одного раза по построению `Decide`; отмена покупок хотсита — существующий
+  `MatchDecision` (`TurnOrderPopupUI._purchases`, поколение сессии), второго механизма нет;
+- кроме файлов таблицы: `Turns/InitiativeRules.cs` + `Map/PlayerRoot.cs` (формулы ведомости взносов были встроены в `PlayerRoot` —
+  вынесены в `InitiativeRules`, отдельный рефактор, `DraftInitiativePurchase` использует их же); `Turns/GameTurnController.cs`
+  (`HideTurnPresentation` вызывает новый `TurnOrderPopupUI.Hide` — панель покупки не переживает применение снимка на месте со
+  старым `PlayerRoot`, ответ владельца 2026-12-04);
+- `BuyTokenRowUI` читал `GetResource`, `CanBuyInitiativeToken`, `CanRefundInitiativeToken` — всё есть в `IInitiativePurchase`
+  (стоп-условие §9 не сработало); `PlayerRootInitiativePurchase.Changed` — только свои покупки/возвраты (корень не подписывается);
+- `AaChoiceView.AirPortraitSource` (`internal`) — выбор портрета отдельно от ключа спрайта, чтобы тест шёл без ассетов манифеста;
+- тест для сброса попапа инициативы не пишется (правило владельца: без тестов жизненного цикла UI) — ручная проверка §8.
 ### Запрещено трогать
 Правила ПВО и цены инициативы; сеть (S13b); бой.
 
@@ -88,7 +107,8 @@ namespace Game.Core
             System.Func<TChoice> aiChoice,
             System.Func<byte[], TChoice> decodeRemote,
             System.Action<TChoice> onChoice,
-            System.Func<bool> cancelled);
+            System.Func<bool> cancelled,
+            bool returnScreen = true);                                      // S13a: false — экран остаётся у владельца
     }
     public enum DecisionKind { AntiAirFire, InitiativePurchase, Acknowledge }
 }
@@ -161,7 +181,7 @@ namespace Game.Core
    presentLocally: done => ShowBuyPanelAndWaitContinue(buyer, done), aiChoice: () => Array.Empty<ResourceType>(), …)`.
    Порядок (по очереди) и шторки — как сейчас. Удалить ручной `TakeScreenFor` в этом методе.
 6. Поиск `TakeScreenFor(` после правок — остаются только внутри `PlayerDecisionRouter` и бой/испытание (`BattleScreenUI`,
-   ветка `ChallengeRequest` в `AviationCombatPresenter`) — их переводит S15b/S17b.
+   `GameTurnController.Battles.cs` — шторка наблюдателя боя, ветка `ChallengeRequest` в `AviationCombatPresenter`) — их переводит S15b/S17b.
 
 ## 5. Тесты
 | Тест | Дано → Действие → Ожидание |
@@ -193,4 +213,4 @@ namespace Game.Core
 Сетевой код (S13b); новые попапы; менять цену/правила инициативы.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [ ] тесты - [ ] PROGRESS.md
