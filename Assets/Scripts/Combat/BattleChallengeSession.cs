@@ -78,7 +78,9 @@ namespace Game.Combat
             catch { Dispose(); throw; }
         }
 
-        // Every input the session took, in order, with its result.
+        // Every input that changed the session, in order, with its result: the accepted ones, and
+        // the BeginDecisionTurn that finds the order complete — refused ("No decision turn"), yet it
+        // closes the exchange (Accept needs that), so a replay must play it too.
         public event Action<ChallengeInput, ChallengeInputResult> InputExecuted;
 
         // The one way to change the session from outside: the popup, the headless paths and the
@@ -86,6 +88,7 @@ namespace Game.Combat
         public ChallengeInputResult Execute(ChallengeInput input)
         {
             ChallengeInputResult result;
+            bool closesExchange = false;
             switch (input.Kind)
             {
                 case ChallengeInputKind.Roll:
@@ -102,9 +105,13 @@ namespace Game.Combat
                     break;
                 }
                 case ChallengeInputKind.BeginDecisionTurn:
+                {
+                    bool wasComplete = _duelComplete;
                     result = TryBeginDecisionTurn(out bool defenderTurn)
                         ? ChallengeInputResult.Turn(defenderTurn) : ChallengeInputResult.Fail("No decision turn");
+                    closesExchange = !wasComplete && _duelComplete;
                     break;
+                }
                 case ChallengeInputKind.SpendLuck:
                     result = TrySpend(input.DefenderSide, out int index, out bool hit)
                         ? ChallengeInputResult.Spent(index, hit) : ChallengeInputResult.Fail("Cannot spend");
@@ -121,7 +128,7 @@ namespace Game.Combat
                     result = ChallengeInputResult.Fail("Unknown input");
                     break;
             }
-            if (result.Accepted) InputExecuted?.Invoke(input, result);
+            if (result.Accepted || closesExchange) InputExecuted?.Invoke(input, result);
             return result;
         }
 
