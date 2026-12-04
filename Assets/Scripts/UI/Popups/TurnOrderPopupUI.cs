@@ -153,7 +153,8 @@ namespace Game.UI
                 return;
             buyPanel.TokenCountChanged -= OnBuyPanelTokenCountChanged;
             buyPanel.TokenCountChanged += OnBuyPanelTokenCountChanged;
-            buyPanel.Show(human, human != null ? PlayerRootRegistry.FindFor(human) : null);
+            PlayerRoot root = human != null && human.IsHuman ? PlayerRootRegistry.FindFor(human) : null;
+            buyPanel.Show(root != null ? new PlayerRootInitiativePurchase(root) : null);
         }
 
         // Hotseat: every local human takes the screen and buys in turn; the shared roll starts
