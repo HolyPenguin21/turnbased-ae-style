@@ -1,6 +1,5 @@
 using System;
-using Game.Map;
-using Game.Units;
+using Game.Saves;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,8 +10,9 @@ namespace Game.UI
     // (or a ground army carrying AA discovers) its radius — modelled on EventChoicePopupUI's own
     // "two-button choice, mouse only" shape (see its own comment for why that shape rather than
     // reusing BattleAttackPopupUI's Roll state further: Skip here means "never even roll", not
-    // "decline a Fate reroll"). An AI-owned AA unit never sees this at all — Game.Aviation.
-    // AviationCombatPresenter always attacks on its behalf without ever showing it.
+    // "decline a Fate reroll"). An AI-owned AA unit never sees this at all: Game.Aviation.
+    // AviationCombatPresenter routes the decision (PlayerDecisionRouter.Decide), and the AI policy
+    // (AaDecisionRequest.SuggestedFire) decides for it. The popup shows an AaChoiceView only.
     public class AaChoicePopupUI : MonoBehaviour, Game.Audio.IInfoSoundSource
     {
         [SerializeField] private GameObject panelRoot;
@@ -31,37 +31,19 @@ namespace Game.UI
         public event Action VisibilityChanged;
         public event Action InfoSoundRequested;
 
-        public void Show(UnitData aaUnit, ArmyData airArmy, Action onAttack, Action onSkip, Action onCancelled = null)
+        // The view is read from the world by the caller (AaChoiceView.From); this popup reads nothing else of it.
+        public void Show(AaChoiceView view, Action onAttack, Action onSkip, Action onCancelled = null)
         {
             bool wasShowing = IsShowing;
-            if (aaUnit == null || airArmy == null)
+            if (view == null)
                 return;
             Hide();
             _onCancelled = onCancelled;
 
-            if (aaUnitArtImage != null)
-            {
-                Sprite art = aaUnit.DetailArt != null ? aaUnit.DetailArt : aaUnit.Art;
-                aaUnitArtImage.sprite = art;
-                aaUnitArtImage.gameObject.SetActive(art != null);
-            }
-            if (airArmyArtImage != null)
-            {
-                // Never the portrait of an aircraft the AA owner cannot see (stealth).
-                UnitData portraitSource = null;
-                foreach (UnitData member in StealthSystem.TargetableMembersFor(airArmy, aaUnit.Owner))
-                {
-                    portraitSource = member;
-                    break;
-                }
-                Sprite art = portraitSource != null
-                    ? (portraitSource.DetailArt != null ? portraitSource.DetailArt : portraitSource.Art)
-                    : null;
-                airArmyArtImage.sprite = art;
-                airArmyArtImage.gameObject.SetActive(art != null);
-            }
+            SetArt(aaUnitArtImage, view.AaUnitArtKey);
+            SetArt(airArmyArtImage, view.AirPortraitArtKey);
             if (descriptionText != null)
-                descriptionText.text = $"{aaUnit.Name} can fire on {airArmy.Name}.";
+                descriptionText.text = $"{view.AaUnitName} can fire on {view.AirArmyName}.";
 
             if (attackButton != null)
             {
@@ -82,6 +64,15 @@ namespace Game.UI
             }
             VisibilityChanged?.Invoke();
             if (!wasShowing && IsShowing) InfoSoundRequested?.Invoke();
+        }
+
+        private static void SetArt(Image image, string artKey)
+        {
+            if (image == null)
+                return;
+            Sprite art = MatchSaveAssets.ResolveSprite(artKey, required: false);
+            image.sprite = art;
+            image.gameObject.SetActive(art != null);
         }
 
         private void Resolve(Action answer)

@@ -45,20 +45,12 @@ namespace Game.EditorTests
             var remote = Player("a", PlayerControl.RemoteHuman);
             var local = Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { remote, local };
-            var handoff = new RecordingHandoff();
+            var handoff = new RecordingDecisionHandoff();
             PlayerDecisionRouter.Handoff = handoff;
 
             System.Collections.IEnumerator take = PlayerDecisionRouter.TakeScreenFor(remote, "AA", p => Assert.Fail("nothing to return"));
             Assert.That(take.MoveNext(), Is.False);
-            Assert.That(handoff.Calls, Is.EqualTo(0));
-        }
-
-        private sealed class RecordingHandoff : IDecisionHandoff
-        {
-            public int Calls;
-            public System.Collections.IEnumerator HandTo(PlayerSetupData owner, string reason, System.Action<PlayerSetupData> previousSeat)
-            { Calls++; yield break; }
-            public System.Collections.IEnumerator ReturnTo(PlayerSetupData player) { Calls++; yield break; }
+            Assert.That(handoff.Taken + handoff.Returned, Is.EqualTo(0));
         }
     }
 }

@@ -10,7 +10,8 @@
 
 ## 1. Прочитать перед началом
 `Protocol.md` §3.5 (контекст, таблица исходов, жизненный цикл), §3.9 (единая политика отсутствующего); `Messages.md` §3.5;
-результат S13a (`Decide`, `AaChoiceView`, `IInitiativePurchase`); `Turns/GameTurnController.cs:690–720` (раунд: `PrepareRound`,
+результат S13a (`Decide` с `returnScreen`, `AaChoiceView`, `IInitiativePurchase`; `DecisionKind` объявлен один раз в `Game.Core`
+(`Core/PlayerDecisionRouter.cs`) — байтовый `DecisionKind` из `Messages.md` только форма в сообщении, мост переводит одно в другое); `Turns/GameTurnController.cs:690–720` (раунд: `PrepareRound`,
 `InitiativeCoordinatorV2.PlanAndApplyForAll`, `Phase = AwaitingOrder`, `turnOrderPopup.Show`).
 
 ## 2. Границы

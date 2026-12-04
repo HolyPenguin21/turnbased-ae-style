@@ -126,26 +126,18 @@ namespace Game.Aviation
                 if (iterator.Current is AviationCombatOperation.AaDecisionRequest aa)
                 {
                     lifetime.AaDecision = aa;
-                    // A remote human's AA decision follows the AI policy until it can be asked over the
-                    // network (S13b).
-                    if (aa.Reaction.AaOwner?.IsHuman == true && aaChoicePopup != null
-                        && PlayerDecisionRouter.Route(aa.Reaction.AaOwner) != DecisionRoute.Remote)
+                    // The AA owner decides, and it is never their own turn here: an AI owner by its policy,
+                    // a hotseat human behind the curtain and back (PlayerDecisionRouter.Decide). A remote
+                    // human follows the AI policy until it can be asked over the network (S13b). Without a
+                    // popup in the scene the policy decides for everyone.
+                    if (aaChoicePopup != null)
                     {
-                        // The AA owner decides, and it is never their own turn here: hotseat hands
-                        // the screen to them behind the curtain and back afterwards.
-                        PlayerSetupData owner = aa.Reaction.AaOwner, returnTo = null;
-                        yield return PlayerDecisionRouter.TakeScreenFor(owner,
-                            $"Anti-air decision for {owner.Nickname}", p => returnTo = p);
-                        if (!lifetime.IsCancelled && !aa.IsCompleted)
-                        {
-                            aaChoicePopup.Show(aa.Reaction.AaUnit, aa.Reaction.AirArmy,
-                                onAttack: () => aa.Complete(true), onSkip: () => aa.Complete(false),
-                                onCancelled: lifetime.Cancel);
-                            yield return new WaitUntil(() => lifetime.IsCancelled || aa.IsCompleted
-                                || aaChoicePopup == null || !aaChoicePopup.IsShowing);
-                        }
-                        if (aa.IsCompleted && returnTo != null)
-                            yield return PlayerDecisionRouter.GiveScreenBack(returnTo);
+                        PlayerSetupData owner = aa.Reaction.AaOwner;
+                        yield return PlayerDecisionRouter.Decide<bool>(owner, $"Anti-air decision for {owner?.Nickname}",
+                            DecisionKind.AntiAirFire, remotePayload: null,
+                            presentLocally: done => ShowAaPopup(aa, done, lifetime),
+                            aiChoice: () => aa.SuggestedFire, decodeRemote: null,
+                            onChoice: aa.Complete, cancelled: () => lifetime.IsCancelled);
                         if (!aa.IsCompleted) { lifetime.Cancel(); yield break; }
                     }
                     else aa.Complete(aa.SuggestedFire);
@@ -183,6 +175,20 @@ namespace Game.Aviation
             }
             lifetime.Finish();
             if (previous != null) hexSelection?.RestackArmiesOn(previous.Hex, null);
+        }
+
+        // The AA popup on this screen until the owner answers or the presentation is cancelled (closing the popup
+        // any other way cancels it).
+        private IEnumerator ShowAaPopup(AviationCombatOperation.AaDecisionRequest aa, Action<bool> done,
+            PresentationLifetime lifetime)
+        {
+            if (lifetime.IsCancelled || aa.IsCompleted) yield break;
+            bool answered = false;
+            aaChoicePopup.Show(AaChoiceView.From(aa.Reaction.AaUnit, aa.Reaction.AirArmy),
+                onAttack: () => { answered = true; done(true); }, onSkip: () => { answered = true; done(false); },
+                onCancelled: lifetime.Cancel);
+            yield return new WaitUntil(() => answered || lifetime.IsCancelled
+                || aaChoicePopup == null || !aaChoicePopup.IsShowing);
         }
 
         internal static List<(UnitData, ArmyData)> CollectStrikeTargets(List<ArmyData> armies, PlayerSetupData striker)

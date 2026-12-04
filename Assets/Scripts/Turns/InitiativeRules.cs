@@ -55,6 +55,33 @@ namespace Game.Turns
             return (1 << tokenCount) - 1;
         }
 
+        // The contribution ledger: one entry per 1-unit contribution, in order, across the whole turn. Every holder of
+        // a ledger (PlayerRoot, the initiative purchase draft of a remote owner) derives its state through these.
+
+        // Bonus tokens fully paid by `paidUnits` contributed units (capped at MaxBonusTokens).
+        public static int BonusTokensForUnits(int paidUnits)
+        {
+            int tokens = 0;
+            while (tokens < MaxBonusTokens && paidUnits >= CumulativeUnitsForTokenCount(tokens + 1))
+                tokens++;
+            return tokens;
+        }
+
+        // Units already paid toward the die currently being assembled: 0 right after a die completes.
+        public static int UnitsTowardNextToken(int paidUnits)
+            => paidUnits - CumulativeUnitsForTokenCount(BonusTokensForUnits(paidUnits));
+
+        public static bool CanBuyMoreTokens(int paidUnits) => BonusTokensForUnits(paidUnits) < MaxBonusTokens;
+
+        // One more unit of a resource with `stock` units in store may be paid.
+        public static bool CanPayUnit(int paidUnits, int stock) => CanBuyMoreTokens(paidUnits) && stock >= 1;
+
+        // Only the resource that paid the single most recent unit can undo it (it may un-complete a die that just
+        // finished).
+        public static bool CanRefundUnit(System.Collections.Generic.IReadOnlyList<Game.Economy.ResourceType> contributions,
+            Game.Economy.ResourceType resource)
+            => contributions != null && contributions.Count > 0 && contributions[contributions.Count - 1] == resource;
+
         // AP granted for finishing the initiative roll at a given 0-based rank. Rank 0 (first) is
         // 12, rank 1 (second) is 10, every later rank is 8 — for ANY player count. There is no
         // special two-player rule. (2026-10-02: +2 for every rank, was 10/8/6 — playtest showed
