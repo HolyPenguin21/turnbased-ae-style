@@ -200,15 +200,12 @@ namespace Game.UI
                 detailText2.text = FormatAbilities(facility.Abilities);
         }
 
-        // Title, then the building stats in the card face's slot order (Level, Defense,
-        // Structure Points, Luck); a null level line is skipped (Base without tiers).
+        // Title, then the shared building stat list (UnitDetailFormatter.BuildingStats); a null
+        // level line is skipped (Base without tiers).
         private static string DescribeBuilding(string name, string levelLine, int defense,
             int structureCurrent, int structureMax, int luck)
-            => UnitDetailFormatter.Title(name) + "\n" + UnitDetailFormatter.StatList(
-                levelLine,
-                $"Defense: {defense}",
-                $"Structure Points: {structureCurrent}/{structureMax}",
-                $"Luck: {luck}");
+            => UnitDetailFormatter.Title(name) + "\n" + UnitDetailFormatter.BuildingStats(
+                levelLine, defense, $"{structureCurrent}/{structureMax}", luck);
 
         private string FormatAbilities(IEnumerable<string> abilities)
         {

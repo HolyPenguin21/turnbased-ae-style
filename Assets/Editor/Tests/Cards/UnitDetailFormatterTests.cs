@@ -23,8 +23,8 @@ namespace Game.EditorTests
             Assert.That(text, Does.Contain("Recce details"));
             Assert.That(text.Contains("Attack "), Is.EqualTo(!hero));
             Assert.That(text.Contains("Defense "), Is.EqualTo(!hero));
-            Assert.That(text.Contains("Command Rating:"), Is.EqualTo(hero));
-            Assert.That(text.Contains("Luck:"), Is.EqualTo(hero));
+            Assert.That(text.Contains("Command Rating "), Is.EqualTo(hero));
+            Assert.That(text.Contains("Luck "), Is.EqualTo(hero));
             Assert.That(text, Does.Not.Contain("Resistance").And.Not.Contain("Activation"));
         }
 
@@ -51,7 +51,7 @@ namespace Game.EditorTests
         }
 
         [TestCase(false, new[] { "Attack 5", "Defense 3", "HP 10/10", "Move 6/6", "Range 2", "Initiative 2" })]
-        [TestCase(true, new[] { "Command Rating: 5", "Luck: 4", "HP 10/10", "Move 6/6", "Initiative 2" })]
+        [TestCase(true, new[] { "Command Rating 5", "Luck 4", "HP 10/10", "Move 6/6", "Initiative 2" })]
         public void StatsAreBulletedInCardFaceSlotOrderUnderACenteredTitle(bool hero, string[] expected)
         {
             var unit = AttachmentSlotTests.Body(AttachmentSlotTests.Host(hero: hero));
@@ -65,7 +65,7 @@ namespace Game.EditorTests
                 "<align=center><b><size=+2><noparse><b>detail-unit</noparse></size></b></align>"));
             Assert.That(lines.Length, Is.GreaterThan(expected.Length));
             for (int i = 0; i < expected.Length; i++)
-                Assert.That(lines[i + 1], Is.EqualTo("• " + expected[i]), $"stat line {i}");
+                Assert.That(lines[i + 1], Is.EqualTo("\u2022 " + expected[i]), $"stat line {i}");
             Assert.That(text.Split(new[] { "detail-unit" }, System.StringSplitOptions.None).Length, Is.EqualTo(2),
                 "The name is shown exactly once.");
         }
@@ -80,9 +80,27 @@ namespace Game.EditorTests
             card.equipment.statChanges.Add(new Game.Cards.EquipmentStatChange { stat = Game.Cards.EquipmentStat.Attack, amount = 2 });
 
             Assert.That(EquipmentCardText.Description(card, null),
-                Is.EqualTo("• Attack: +2\n• HP: 4\n• Range: +1\n• Initiative: -1"));
+                Is.EqualTo("\u2022 Attack: +2\n\u2022 HP: 4\n\u2022 Range: +1\n\u2022 Initiative: -1"));
             Assert.That(EquipmentCardText.EffectSummary(card, null),
                 Is.EqualTo("Range: +1, Initiative: -1, HP: 4, Attack: +2"), "The compact summary is unchanged.");
+        }
+
+        [Test]
+        public void TemplateBodyIsSharedAndUsesSlotOrderForHeroesAndBuildings()
+        {
+            var hero = AttachmentSlotTests.Host(hero: true);
+            string heroBody = UnitDetailFormatter.FormatCardBody(hero, null);
+            Assert.That(heroBody, Does.StartWith("\u2022 Command Rating 5\n\u2022 Luck 4\n\u2022 HP 10/10\n\u2022 Move 6/6\n\u2022 Initiative 2"));
+            Assert.That(heroBody, Does.Not.Contain("Attack ").And.Not.Contain("Battles survived"));
+            Assert.That(Game.UI.CollectionCardDetail.Description(hero, null), Is.EqualTo(heroBody),
+                "Collection and research/production read the same template body.");
+
+            var building = new Game.Cards.CardDefinition
+            {
+                cardType = Game.Cards.CardType.Facility, defenseRating = 2, hitPoints = 6, luck = 1,
+            };
+            Assert.That(UnitDetailFormatter.FormatCardBody(building, null),
+                Does.StartWith("\u2022 Level 1\n\u2022 Defense 2\n\u2022 Structure Points 6\n\u2022 Luck 1"));
         }
 
         [Test]

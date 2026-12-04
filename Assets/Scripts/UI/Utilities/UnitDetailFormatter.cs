@@ -21,7 +21,7 @@ namespace Game.UI
     // Abilities, attachments, costs and the combat record stay separate sections after the list.
     internal static class UnitDetailFormatter
     {
-        internal const string StatBullet = "• ";
+        internal const string StatBullet = "\u2022 ";
         private const float TitleSizeStep = 2f;
 
         // Title line inside a shared rich-text field. Every tag closes on this line, so the lines
@@ -87,14 +87,64 @@ namespace Game.UI
                 + FormatCombatRecord(unit.CombatRecord);
         }
 
-        // Stats, then abilities: everything below the name / type-tag header lines. The collection
-        // window shows name and tags in its own fields and reuses only this part; a card
-        // definition has no combat record, so the record block is left out there.
+        // Stats, then abilities: everything below the name / type-tag header lines. Card templates
+        // (FormatCardBody) reuse only this part; a template has no combat record, so the record
+        // block is left out there.
         internal static string FormatBody(UnitData unit, IUnitDetailStyle gameConfig)
             => unit == null ? string.Empty : FormatBody(unit, 0,
                 gameConfig != null ? gameConfig.StatBonusColor : DefaultBonusColor,
                 gameConfig != null ? gameConfig.StatPenaltyColor : DefaultPenaltyColor,
                 gameConfig != null ? gameConfig.FormatAbilitiesDetailed(unit.Abilities) : null);
+
+        // A hero's first two slot stats (Command Rating, Luck) — the lines every hero detail starts with.
+        internal static string[] HeroLeadStats(int commandRating, int luck)
+            => new[] { $"Command Rating {commandRating}", $"Luck {luck}" };
+
+        // Base/Facility stat list in slot order; a null level is skipped (a Base without tiers).
+        internal static string BuildingStats(string level, int defense, string structurePoints, int luck)
+            => StatList(level, $"Defense {defense}", $"Structure Points {structurePoints}", $"Luck {luck}");
+
+        // Detail body of a card template (collection, research/production): no live body, so no
+        // context bonuses and no combat record. Stats, then abilities; Equipment shows its effect
+        // (EquipmentCardText.Description). Name, type and costs are the caller's own lines.
+        internal static string FormatCardBody(CardDefinition card, IUnitDetailStyle config)
+        {
+            if (card == null) return string.Empty;
+            switch (card.cardType)
+            {
+                case CardType.Equipment:
+                    return EquipmentCardText.Description(card, config);
+                case CardType.Unit:
+                case CardType.Hero:
+                    return FormatBody(Project(card), config);
+            }
+            string abilities = config != null ? config.FormatAbilitiesDetailed(card.grantedAbilities) : string.Empty;
+            if (card.cardType == CardType.Base || card.cardType == CardType.Facility)
+                return BuildingStats("Level 1", card.defenseRating, card.hitPoints.ToString(), card.luck) + "\n" + abilities;
+            return abilities ?? string.Empty;
+        }
+
+        // A template's printed stats on an identity-less body, only for the shared stat text.
+        private static UnitData Project(CardDefinition card)
+        {
+            var unit = UnitData.CreateProjection();
+            unit.Name = card.displayName;
+            unit.IsHero = card.cardType == CardType.Hero;
+            unit.Attack = card.attack;
+            unit.Defense = card.defenseRating;
+            unit.HitPointsMax = unit.HitPointsCurrent = card.hitPoints;
+            unit.Range = card.range;
+            unit.MoveMax = unit.MoveCurrent = card.moveMax;
+            unit.CommandRating = card.commandRating;
+            unit.LuckCurrent = card.luck;
+            unit.Initiative = card.initiative;
+            unit.IsAviation = card.isAviation;
+            unit.TurnsWithoutRefuel = card.turnsWithoutRefuel;
+            unit.AirfieldCapacity = card.airfieldCapacity;
+            foreach (var tag in card.unitTypeTags) unit.TypeTags.Add(tag);
+            foreach (var tag in card.grantedAbilities) unit.Abilities.Add(tag);
+            return unit;
+        }
 
         // A live body's lifetime record (UnitCombatRecord), after an empty line like each ability.
         internal static string FormatCombatRecord(UnitCombatRecord record) =>
@@ -120,8 +170,7 @@ namespace Game.UI
             var stats = new List<string>();
             if (unit.IsHero)
             {
-                stats.Add($"Command Rating: {unit.CommandRating}");
-                stats.Add($"Luck: {unit.LuckCurrent}");
+                stats.AddRange(HeroLeadStats(unit.CommandRating, unit.LuckCurrent));
                 stats.Add(hpLine);
                 stats.Add(moveLine);
             }
