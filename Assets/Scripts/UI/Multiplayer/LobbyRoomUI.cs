@@ -109,7 +109,7 @@ namespace Game.UI
             LobbyState state = room?.State;
             if (state == null)
             {
-                SetText(statusText, "Waiting for the host…");
+                SetText(statusText, LobbyRoomController.WaitingForStateText);
                 if (readyButton != null) readyButton.interactable = false;
                 if (startButton != null) startButton.interactable = false;
                 return;

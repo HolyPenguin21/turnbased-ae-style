@@ -19,6 +19,7 @@ namespace Game.Multiplayer
     {
         public const string HostClosedText = "The host closed the lobby.";
         public const string ConnectionLostText = "Connection to the host was lost.";
+        public const string WaitingForStateText = "Waiting for the host…";
         public const string KickedText = "You were removed from the lobby.";
 
         private readonly LobbyController lobby;
@@ -123,7 +124,7 @@ namespace Game.Multiplayer
 
         public bool CanStart(out string reason)
         {
-            if (state == null) { reason = "Waiting for the host…"; return false; }
+            if (state == null) { reason = WaitingForStateText; return false; }
             return LobbyRules.CanStart(state, out reason);
         }
 
