@@ -34,10 +34,10 @@ namespace Game.EditorTests
 
             Assert.That(fast.AttackerTokens, Is.EqualTo(allAi.AttackerTokens));
             Assert.That(fast.DefenderTokens, Is.EqualTo(allAi.DefenderTokens));
-            Assert.That(fast.AttackerFateRemaining, Is.EqualTo(allAi.AttackerFateRemaining));
-            Assert.That(fast.DefenderFateRemaining, Is.EqualTo(allAi.DefenderFateRemaining));
-            Assert.That(fast.AttackerFateRemaining + fast.DefenderFateRemaining, Is.LessThan(5),
-                "the test must exercise a real automatic Fate spend, not just two empty accepts");
+            Assert.That(fast.AttackerLuckRemaining, Is.EqualTo(allAi.AttackerLuckRemaining));
+            Assert.That(fast.DefenderLuckRemaining, Is.EqualTo(allAi.DefenderLuckRemaining));
+            Assert.That(fast.AttackerLuckRemaining + fast.DefenderLuckRemaining, Is.LessThan(5),
+                "the test must exercise a real automatic Luck spend, not just two empty accepts");
             Assert.That(human.IsHuman && otherHuman.IsHuman, Is.True,
                 "automatic control must never rewrite player ownership");
         }
@@ -137,8 +137,8 @@ namespace Game.EditorTests
             Set(popup, "_automateHumanSides", fastResolve);
             Set(popup, "_attacker", attacker);
             Set(popup, "_defender", defender);
-            Set(popup, "_attackerHero", new UnitData { Owner = attackerOwner, IsHero = true, Fate = 3 });
-            Set(popup, "_defenderHero", new UnitData { Owner = defenderOwner, IsHero = true, Fate = 2 });
+            Set(popup, "_attackerHero", new UnitData { Owner = attackerOwner, IsHero = true, LuckCurrent = 3 });
+            Set(popup, "_defenderHero", new UnitData { Owner = defenderOwner, IsHero = true, LuckCurrent = 2 });
             Set(popup, "_challengeSession", session);
             Call(popup, "SyncChallengePresentationState");
             Drain((IEnumerator)Call(popup, "RunDuel"));
@@ -150,7 +150,7 @@ namespace Game.EditorTests
             int steps = 0;
             while (routine.MoveNext())
             {
-                Assert.That(++steps, Is.LessThan(100), "automatic Fate duel must terminate");
+                Assert.That(++steps, Is.LessThan(100), "automatic Luck duel must terminate");
                 Assert.That(routine.Current, Is.InstanceOf<IEnumerator>(),
                     "automatic challenges must not wait for input, animation or pacing");
                 Drain((IEnumerator)routine.Current);

@@ -15,13 +15,13 @@ namespace Game.Units
             var unit = Materialize(definition.displayName, owner, definition.moveMax, definition.activationApCost,
                 definition.cardType == CardType.Hero, definition.commandRating, definition.art,
                 definition.grantedAbilities, definition.attack, definition.range, definition.hitPoints,
-                definition.initiative, definition.fate, definition.defenseRating, definition.unitTypeTags,
+                definition.initiative, definition.luck, definition.defenseRating, definition.unitTypeTags,
                 definition.detailArt, definition.apCost, definition.resourceCost, definition.isAviation,
                 definition.launchEnergyCost, definition.turnsWithoutRefuel, definition.antiAirRadius, definition);
             EquipmentSystem.ApplyAttachments(unit, equipment, mutator);
             return unit;
         }
-        public static UnitData Materialize(string unitName, PlayerSetupData owner, int moveMax, int activationApCost, bool isHero, int commandRating, Sprite art, IEnumerable<string> grantedAbilities = null, int attack = 0, int range = 1, int hitPoints = 1, int initiative = 1, int fate = 0, int defense = 1, IEnumerable<UnitTypeTag> typeTags = null, Sprite detailArt = null, int apCost = 0, ResourceCost resourceCost = null, bool isAviation = false, int launchEnergyCost = 0, int turnsWithoutRefuel = 0, int antiAirRadius = 1, CardDefinition sourceDefinition = null, CardDefinition catalogDefinition = null)
+        public static UnitData Materialize(string unitName, PlayerSetupData owner, int moveMax, int activationApCost, bool isHero, int commandRating, Sprite art, IEnumerable<string> grantedAbilities = null, int attack = 0, int range = 1, int hitPoints = 1, int initiative = 1, int luck = 0, int defense = 1, IEnumerable<UnitTypeTag> typeTags = null, Sprite detailArt = null, int apCost = 0, ResourceCost resourceCost = null, bool isAviation = false, int launchEnergyCost = 0, int turnsWithoutRefuel = 0, int antiAirRadius = 1, CardDefinition sourceDefinition = null, CardDefinition catalogDefinition = null)
         {
             if (owner == null)
                 return null;
@@ -34,7 +34,7 @@ namespace Game.Units
                 IsHero = isHero, CommandRating = commandRating,
                 Art = art, DetailArt = detailArt != null ? detailArt : art,
                 Attack = attack, Defense = defense, Range = range, HitPointsMax = hitPoints, HitPointsCurrent = hitPoints,
-                Initiative = initiative, Fate = fate, FateMax = fate,
+                Initiative = initiative, LuckCurrent = luck, LuckMax = luck,
                 ApCost = apCost, OriginalResourceCost = resourceCost,
                 IsAviation = isAviation,
                 LaunchEnergyCost = launchEnergyCost,

@@ -519,11 +519,11 @@ namespace Game.UI
 
             BattleDebugLog.BeginBattle(_attacker?.Name ?? "?", _defender?.Name ?? "?", hex.ToString());
 
-            // Hero Fate is deliberately NOT touched here — it refills per-battle, but as soon as
+            // Hero Luck is deliberately NOT touched here — it refills per-battle, but as soon as
             // the PREVIOUS battle actually ends (see OnBattleOutcomeAcknowledged), not here. A
             // chained second fight on the same hex shows its own BattleContactPopupUI before this
-            // Show() ever runs again, reading Fate straight off ArmyData.Members — replenishing
-            // this late used to leave that preview showing stale, pre-replenish Fate (see the
+            // Show() ever runs again, reading Luck straight off ArmyData.Members — replenishing
+            // this late used to leave that preview showing stale, pre-replenish Luck (see the
             // user's own report).
             // A hex with a SECOND still-standing enemy army chains straight into a fresh Show()
             // for that fight (see OnBattleOutcomeAcknowledged) without ever going through Hide()

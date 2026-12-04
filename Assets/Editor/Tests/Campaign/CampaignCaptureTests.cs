@@ -92,7 +92,7 @@ public sealed class CampaignCaptureTests
     {
         bool win = false, loss = false;
         var resolver = new CampaignBattleResolver();
-        var hero = new CardDefinition { authoredKey = "hero", cardType = CardType.Hero, commandRating = 5, fate = 3 };
+        var hero = new CardDefinition { authoredKey = "hero", cardType = CardType.Hero, commandRating = 5, luck = 3 };
         var unit = new CardDefinition { authoredKey = "unit", cardType = CardType.Unit, attack = 3, defenseRating = 3, hitPoints = 3, range = 2 };
         var deck = new CampaignDeck("Equal test decks", new[] { hero, unit, unit, unit, unit });
         for (int seed = 1; seed <= 40 && (!win || !loss); seed++)

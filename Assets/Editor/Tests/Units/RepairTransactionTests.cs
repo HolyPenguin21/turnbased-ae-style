@@ -36,7 +36,7 @@ namespace Game.EditorTests
             _source = new ArmyData { Owner = _owner, Hex = Field }; _source.Members.Add(mechanic);
             ArmyRegistry.Register(_source);
             _unit = new UnitData { Owner = _owner, Name = "wounded", HitPointsCurrent = 1,
-                HitPointsMax = 6, MoveMax = 3, MoveCurrent = 1, Fate = 1, FateMax = 3,
+                HitPointsMax = 6, MoveMax = 3, MoveCurrent = 1, LuckCurrent = 1, LuckMax = 3,
                 Attack = 4, Defense = 2, RepairResourceCost = new ResourceCost { materials = 2 } };
             _army = new ArmyData { Owner = _owner, Hex = Field }; _army.Members.Add(_unit);
             ArmyRegistry.Register(_army);
@@ -55,7 +55,7 @@ namespace Game.EditorTests
             Assert.That(_root.ActionPoints, Is.EqualTo(4));
             Assert.That(_root.GetResource(ResourceType.Materials), Is.EqualTo(3));
             Assert.That(_unit.HitPointsCurrent, Is.EqualTo(6));
-            Assert.That(_unit.MoveCurrent, Is.EqualTo(1)); Assert.That(_unit.Fate, Is.EqualTo(1));
+            Assert.That(_unit.MoveCurrent, Is.EqualTo(1)); Assert.That(_unit.LuckCurrent, Is.EqualTo(1));
             Assert.That(_unit.RepairResourceCost, Is.SameAs(price));
             Assert.That(UnitRepair.TryRepair(_unit, Field, _root, out _), Is.False);
             Assert.That(_root.ActionPoints, Is.EqualTo(4));

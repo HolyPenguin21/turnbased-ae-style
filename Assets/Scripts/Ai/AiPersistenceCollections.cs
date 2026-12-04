@@ -82,7 +82,7 @@ namespace Game.Ai
 
         // SideCommander predates immutable snapshots and may retain a caller-owned support list.
         internal static WorthIt.SideCommander FreezeCommander(WorthIt.SideCommander commander) =>
-            !commander.Present ? default : new WorthIt.SideCommander(commander.Initiative, commander.Fate,
+            !commander.Present ? default : new WorthIt.SideCommander(commander.Initiative, commander.LuckCurrent,
                 commander.SupportHeroes == null ? null : FreezeList(commander.SupportHeroes));
 
         internal static IReadOnlyList<T> FreezeList<T>(IEnumerable<T> values) =>

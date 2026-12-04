@@ -31,7 +31,7 @@ namespace Game.Ai.V2
     //  rounds:
     //    · a Development upgrade on a unit outside the operation's fist may not take the
     //      persistent resources the cheapest strike source needs (LeavesStrikeSupport). Ysolde
-    //      T26 started with E6 M9 T5 — one Tactical Missile — and three upgrades (a Fate genome on a
+    //      T26 started with E6 M9 T5 — one Tactical Missile — and three upgrades (a Luck genome on a
     //      garrison hero among them) left T0 before the strike was asked;
     //    · the need is an operational forecast for Economy (ResourceStarvationRegistry, producer
     //      "attack-strike", the channel the air lane's energy uses): with the deck spent, Economy's

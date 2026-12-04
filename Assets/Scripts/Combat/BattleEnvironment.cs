@@ -8,7 +8,7 @@ namespace Game.Combat
     // hex under any storm is one storm: overlapping storms never double a penalty. A region
     // without storms is simply the default (no modifier) through the same context.
     //   - the defender's hex bonuses (terrain + own building) are 0 — units' own Defense,
-    //     equipment, abilities, HP and Fate are untouched;
+    //     equipment, abilities, HP and Luck are untouched;
     //   - every unit's attack Range is reduced by 1, never below 1 (BattleRules.EffectiveAttackRange).
     public readonly struct BattleEnvironment : System.IEquatable<BattleEnvironment>
     {

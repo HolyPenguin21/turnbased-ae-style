@@ -29,7 +29,7 @@ namespace Game.UI
         // exactly the requested group duration) rather than all landing together
         // (2026-08-24). See the index/count overload of PlayRoll.
         public const float FullRollDuration = 1f;
-        public const float FateRerollDuration = 0.5f;
+        public const float LuckRerollDuration = 0.5f;
         // Target half-flip length a die's own share of the total duration is divided into whole
         // flips around (see RollRoutine) — not itself the duration of any single flip, since
         // that gets stretched/compressed slightly so flipCount flips exactly fill the die's
@@ -72,7 +72,7 @@ namespace Game.UI
         }
 
         // A potential success in the same row. Turning it into a real token restores opacity.
-        public void SetFatePreview()
+        public void SetLuckPreview()
         {
             SetImmediate(true);
             SetFaceAlpha(_faceAlpha * 0.35f);

@@ -324,7 +324,7 @@ namespace Game.Ai.V2
             return new WorthIt.DefenderProfile(S(EquipmentStat.Defense),
                 abilities.Contains(UnitAbilities.CeramicArmor), p.TypeTags, S(EquipmentStat.Attack),
                 S(EquipmentStat.HitPoints), S(EquipmentStat.Initiative), abilities, p.MaxHitPoints,
-                p.IsGroundCombatant, p.IsHero, p.FateMax, p.IsSummoned,
+                p.IsGroundCombatant, p.IsHero, p.LuckMax, p.IsSummoned,
                 p.Range >= 0 ? S(EquipmentStat.Range) : -1, singleUseUnit: p.SingleUseUnit);
         }
 
@@ -674,7 +674,7 @@ namespace Game.Ai.V2
         private static void AppendCommander(System.Text.StringBuilder sb, WorthIt.SideCommander c)
         {
             sb.Append('<').Append(c.Present ? 1 : 0).Append(',').Append(c.Initiative).Append(',')
-                .Append(c.Fate).Append('>');
+                .Append(c.LuckCurrent).Append('>');
             AppendProfiles(sb, c.SupportHeroes);
         }
 

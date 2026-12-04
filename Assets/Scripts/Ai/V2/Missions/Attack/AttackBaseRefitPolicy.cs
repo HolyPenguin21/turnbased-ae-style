@@ -256,7 +256,7 @@ namespace Game.Ai.V2
             u.IsHero = def.cardType == CardType.Hero; u.CommandRating = line.CommandRating;
             u.Attack = line.Attack; u.Defense = line.Defense;
             u.Range = line.Range; u.HitPointsMax = u.HitPointsCurrent = line.HitPoints;
-            u.Initiative = line.Initiative; u.Fate = u.FateMax = line.Fate;
+            u.Initiative = line.Initiative; u.LuckCurrent = u.LuckMax = line.Luck;
             u.MoveMax = u.MoveCurrent = line.MoveMax; u.ActivationApCost = activationApCost;
             foreach (var ability in line.EffectiveAbilities) u.Abilities.Add(ability);
             foreach (var tag in def.unitTypeTags ?? new List<UnitTypeTag>()) u.TypeTags.Add(tag);
@@ -461,7 +461,7 @@ namespace Game.Ai.V2
 
         internal static string RosterKey(ArmyData army) => army == null ? "-" : $"activated:{army.HasActivatedThisTurn}|" + string.Join(";",
             army.Members.Select(u => $"{u.RuntimeId}:{u.Attack}:{u.Defense}:{u.Range}:"
-                + $"{u.HitPointsCurrent}/{u.HitPointsMax}:{u.Initiative}:{u.Fate}/{u.FateMax}:{u.CommandRating}:"
+                + $"{u.HitPointsCurrent}/{u.HitPointsMax}:{u.Initiative}:{u.LuckCurrent}/{u.LuckMax}:{u.CommandRating}:"
                 + $"{u.MoveCurrent}/{u.MoveMax}:{u.ActivationApCost}:{army.HasActivationCoverageFor(u)}:"
                 + $"{string.Join(",", u.Abilities.OrderBy(x => x, StringComparer.Ordinal))}:"
                 + $"{string.Join(",", u.TypeTags.OrderBy(x => x))}"));

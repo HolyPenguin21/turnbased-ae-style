@@ -41,7 +41,7 @@ namespace Game.Ai.V2
         // null when the roster is unknown. AttackSupportProjection prices a march against it.
         internal readonly IReadOnlyList<WorthIt.DefendingArmy> OppositionAfter;
         // 2026-11-13 — the observed air-target rosters after the expected series (survivors with
-        // their wounds and Fate): what the next wing of a series strikes (Series). Null when the
+        // their wounds and Luck): what the next wing of a series strikes (Series). Null when the
         // roster is unknown or the snapshot carries no air sightings.
         internal readonly IReadOnlyList<AiMapMemory.KnownAirSighting> TargetsAfter;
 
@@ -175,13 +175,13 @@ namespace Game.Ai.V2
         {
             var projected = new Dictionary<int, (List<WorthIt.DefenderProfile> Bodies, WorthIt.SideCommander Commander)>();
             var survivors = new Dictionary<int, WorthIt.DefenderProfile>();
-            var survivorFates = new Dictionary<int, int>();
+            var survivorLuckByMember = new Dictionary<int, int>();
             for (int i = 0; i < estimate.ExpectedDefendersAfter.Count; i++)
             {
                 int source = estimate.SurvivorSourceIndices != null ? estimate.SurvivorSourceIndices[i] : i;
                 survivors[source] = estimate.ExpectedDefendersAfter[i];
-                if (estimate.ExpectedCurrentFatesAfter != null && i < estimate.ExpectedCurrentFatesAfter.Count)
-                    survivorFates[source] = estimate.ExpectedCurrentFatesAfter[i];
+                if (estimate.ExpectedCurrentLuckAfter != null && i < estimate.ExpectedCurrentLuckAfter.Count)
+                    survivorLuckByMember[source] = estimate.ExpectedCurrentLuckAfter[i];
             }
             int offset = 0;
             foreach (var target in targets)
@@ -190,8 +190,8 @@ namespace Game.Ai.V2
                 var healers = new List<WorthIt.DefenderProfile>();
                 WorthIt.SideCommander CommanderAt(int index, WorthIt.DefenderProfile hero) =>
                     new WorthIt.SideCommander(hero.Initiative,
-                        survivorFates.TryGetValue(offset + index, out int remaining)
-                            ? remaining : target.Roster.CurrentFates[index]);
+                        survivorLuckByMember.TryGetValue(offset + index, out int remaining)
+                            ? remaining : target.Roster.CurrentLuckByMember[index]);
                 WorthIt.SideCommander commander = default;
                 for (int i = 0; i < target.Roster.Units.Count; i++)
                     if (survivors.TryGetValue(offset + i, out var unit))
@@ -206,7 +206,7 @@ namespace Game.Ai.V2
                     && survivors.TryGetValue(offset + target.Roster.CommanderIndex, out var survivingCommander))
                     commander = CommanderAt(target.Roster.CommanderIndex, survivingCommander);
                 if (commander.Present && healers.Count > 0)
-                    commander = new WorthIt.SideCommander(commander.Initiative, commander.Fate, healers);
+                    commander = new WorthIt.SideCommander(commander.Initiative, commander.LuckCurrent, healers);
                 projected[target.ArmyId] = (bodies, commander);
                 offset += target.Roster.Units.Count;
             }
@@ -248,8 +248,8 @@ namespace Game.Ai.V2
             List<WorthIt.DefenderProfile> defenders = observedAir
                 ? airTargets.SelectMany(s => s.Roster.Units).ToList() : WorthIt.UnitsOf(opposition);
             bool rosterKnown = defenders.Count > 0;
-            int defenderFate = opposition.Where(o => o.Commander.Present)
-                .Select(o => o.Commander.Fate).DefaultIfEmpty(0).Max();
+            int defenderLuck = opposition.Where(o => o.Commander.Present)
+                .Select(o => o.Commander.LuckCurrent).DefaultIfEmpty(0).Max();
 
             foreach (ArmySnapshot wing in snap.Self.Armies
                 .Where(x => x != null && x.IsAir && !x.IsAirfield && !x.IsPrison
@@ -317,7 +317,7 @@ namespace Game.Ai.V2
                                 airTargets.Select(t => t.Roster).ToList(), policy, strikeTurns, firstPassSpent,
                                 ExplosionCollateral(snap, targetHex, wing.ArmyId, policy))
                             : AviationCombatEstimator.EstimateAirStrike(attackers, defenders, policy,
-                                strikeTurns, defenderFate, ExplosionCollateral(snap, targetHex, wing.ArmyId, policy));
+                                strikeTurns, defenderLuck, ExplosionCollateral(snap, targetHex, wing.ArmyId, policy));
                     // A wing that physically cannot hurt the known roster serves nothing; the
                     // RaidSupport survivor floor stays the raid's own policy.
                     if (estimate.NetExpectedDamage <= AiConfigV2.allocatorSliceEpsilon
@@ -524,39 +524,39 @@ namespace Game.Ai.V2
         }
 
         // The air-target rosters after a strike: each sighting keeps its identity and its
-        // survivors (wounds carried) with their current Fate, in roster order; a wiped army stays
+        // survivors (wounds carried) with their current Luck, in roster order; a wiped army stays
         // with no units, so AfterAirStrike drops it from the ground package. The commander keeps
         // its seat while it survives, else the first surviving hero leads (as in AfterAirStrike).
         internal static List<AiMapMemory.KnownAirSighting> AfterStrikeTargets(
             IReadOnlyList<AiMapMemory.KnownAirSighting> targets,
             AviationCombatEstimator.AirStrikeEstimate estimate)
         {
-            var survivors = new Dictionary<int, (WorthIt.DefenderProfile Unit, int Fate)>();
+            var survivors = new Dictionary<int, (WorthIt.DefenderProfile Unit, int Luck)>();
             IReadOnlyList<WorthIt.DefenderProfile> after = estimate.ExpectedDefendersAfter
                 ?? Array.Empty<WorthIt.DefenderProfile>();
             for (int i = 0; i < after.Count; i++)
             {
                 int source = estimate.SurvivorSourceIndices != null ? estimate.SurvivorSourceIndices[i] : i;
-                int fate = estimate.ExpectedCurrentFatesAfter != null && i < estimate.ExpectedCurrentFatesAfter.Count
-                    ? estimate.ExpectedCurrentFatesAfter[i] : 0;
-                survivors[source] = (after[i], fate);
+                int luck = estimate.ExpectedCurrentLuckAfter != null && i < estimate.ExpectedCurrentLuckAfter.Count
+                    ? estimate.ExpectedCurrentLuckAfter[i] : 0;
+                survivors[source] = (after[i], luck);
             }
             var result = new List<AiMapMemory.KnownAirSighting>();
             int offset = 0;
             foreach (AiMapMemory.KnownAirSighting t in targets ?? Array.Empty<AiMapMemory.KnownAirSighting>())
             {
                 var units = new List<WorthIt.DefenderProfile>();
-                var fates = new List<int>();
+                var luckByMember = new List<int>();
                 int? commander = t.Roster.CommanderIndex < 0 ? -1 : (int?)null;
                 for (int i = 0; i < t.Roster.Units.Count; i++)
                     if (survivors.TryGetValue(offset + i, out var s))
                     {
                         if (i == t.Roster.CommanderIndex) commander = units.Count;
                         units.Add(s.Unit);
-                        fates.Add(s.Fate);
+                        luckByMember.Add(s.Luck);
                     }
                 result.Add(new AiMapMemory.KnownAirSighting(t.Hex, t.Owner, t.SeenTurn, t.IsGroundArmy,
-                    new AviationCombatEstimator.DefendingAirArmy(t.ArmyId, units, fates, commander)));
+                    new AviationCombatEstimator.DefendingAirArmy(t.ArmyId, units, luckByMember, commander)));
                 offset += t.Roster.Units.Count;
             }
             return result;

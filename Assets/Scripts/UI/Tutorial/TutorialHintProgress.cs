@@ -6,7 +6,7 @@ namespace Game.UI
     // Explicit values are persisted. Append new topics without renumbering existing ones.
     public enum TutorialHintId
     {
-        Draw = 0, EndTurn = 1, CreateArmy = 2, Fate = 3, Aircraft = 4,
+        Draw = 0, EndTurn = 1, CreateArmy = 2, Luck = 3, Aircraft = 4,
         TransferUnit = 5, Tactic = 6, EditTactic = 7, Upgrade = 8,
         MutagenProduction = 9, EquipmentProduction = 10, AttemptCost = 11,
         Repair = 12, BuildBase = 13, BuildFacility = 14

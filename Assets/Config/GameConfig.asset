@@ -102,7 +102,7 @@ MonoBehaviour:
     moveMax: 0
     activationApCost: 0
     commandRating: 2
-    fate: 0
+    luck: 0
     attack: 0
     defenseRating: 1
     range: 1
@@ -151,7 +151,7 @@ MonoBehaviour:
     moveMax: 0
     activationApCost: 0
     commandRating: 2
-    fate: 0
+    luck: 0
     attack: 0
     defenseRating: 1
     range: 1
@@ -200,7 +200,7 @@ MonoBehaviour:
     moveMax: 0
     activationApCost: 0
     commandRating: 2
-    fate: 0
+    luck: 0
     attack: 0
     defenseRating: 1
     range: 1
@@ -249,7 +249,7 @@ MonoBehaviour:
     moveMax: 0
     activationApCost: 0
     commandRating: 2
-    fate: 0
+    luck: 0
     attack: 0
     defenseRating: 1
     range: 1
@@ -342,7 +342,7 @@ MonoBehaviour:
   growthDecorationTint: {r: 0.97, g: 0.96, b: 0.94, a: 0.9}
   resourceSiteStructurePoints: 6
   resourceSiteDefense: 2
-  resourceSiteFate: 1
+  resourceSiteLuck: 1
   abilityCatalog: {fileID: 11400000, guid: 6e705f7b3c6f020d8c4d74ff73de66f1, type: 2}
   maxEdgeDistance: 1
   minCityRuinsDistance: 2

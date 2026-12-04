@@ -145,10 +145,10 @@ namespace Game.EditorTests
         [Test]
         public void BlueprintChallengePriceAndAircraftDeploymentRemainSeparate()
         {
-            var blueprint = new CardDefinition { cardType = CardType.Equipment, apCost = 6, fate = 6,
+            var blueprint = new CardDefinition { cardType = CardType.Equipment, apCost = 6, luck = 6,
                 resourceCost = new ResourceCost { energy = 5, materials = 6, tech = 5 } };
             var aircraft = new CardDefinition { cardType = CardType.Unit, isAviation = true,
-                activationApCost = 1, fate = 0, deckBuilderExcluded = true };
+                activationApCost = 1, luck = 0, deckBuilderExcluded = true };
             var generation = new GenerationStep { CardDef = aircraft, BlueprintDef = blueprint };
             Assert.That(generation.ChallengeCard, Is.SameAs(blueprint));
             Assert.That(generation.GenerationResourceCost, Is.SameAs(blueprint.resourceCost));
@@ -161,9 +161,9 @@ namespace Game.EditorTests
             var attempt = new ProductionAttempt(blueprint, null, aircraft);
             Assert.That(attempt.Complete(true).Definition, Is.SameAs(aircraft));
             Assert.That(attempt.Complete(true), Is.Null);
-            // Hero Fate pool rule (2026-10-21): 4 base tokens + 4 Fate spent = 8, 6 successes:
+            // Hero Luck pool rule (2026-10-21): 4 base tokens + 4 Luck spent = 8, 6 successes:
             // P(X >= 6 | n = 8) = 37/256.
-            Assert.That(ResearchProductionSystem.EstimateSuccessChanceForFate(4, generation.ChallengeCard),
+            Assert.That(ResearchProductionSystem.EstimateSuccessChanceForLuck(4, generation.ChallengeCard),
                 Is.EqualTo(37f / 256f));
         }
 
@@ -666,18 +666,18 @@ namespace Game.EditorTests
         [Test]
         public void ObservedStructuresKeepTheirOwnDefenseAndCurrentFate()
         {
-            var building = new BuildingData { Defense = 3, Fate = 4,
+            var building = new BuildingData { Defense = 3, LuckCurrent = 4,
                 StructurePointsCurrent = 12, StructurePointsMax = 20 };
-            building.FacilitySlots[0] = new FacilityData { Defense = 2, Fate = 1,
+            building.FacilitySlots[0] = new FacilityData { Defense = 2, LuckCurrent = 1,
                 StructurePointsCurrent = 5, StructurePointsMax = 8 };
             var profiles = ExplosionAttack.StructureProfiles(building);
             Assert.That(profiles.Count, Is.EqualTo(2));
             Assert.That(profiles[0].Defense, Is.EqualTo(3));
-            Assert.That(profiles[0].FateMax, Is.EqualTo(4));
+            Assert.That(profiles[0].LuckMax, Is.EqualTo(4));
             Assert.That(profiles[1].Defense, Is.EqualTo(2));
-            Assert.That(profiles[1].FateMax, Is.EqualTo(1));
-            building.Fate = 0; building.FacilitySlots[0].Fate = 0;
-            Assert.That(profiles[0].FateMax, Is.EqualTo(4), "Observation profiles must stay frozen.");
+            Assert.That(profiles[1].LuckMax, Is.EqualTo(1));
+            building.LuckCurrent = 0; building.FacilitySlots[0].LuckCurrent = 0;
+            Assert.That(profiles[0].LuckMax, Is.EqualTo(4), "Observation profiles must stay frozen.");
         }
 
         [Test]

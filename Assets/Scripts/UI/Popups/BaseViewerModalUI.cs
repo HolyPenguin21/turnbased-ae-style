@@ -174,7 +174,7 @@ namespace Game.UI
                     levelLine +
                     $"Structure Points: {_currentBuilding.StructurePointsCurrent}/{_currentBuilding.StructurePointsMax}\n" +
                     $"Defense: {_currentBuilding.Defense}\n" +
-                    $"Fate: {_currentBuilding.Fate}";
+                    $"Luck: {_currentBuilding.LuckCurrent}";
             if (detailText2 != null)
                 detailText2.text = FormatAbilities(_currentBuilding.Abilities);
         }
@@ -199,7 +199,7 @@ namespace Game.UI
                     $"Level {facility.Level}\n" +
                     $"Structure Points: {facility.StructurePointsCurrent}/{facility.StructurePointsMax}\n" +
                     $"Defense: {facility.Defense}\n" +
-                    $"Fate: {facility.Fate}";
+                    $"Luck: {facility.LuckCurrent}";
             if (detailText2 != null)
                 detailText2.text = FormatAbilities(facility.Abilities);
         }

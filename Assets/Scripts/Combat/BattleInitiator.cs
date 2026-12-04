@@ -243,7 +243,7 @@ namespace Game.Combat
                 }
 
                 // Whole visible roster — WorthIt keeps only ground combatants itself. The defending
-                // army's commander counts when the mover can see it (its initiative and Fate are part
+                // army's commander counts when the mover can see it (its initiative and Luck are part
                 // of how hard that army is to beat).
                 var visibleMembers = Game.Map.StealthSystem.TargetableMembersFor(army, observer)
                     .Where(member => member != null)

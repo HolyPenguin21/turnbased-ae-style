@@ -12,16 +12,16 @@ using UnityEngine.UI;
 namespace Game.UI
 {
     // Research / Production challenge: one hero's roll against the card's required successes,
-    // Fate rerolls, result screen and attempt completion.
+    // Luck rerolls, result screen and attempt completion.
     public partial class BattleAttackPopupUI
     {
         // ============================ Research / Production Challenge ============================
         // A new, separate entry point (per the spec): it does NOT go through Begin(), never runs
         // RunRollAndDuel/RunDuel/Resolve, and never touches Ground Combat / Capture Kill / Aviation
-        // rules. Attacker = the producing Hero, rolling its full Fate stat (see ChallengeResolver.
+        // rules. Attacker = the producing Hero, rolling its full Luck stat (see ChallengeResolver.
         // RollTokens) with unchanged per-die success probability. Defender = the chosen card: a
-        // fixed CardDefinition.fate guaranteed successes, no tokens, no Fate. Win = attacker
-        // successes >= card.fate. The session spends its local Fate budget; live hero Fate is unchanged.
+        // fixed CardDefinition.luck guaranteed successes, no tokens, no Luck. Win = attacker
+        // successes >= card.luck. The session spends its local Luck budget; live hero Luck is unchanged.
         //
         // The caller (HexSelectionController) has already: revalidated eligibility, checked hand
         // capacity, and PAID the card's ResourceCost. This method only runs the roll and reports
@@ -135,11 +135,10 @@ namespace Game.UI
             }
         }
 
-        // Defender shows its fixed successes up front; attacker rolls its Fate pool; then it
-        // gets a Spend-or-Accept loop. Spend, per spec §2: if a miss exists → reroll it (existing
-        // RerollOneMiss, unchanged); otherwise, if still short of target → append and roll ONE new
-        // die (overflow). Loop ends on Accept, on Fate == 0, or when there's no miss AND the
-        // target is already met.
+        // Defender shows its fixed successes up front; attacker rolls its Luck pool; then it
+        // gets a Spend-or-Accept loop. Spend, per spec §2: if a miss exists → reroll the first
+        // one; otherwise, if still short of target → append and roll ONE new die (overflow).
+        // Loop ends on Accept, on Luck == 0, or when there's no miss AND the target is already met.
         private IEnumerator RunResearchProductionChallenge(ResearchProductionChallengeSession session)
         {
             defenderRow?.SetFixedSuccesses(_rpRequiredSuccesses);
@@ -152,19 +151,19 @@ namespace Game.UI
             attackerRow?.SetTokens(_rpTokens, onComplete: () =>
             {
                 if (!ReferenceEquals(_rpTactics, session)) return;
-                attackerRow.SetFateDisplay(session.FateRemaining);
-                attackerRow.SetFatePreview(session.FateRemaining);
+                attackerRow.SetLuckDisplay(session.LuckRemaining);
+                attackerRow.SetLuckPreview(session.LuckRemaining);
                 animDone = true;
             });
             yield return new WaitUntil(() => animDone);
             RefreshTacticTotals();
 
             BattleDebugLog.Write($"[RollDiag] ResearchProduction: {_rpHero?.Name} -> {_rpCard?.displayName} " +
-                $"target={_rpRequiredSuccesses}, roll={BattleDebugLog.TokenString(_rpTokens)} ({CountHits(_rpTokens)} hits)");
+                $"target={_rpRequiredSuccesses}, roll={BattleDebugLog.TokenString(_rpTokens)} ({ChallengeResolver.CountHits(_rpTokens)} hits)");
 
             while (ReferenceEquals(_rpTactics, session))
             {
-                bool canSpend = CanSpendResearchProductionFate();
+                bool canSpend = CanSpendResearchProductionLuck();
                 if (!canSpend && !_rpTactics.HasTactic && _pendingTactic == null)
                     break;
 
@@ -174,7 +173,7 @@ namespace Game.UI
                 _humanDeclined = false;
                 attackerRow?.SetSpendInteractable(canSpend);
                 OpenTacticDecision(false);
-                OfferFateTutorial(attackerRow, false, canSpend);
+                OfferLuckTutorial(attackerRow, false, canSpend);
                 if (acceptButton != null)
                     acceptButton.interactable = true;
 
@@ -189,14 +188,14 @@ namespace Game.UI
                 if (_humanDeclined)
                     break;
 
-                // OnResearchProductionSpend already mutated _rpTokens + Fate and kicked the anim —
+                // OnResearchProductionSpend already mutated _rpTokens + Luck and kicked the anim —
                 // wait for it to land before re-offering Spend/Accept (same gate as the duel).
                 yield return new WaitUntil(() => _rerollAnimDone);
                 RefreshTacticTotals();
                 spentAtLeastOnce = true;
             }
 
-            // Autoroll can make the last Spend exhaust Fate (or remove the last useful reroll),
+            // Autoroll can make the last Spend exhaust Luck (or remove the last useful reroll),
             // so the loop has no next decision window and used to replace the landed die with the
             // result screen immediately. Preserve one readable half-second acceptance beat after
             // that final animation. Manual Accept and challenges with no Spend remain immediate.
@@ -212,9 +211,9 @@ namespace Game.UI
             bool autorollEnabled, bool spentAtLeastOnce, bool humanDeclined) =>
             autorollEnabled && spentAtLeastOnce && !humanDeclined;
 
-        // The attacker's Spend for a Research/Production Challenge — reached from OnAttackerSpend,
-        // which forks here on _kind. Miss present → single reroll (RerollOneMiss, shared/unchanged).
-        // No miss but still short of target → overflow: append + roll one new die.
+        // The attacker's Spend for a Research/Production Challenge — reached from OnSpendClicked,
+        // which forks here on _kind. Miss present → reroll the first miss; no miss but still short
+        // of target → overflow: append + roll one new die (ResearchProductionChallengeSession).
         private void OnResearchProductionSpend()
         {
             var session = _rpTactics;
@@ -226,13 +225,13 @@ namespace Game.UI
                 _rpTokens = session.Tokens;
                 attackerRow?.SetSpendInteractable(false);
                 if (acceptButton != null) acceptButton.interactable = false;
-                TutorialHintController.Complete(TutorialHintId.Fate);
+                TutorialHintController.Complete(TutorialHintId.Luck);
                 _rerollAnimDone = attackerRow == null;
                 Action landed = () =>
                 {
                     if (!ReferenceEquals(_rpTactics, session)) return;
-                    attackerRow?.SetFateDisplay(session.FateRemaining);
-                    attackerRow?.SetFatePreview(session.FateRemaining);
+                    attackerRow?.SetLuckDisplay(session.LuckRemaining);
+                    attackerRow?.SetLuckPreview(session.LuckRemaining);
                     _rerollAnimDone = true;
                 };
                 if (appended)
@@ -241,8 +240,8 @@ namespace Game.UI
                     attackerRow?.AppendToken(_rpTokens[index], landed);
                 }
                 else attackerRow?.SetTokens(_rpTokens, index, landed);
-                attackerRow?.SetFateDisplay(session.FateRemaining);
-                attackerRow?.SetFatePreview(session.FateRemaining);
+                attackerRow?.SetLuckDisplay(session.LuckRemaining);
+                attackerRow?.SetLuckPreview(session.LuckRemaining);
                 _humanSpent = true;
             }
             catch
@@ -361,15 +360,5 @@ namespace Game.UI
         }
 
         private void CleanupResearchProduction() => FinalizeResearchProduction(false);
-
-        private static int CountHits(bool[] tokens)
-        {
-            if (tokens == null)
-                return 0;
-            int hits = 0;
-            foreach (bool hit in tokens)
-                if (hit) hits++;
-            return hits;
-        }
     }
 }

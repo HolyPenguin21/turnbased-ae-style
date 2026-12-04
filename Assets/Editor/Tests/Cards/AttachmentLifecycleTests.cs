@@ -114,7 +114,7 @@ namespace Game.EditorTests
             var first = new CardData(definition);
             var second = new CardData(definition);
             var hand = new AiHandData(null, default, 0); hand.AddCard(first); hand.AddCard(second);
-            var attachment = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 1);
+            var attachment = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 1);
             var generation = new GenerationStep
                 { CardDef = attachment, ProducesEquipment = true, CardKey = "source", SuccessChance = 1f };
             System.Collections.Generic.List<DevelopmentOpportunity> Options() =>
@@ -127,7 +127,7 @@ namespace Game.EditorTests
                 first, _root, out _), Is.True);
             Assert.That(Options().Select(x => x.RecipientCard), Is.EquivalentTo(new[] { second }),
                 "An occupied Equipment slot must disappear from the next live candidate set");
-            attachment = AttachmentSlotTests.Attachment(AttachmentSlot.Mutator, EquipmentStat.Fate, 1);
+            attachment = AttachmentSlotTests.Attachment(AttachmentSlot.Mutator, EquipmentStat.Luck, 1);
             generation.CardDef = attachment;
             Assert.That(Options().Select(x => x.RecipientCard), Is.EquivalentTo(new[] { first, second }),
                 "Equipment occupancy must not hide the free Mutator slot");
@@ -138,18 +138,18 @@ namespace Game.EditorTests
         {
             var card = new CardData(AttachmentSlotTests.Host(hero: true));
             var hand = new AiHandData(null, default, 0); hand.AddCard(card);
-            var overrideFate = AttachmentSlotTests.Attachment(AttachmentSlot.Mutator,
-                EquipmentStat.Fate, 5, replace: true);
+            var overrideLuck = AttachmentSlotTests.Attachment(AttachmentSlot.Mutator,
+                EquipmentStat.Luck, 5, replace: true);
             var generation = new GenerationStep
-                { CardDef = overrideFate, ProducesEquipment = true, CardKey = "source" };
+                { CardDef = overrideLuck, ProducesEquipment = true, CardKey = "source" };
             System.Collections.Generic.List<DevelopmentOpportunity> Options() =>
                 DevelopmentOpportunityEvaluator.EquipmentOpportunities(ResearchProductionMode.Research,
-                    default, overrideFate, 1f, generation, null, null, _owner, _root, hand, out _);
+                    default, overrideLuck, 1f, generation, null, null, _owner, _root, hand, out _);
             Assert.That(Options(), Has.Count.EqualTo(1));
-            var gain = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 10);
+            var gain = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 10);
             Assert.That(EquipmentSystem.TryAttach(ResearchProductionSystem.MintCard(gain), card, _root, out _), Is.True);
             Assert.That(Options(), Is.Empty,
-                "The same override now loses Fate against the canonical two-slot baseline");
+                "The same override now loses Luck against the canonical two-slot baseline");
         }
 
         [TestCase(AttachmentSlot.Equipment, StrategicReservedResource.Tech, false)]
@@ -268,7 +268,7 @@ namespace Game.EditorTests
         public void RepairAfterMaximumClampClearsOnlyHitPointConsumption()
         {
             var unit = AttachmentSlotTests.Body(); unit.Owner = _owner;
-            unit.HitPointsCurrent = 2; unit.MoveCurrent = 1; unit.Fate = 1;
+            unit.HitPointsCurrent = 2; unit.MoveCurrent = 1; unit.LuckCurrent = 1;
             EquipmentSystem.ApplyAttachments(unit,
                 AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.HitPoints, 4, true), null);
             var hex = new HexCoord(88, -31);
@@ -282,7 +282,7 @@ namespace Game.EditorTests
                 AttachmentSlotTests.Attachment(AttachmentSlot.Mutator, EquipmentStat.HitPoints, 6));
             Assert.That(unit.HitPointsCurrent, Is.EqualTo(10));
             Assert.That(unit.MoveCurrent, Is.EqualTo(1));
-            Assert.That(unit.Fate, Is.EqualTo(1));
+            Assert.That(unit.LuckCurrent, Is.EqualTo(1));
         }
 
         [TestCase(AttachmentSlot.Equipment, false, false)]

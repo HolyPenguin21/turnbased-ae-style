@@ -415,7 +415,7 @@ namespace Game.Setup
             if (definition == null || garrison == null) return;
             var leader = hexSelectionController.SpawnUnit(definition.displayName, player, definition.moveMax,
                 definition.activationApCost, true, definition.commandRating, definition.art, definition.grantedAbilities,
-                definition.attack, definition.range, definition.hitPoints, definition.initiative, definition.fate,
+                definition.attack, definition.range, definition.hitPoints, definition.initiative, definition.luck,
                 definition.defenseRating, definition.unitTypeTags, definition.detailArt,
                 definition.apCost, definition.resourceCost, definition.isAviation, definition.launchEnergyCost,
                 definition.turnsWithoutRefuel, definition.antiAirRadius, definition);
@@ -461,7 +461,7 @@ namespace Game.Setup
             var building = BuildingData.FromDefinition(citadelCard, hex, player) ?? new BuildingData
             {
                 Hex = hex, Owner = player, IsBase = true,
-                StructurePointsMax = 1, StructurePointsCurrent = 1, Defense = 1, Fate = 1,
+                StructurePointsMax = 1, StructurePointsCurrent = 1, Defense = 1, LuckCurrent = 1,
             };
             building.Name = "Citadel";
             building.Visual = marker;

@@ -72,7 +72,7 @@ namespace Game.EditorTests
             var profiles = new[] { WorthIt.FromLiveUnit(body) };
             var opposition = new[] { WorthIt.FromLiveUnit(enemy) };
             WorthIt.BattleEstimate plain = WorthIt.Estimate(profiles, opposition, 0f,
-                new WorthIt.SideCommander(hero.Initiative, hero.Fate));
+                new WorthIt.SideCommander(hero.Initiative, hero.LuckCurrent));
             WorthIt.BattleEstimate healed = WorthIt.Estimate(profiles, opposition, 0f, WorthIt.SideCommander.Of(hero));
             Assert.That(healed.WinChance, Is.GreaterThan(plain.WinChance));
             Assert.That(body.HitPointsCurrent, Is.EqualTo(4));

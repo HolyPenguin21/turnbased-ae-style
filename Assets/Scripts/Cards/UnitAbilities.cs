@@ -114,7 +114,7 @@ namespace Game.Cards
 
         // Whenever a carrier survives a primary Ground Combat attack made from within
         // 1 cell (square range, diagonals included) immediately attacks the attacker back — an
-        // ordinary Challenge with tokens, Fate and every attacker-side skill, except that it is
+        // ordinary Challenge with tokens, Luck and every attacker-side skill, except that it is
         // never countered or intercepted itself. A ShockAttack hit, a hero carrier or a retreating
         // army cancels it. See BattleRules.CanCounterattack.
         public const string Counterattack = "Counterattack";

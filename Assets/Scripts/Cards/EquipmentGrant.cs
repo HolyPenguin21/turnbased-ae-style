@@ -35,7 +35,7 @@ namespace Game.Cards
         Initiative = 6,
         ActivationApCost = 7,
         CommandRating = 8,
-        Fate = 9,
+        Luck = 9,
     }
 
     // A parameterized-ability "family" for the "strip whatever the host currently has, then add

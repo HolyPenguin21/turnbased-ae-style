@@ -403,7 +403,7 @@ namespace Game.EditorTests
                 string actual = System.BitConverter.ToString(hash.ComputeHash(
                     System.Text.Encoding.UTF8.GetBytes(text.ToString()))).Replace("-", "");
                 // Re-recorded 2026-10-30: the 2026-10-08 value never matched its own revision
-                // (that code gave BFF544B7...), and the defensive-Fate retry rule (e8778221,
+                // (that code gave BFF544B7...), and the defensive-Luck retry rule (e8778221,
                 // 2026-10-20) changed the simulation deliberately. Re-record only for an intended
                 // combat-rule change. Re-recorded 2026-11-18: rosters are listed in canonical body order
                 // (WorthIt.CanonicalBodyOrder), which changes the roster seed of unsorted inputs.
@@ -471,12 +471,12 @@ namespace Game.EditorTests
         [Test]
         public void DifferentHeroRolesWithSameSeed_DoNotShareCachedEstimate()
         {
-            // +1 IsHero and -31 FateMax cancel in AccumulateProfileHash. The exact cache key
+            // +1 IsHero and -31 LuckMax cancel in AccumulateProfileHash. The exact cache key
             // must distinguish these rosters even when the seed cannot.
             var body = new WorthIt.DefenderProfile(0, false, attack: 2, hitPoints: 4,
-                initiative: 2, fateMax: 31);
+                initiative: 2, luckMax: 31);
             var hero = new WorthIt.DefenderProfile(0, false, attack: 2, hitPoints: 4,
-                initiative: 2, isHero: true, fateMax: 0);
+                initiative: 2, isHero: true, luckMax: 0);
             var ordinary = new List<WorthIt.DefenderProfile> { Unit(2, 2, 3), body };
             var heroic = new List<WorthIt.DefenderProfile> { Unit(2, 2, 3), hero };
             var defenders = Defenders();

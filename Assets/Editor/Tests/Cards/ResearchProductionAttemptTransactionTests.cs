@@ -98,7 +98,7 @@ namespace Game.EditorTests
             const string owner = "test:production-owner";
             _root.ActionPoints = 5;
             _root.AddResource(ResourceType.Human, 2);
-            _card.fate = 0;
+            _card.luck = 0;
             StrategicResourceReservationLedger.BeginTurn(_player, turn);
             StrategicResourceReservationLedger.Upsert(_player, turn, new StrategicResourceReservation
             {
@@ -129,8 +129,8 @@ namespace Game.EditorTests
         {
             _card.cardType = CardType.Equipment;
             _card.attachmentSlot = slot;
-            _card.fate = required;
-            _hero.Fate = 0;
+            _card.luck = required;
+            _hero.LuckCurrent = 0;
             _root.ActionPoints = 5;
             _root.AddResource(ResourceType.Human, 2);
             var ctx = new AiTurnContext { TurnNumber = 8, ResearchProductionCatalog = _catalog };
@@ -267,8 +267,8 @@ namespace Game.EditorTests
             _card.cardType = CardType.Equipment;
             _card.apCost = 0;
             _card.resourceCost = null;
-            _card.fate = 6;
-            _hero.Fate = 0;
+            _card.luck = 6;
+            _hero.LuckCurrent = 0;
             var outcome = MaterializationExecutor.TryGenerate(new GenerationStep
             {
                 CardDef = _card, Hero = _hero, FacilityHex = Site,

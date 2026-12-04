@@ -356,7 +356,7 @@ namespace Game.Map
 
         // THE army's commander: its first hero (heroes are kept as a contiguous prefix, see
         // TryReorderCommander). It alone gives the army its capacity (ComputeCapacity), its battle
-        // Fate and its initiative bonus (BattleTurnOrder). Every "which hero leads this army"
+        // Luck and its initiative bonus (BattleTurnOrder). Every "which hero leads this army"
         // question in battle, UI and AI reads this one rule. Null when the army has no hero.
         public UnitData Commander => CommanderOf(Members);
 
@@ -513,22 +513,22 @@ namespace Game.Map
             incomingIsHero ? roster.Count(isHero) : roster.Count();
 
         // Canonical garrison order: heroes first, stable by descending CommandRating, an equal
-        // rating led by the higher Fate (2026-11-25, owner: the commander's Fate is the battle's;
+        // rating led by the higher Luck (2026-11-25, owner: the commander's Luck is the battle's;
         // a full tie keeps the relative order), then ordinary units in their existing order. A
         // pure function of the list — never touches live Members.
         public static List<UnitData> NormalizeRoster(IEnumerable<UnitData> members) =>
-            NormalizeRoster(members, m => m != null && m.IsHero, h => h.CommandRating, h => h.Fate);
+            NormalizeRoster(members, m => m != null && m.IsHero, h => h.CommandRating, h => h.LuckCurrent);
 
         // The same order over any member model (a planner's projection of a roster).
         public static List<T> NormalizeRoster<T>(IEnumerable<T> members, System.Func<T, bool> isHero,
-            System.Func<T, int> commandRating, System.Func<T, int> fate)
+            System.Func<T, int> commandRating, System.Func<T, int> luck)
         {
             var heroes = new List<T>();
             var rest = new List<T>();
             if (members != null)
                 foreach (T m in members)
                     (isHero(m) ? heroes : rest).Add(m);
-            var ordered = heroes.OrderByDescending(commandRating).ThenByDescending(fate).ToList();
+            var ordered = heroes.OrderByDescending(commandRating).ThenByDescending(luck).ToList();
             ordered.AddRange(rest);
             return ordered;
         }

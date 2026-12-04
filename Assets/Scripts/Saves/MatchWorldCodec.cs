@@ -245,7 +245,7 @@ namespace Game.Saves
             foreach (var tag in x.typeTags) if (!Enum.IsDefined(typeof(UnitTypeTag), tag) || !u.TypeTags.Add(tag)) throw Invalid("Invalid unit type tag.");
             u.IsHidden = x.hidden; u.HasEnteredStealthThisTurn = x.enteredStealth; u.IsHero = x.hero; u.IsPrisoner = x.prisoner; u.IsSummoned = x.summoned; u.IsAviation = x.aviation;
             u.Row = x.row; u.Attack = x.attack; u.Defense = x.defense; u.Range = x.range; u.HitPointsMax = x.hpMax; u.HitPointsCurrent = x.hp;
-            u.Initiative = x.initiative; u.FateMax = x.fateMax; u.Fate = x.fate; u.CommandRating = x.commandRating; u.ActivationApCost = x.activationApCost; u.ApCost = x.apCost;
+            u.Initiative = x.initiative; u.LuckMax = x.fateMax; u.LuckCurrent = x.fate; u.CommandRating = x.commandRating; u.ActivationApCost = x.activationApCost; u.ApCost = x.apCost;
             u.BerserkStacks = x.berserkStacks; u.BerserkDefenseLost = x.berserkDefenseLost; u.DrillAttackBonus = x.drillAttackBonus;
             u.LaunchEnergyCost = x.launchEnergyCost; u.TurnsWithoutRefuel = x.turnsWithoutRefuel; u.AntiAirRadius = x.antiAirRadius; u.AirfieldCapacity = x.airfieldCapacity; u.ConsecutiveUnlandedEnds = x.unlandedEnds;
             u.HasEmergencyFlightPenalty = x.emergencyPenalty; u.HasAirAttackedThisTurn = x.airAttacked; u.SortieLaunchPaid = x.sortiePaid;
@@ -273,7 +273,7 @@ namespace Game.Saves
                 // Catalogued art comes from the current card (RebaseBuildingOnContent).
                 Art = source == null ? MatchSaveAssets.ResolveSprite(x.art, required: false) : null, DetailArt = source == null ? MatchSaveAssets.ResolveSprite(x.detailArt, required: false) : null,
                 IsBase = x.isBase, IsStartingCitadel = x.startingCitadel, HasTieredUnlock = x.tiered, Level = x.level,
-                StructurePointsCurrent = x.hp, StructurePointsMax = x.hpMax, Defense = x.defense, Fate = x.fate, AirfieldCapacity = x.airfieldCapacity,
+                StructurePointsCurrent = x.hp, StructurePointsMax = x.hpMax, Defense = x.defense, LuckCurrent = x.fate, AirfieldCapacity = x.airfieldCapacity,
             };
             AddAbilities(b.Abilities, x.abilities); buildings.Add(hex, b);
             RebaseBuildingOnContent(b);
@@ -289,7 +289,7 @@ namespace Game.Saves
                     Name = f.name, CatalogSource = facilitySource, UpgradeLevel = f.upgradeLevel,
                     Art = facilitySource == null ? MatchSaveAssets.ResolveSprite(f.art, required: false) : null,
                     DetailArt = facilitySource == null ? MatchSaveAssets.ResolveSprite(f.detailArt, required: false) : null,
-                    StructurePointsCurrent = f.hp, StructurePointsMax = f.hpMax, Defense = f.defense, Fate = f.fate, Attack = f.attack, AntiAirRadius = f.antiAirRadius,
+                    StructurePointsCurrent = f.hp, StructurePointsMax = f.hpMax, Defense = f.defense, LuckCurrent = f.fate, Attack = f.attack, AntiAirRadius = f.antiAirRadius,
                 };
                 AddAbilities(facility.Abilities, f.abilities); b.FacilitySlots[i] = facility;
                 RebaseFacilityOnCatalog(facility);
@@ -311,7 +311,7 @@ namespace Game.Saves
                 var tiers = config?.baseUpgradeTiers;
                 for (int tier = 0; tiers != null && tier < b.Level - 1 && tier < tiers.Length; tier++)
                     defense += tiers[tier]?.defenseGain ?? 0;
-                b.Defense = defense; b.Fate = source.fate;
+                b.Defense = defense; b.LuckCurrent = source.luck;
                 b.Abilities.Clear();
                 if (source.grantedAbilities != null) b.Abilities.UnionWith(source.grantedAbilities);
             }
@@ -319,7 +319,7 @@ namespace Game.Saves
             {
                 // A hero-built resource site is authored by GameConfig, not by a card.
                 b.StructurePointsMax = config.resourceSiteStructurePoints;
-                b.Defense = config.resourceSiteDefense; b.Fate = config.resourceSiteFate;
+                b.Defense = config.resourceSiteDefense; b.LuckCurrent = config.resourceSiteLuck;
             }
             else return;
             b.StructurePointsCurrent = Mathf.Min(b.StructurePointsCurrent, b.StructurePointsMax);
@@ -332,7 +332,7 @@ namespace Game.Saves
             f.Art = source.art; f.DetailArt = source.detailArt != null ? source.detailArt : source.art;
             f.StructurePointsMax = source.hitPoints;
             f.StructurePointsCurrent = Mathf.Min(f.StructurePointsCurrent, f.StructurePointsMax);
-            f.Defense = source.defenseRating; f.Fate = source.fate; f.Attack = source.attack;
+            f.Defense = source.defenseRating; f.LuckCurrent = source.luck; f.Attack = source.attack;
             f.AntiAirRadius = Mathf.Max(1, source.antiAirRadius);
             f.Abilities.Clear();
             if (source.grantedAbilities != null) f.Abilities.UnionWith(source.grantedAbilities);

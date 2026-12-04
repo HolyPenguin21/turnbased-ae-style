@@ -216,7 +216,7 @@ namespace Game.Ai.V2
                         hero.Attack = line.Attack; hero.Defense = line.Defense;
                         hero.Range = line.Range; hero.Initiative = line.Initiative;
                         hero.HitPointsMax = hero.HitPointsCurrent = line.HitPoints;
-                        hero.FateMax = hero.Fate = line.Fate;
+                        hero.LuckMax = hero.LuckCurrent = line.Luck;
                         hero.ActivationApCost = line.ActivationApCost;
                         hero.MoveMax = line.MoveMax; hero.MoveCurrent = line.MoveMax;
                         hero.Abilities.UnionWith(line.EffectiveAbilities);

@@ -227,7 +227,7 @@ namespace Game.Ai.V2
                 .Any(stop => Direct(stop.Hex));
         }
 
-        // Raw observable dependencies for admission/Fate caches; no simulation or route search.
+        // Raw observable dependencies for admission/Luck caches; no simulation or route search.
         internal static string MissileStockFacts(WorldSnapshot snap, PlayerSetupData player)
         {
             string Profiles(IEnumerable<WorthIt.DefenderProfile> profiles) => string.Join(";",
@@ -237,7 +237,7 @@ namespace Game.Ai.V2
                 .OrderBy(s => s.ArmyId).Select(s => $"{s.ArmyId}:{s.Hex}:{s.SeenTurn}:{s.IsGroundArmy}:"
                     + $"{s.Owner == player}:{s.Owner?.IsNeutral}:{s.Owner?.IsEliminated}:"
                     + $"garrison={snap.Known.EnemySightings?.Any(e => e.ArmyId == s.ArmyId && e.IsGarrison)}:"
-                    + $"{s.Roster.CommanderIndex}:{string.Join(",", s.Roster.CurrentFates)}:{Profiles(s.Roster.Units)}"));
+                    + $"{s.Roster.CommanderIndex}:{string.Join(",", s.Roster.CurrentLuckByMember)}:{Profiles(s.Roster.Units)}"));
             // Own armies matter only as collateral on a target hex (MissileStockValue); any other
             // own move must not re-admit Development (owner decision 2026-10-30).
             var targetHexes = new HashSet<HexCoord>((snap?.Known?.AirSightings
@@ -268,7 +268,7 @@ namespace Game.Ai.V2
         private static string MissileProfileRow(WorthIt.DefenderProfile p) => string.Join("/", new[] {
             p.Attack.ToString("R", CultureInfo.InvariantCulture), p.Defense.ToString("R", CultureInfo.InvariantCulture),
             p.HitPoints.ToString("R", CultureInfo.InvariantCulture), p.MaxHitPoints.ToString("R", CultureInfo.InvariantCulture),
-            p.Initiative.ToString(), p.IsHero.ToString(), p.FateMax.ToString(), p.SingleUseUnit.ToString(),
+            p.Initiative.ToString(), p.IsHero.ToString(), p.LuckMax.ToString(), p.SingleUseUnit.ToString(),
             string.Join(",", p.TypeTags ?? Array.Empty<UnitTypeTag>()),
             string.Join(",", (p.Abilities ?? Array.Empty<string>()).OrderBy(a => a, StringComparer.Ordinal))
         });

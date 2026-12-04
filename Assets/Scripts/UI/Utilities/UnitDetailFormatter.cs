@@ -65,7 +65,7 @@ namespace Game.UI
                 $"Move {AviationRules.EffectiveMoveCurrent(unit)}/{unit.MoveMax}", AviationRules.EmergencyMovePenalty(unit), penaltyColor);
             string text = string.Empty;
             // Attack / Defense / Range are omitted for a hero card — a hero fights through
-            // Command Rating / Fate / Initiative, not a per-unit combat stat block, so those
+            // Command Rating / Luck / Initiative, not a per-unit combat stat block, so those
             // three numbers are meaningless noise on a hero (per the user's own request).
             if (!unit.IsHero)
                 text +=
@@ -81,7 +81,7 @@ namespace Game.UI
             if (unit.AirfieldCapacity > 0)
                 text += $"\nAirfield Capacity {unit.AirfieldCapacity}";
             if (unit.IsHero)
-                text += $"\nCommand Rating: {unit.CommandRating}\nFate: {unit.Fate}";
+                text += $"\nCommand Rating: {unit.CommandRating}\nLuck: {unit.LuckCurrent}";
             // Full name + description per ability here (detail panel), as opposed to the
             // abbreviated one-line form shown on the card itself (see
             // GameConfig.FormatAbilitiesDetailed vs FormatAbilities).

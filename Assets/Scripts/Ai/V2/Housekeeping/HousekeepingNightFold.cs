@@ -65,7 +65,7 @@ namespace Game.Ai.V2
 
         // One night layout's score. Better first: fewer fighting formations (one fight), then the
         // whole-hex hold against every known enemy (worst first, within Monte Carlo tolerance), then
-        // the strongest formation, then its commander's Fate and initiative, then fewer moves.
+        // the strongest formation, then its commander's Luck and initiative, then fewer moves.
         private sealed class NightScore
         {
             private readonly LocalForceGroup _group;
@@ -73,7 +73,7 @@ namespace Game.Ai.V2
             private List<ThreatContactRow> _rows;
             public readonly int Formations;
             public readonly float Strongest;
-            public readonly int Fate;
+            public readonly int Luck;
             public readonly int Initiative;
             public readonly int Moves;
 
@@ -82,7 +82,7 @@ namespace Game.Ai.V2
                 _group = group;
                 _state = state;
                 Moves = moves;
-                Fate = Initiative = -1;
+                Luck = Initiative = -1;
                 foreach (KeyValuePair<int, ReorgContainer> kv in state.Meta)
                 {
                     if (!IsNightFighting(kv.Value))
@@ -97,7 +97,7 @@ namespace Game.Ai.V2
                     Strongest = power;
                     // The strongest formation's commander (its first hero).
                     ReorgUnit lead = units.FirstOrDefault(u => u.IsHero);
-                    Fate = lead?.AsCommander.Fate ?? -1;
+                    Luck = lead?.AsCommander.LuckCurrent ?? -1;
                     Initiative = lead?.AsCommander.Initiative ?? -1;
                 }
             }
@@ -127,7 +127,7 @@ namespace Game.Ai.V2
                 }
                 if (Strongest > o.Strongest + ArmyReorganizationPlanner.FloatEps) return -1;
                 if (Strongest < o.Strongest - ArmyReorganizationPlanner.FloatEps) return 1;
-                c = o.Fate.CompareTo(Fate);
+                c = o.Luck.CompareTo(Luck);
                 if (c != 0) return c;
                 c = o.Initiative.CompareTo(Initiative);
                 if (c != 0) return c;

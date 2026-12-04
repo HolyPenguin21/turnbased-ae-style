@@ -42,14 +42,14 @@ namespace Game.Saves
                     abilities = building.Abilities.ToList(), isBase = building.IsBase,
                     startingCitadel = building.IsStartingCitadel, tiered = building.HasTieredUnlock, level = building.Level,
                     hp = building.StructurePointsCurrent, hpMax = building.StructurePointsMax, defense = building.Defense,
-                    fate = building.Fate, airfieldCapacity = building.AirfieldCapacity,
+                    fate = building.LuckCurrent, airfieldCapacity = building.AirfieldCapacity,
                 };
                 foreach (var f in building.FacilitySlots)
                     saved.facilities.Add(f == null ? new MatchFacilityData() : new MatchFacilityData
                     {
                         occupied = true, name = f.Name, source = content.CatalogKey(f.CatalogSource), art = MatchSaveAssets.SpriteKey(f.Art), detailArt = MatchSaveAssets.SpriteKey(f.DetailArt),
                         upgradeLevel = f.UpgradeLevel, hp = f.StructurePointsCurrent, hpMax = f.StructurePointsMax,
-                        defense = f.Defense, fate = f.Fate, attack = f.Attack, antiAirRadius = f.AntiAirRadius,
+                        defense = f.Defense, fate = f.LuckCurrent, attack = f.Attack, antiAirRadius = f.AntiAirRadius,
                         abilities = f.Abilities.ToList(),
                     });
                 data.buildings.Add(saved);
@@ -149,7 +149,7 @@ namespace Game.Saves
                 art = MatchSaveAssets.SpriteKey(unit.Art), detailArt = MatchSaveAssets.SpriteKey(unit.DetailArt), abilities = unit.Abilities.ToList(), typeTags = unit.TypeTags.OrderBy(x => x).ToList(),
                 hidden = unit.IsHidden, enteredStealth = unit.HasEnteredStealthThisTurn, hero = unit.IsHero, prisoner = unit.IsPrisoner, summoned = unit.IsSummoned, aviation = unit.IsAviation,
                 row = unit.Row, attack = unit.Attack, defense = unit.Defense, range = unit.Range, hpMax = unit.HitPointsMax, hp = unit.HitPointsCurrent,
-                initiative = unit.Initiative, fateMax = unit.FateMax, fate = unit.Fate, commandRating = unit.CommandRating,
+                initiative = unit.Initiative, fateMax = unit.LuckMax, fate = unit.LuckCurrent, commandRating = unit.CommandRating,
                 activationApCost = unit.ActivationApCost, apCost = unit.ApCost, berserkStacks = unit.BerserkStacks, berserkDefenseLost = unit.BerserkDefenseLost, drillAttackBonus = unit.DrillAttackBonus,
                 moveMax = movement.PermanentMaximum, legacyMove = movement.LegacyCurrent, hasSpent = movement.Spent.HasValue, spent = (int?)movement.Spent ?? 0,
                 transportCarrier = (int?)movement.TransportCarrierId ?? -1, transportArmy = (int?)movement.TransportArmyId ?? -1, airfieldArmy = (int?)links.AirfieldArmyId ?? -1, flightDeckArmy = (int?)links.FlightDeckArmyId ?? -1,
@@ -211,7 +211,7 @@ namespace Game.Saves
         private static MatchAttachmentResourceData CaptureResources(AttachmentResourceState? state)
         {
             if (!state.HasValue) return null;
-            var x = state.Value; return new MatchAttachmentResourceData { hpSpent = x.HpSpent, moveSpent = x.MoveSpent, fateSpent = x.FateSpent, lastHp = x.LastHp, lastMove = x.LastMove, lastFate = x.LastFate };
+            var x = state.Value; return new MatchAttachmentResourceData { hpSpent = x.HpSpent, moveSpent = x.MoveSpent, fateSpent = x.LuckSpent, lastHp = x.LastHp, lastMove = x.LastMove, lastFate = x.LastLuck };
         }
     }
     internal sealed class MatchContentResolver

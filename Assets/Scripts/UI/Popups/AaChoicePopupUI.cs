@@ -10,7 +10,7 @@ namespace Game.UI
     // (or a ground army carrying AA discovers) its radius — modelled on EventChoicePopupUI's own
     // "two-button choice, mouse only" shape (see its own comment for why that shape rather than
     // reusing BattleAttackPopupUI's Roll state further: Skip here means "never even roll", not
-    // "decline a Fate reroll"). An AI-owned AA unit never sees this at all: Game.Aviation.
+    // "decline a Luck reroll"). An AI-owned AA unit never sees this at all: Game.Aviation.
     // AviationCombatPresenter routes the decision (PlayerDecisionRouter.Decide), and the AI policy
     // (AaDecisionRequest.SuggestedFire) decides for it. The popup shows an AaChoiceView only.
     public class AaChoicePopupUI : MonoBehaviour, Game.Audio.IInfoSoundSource

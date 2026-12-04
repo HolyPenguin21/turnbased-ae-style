@@ -46,7 +46,7 @@ namespace Game.Ai
             && a.SeenTurn == b.SeenTurn && a.IsGroundArmy == b.IsGroundArmy
             && a.Roster.CommanderIndex == b.Roster.CommanderIndex
             && WorthIt.DefenderProfile.SameContent(a.Roster.Units, b.Roster.Units)
-            && a.Roster.CurrentFates.SequenceEqual(b.Roster.CurrentFates);
+            && a.Roster.CurrentLuckByMember.SequenceEqual(b.Roster.CurrentLuckByMember);
 
         // The last sighting of one physical enemy/neutral army, stored under its stable ArmyData.Id
         // so a moved army's record is updated in place instead of leaving an orphan at its old hex.

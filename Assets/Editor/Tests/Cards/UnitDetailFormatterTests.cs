@@ -24,7 +24,7 @@ namespace Game.EditorTests
             Assert.That(text.Contains("Attack "), Is.EqualTo(!hero));
             Assert.That(text.Contains("Defense "), Is.EqualTo(!hero));
             Assert.That(text.Contains("Command Rating:"), Is.EqualTo(hero));
-            Assert.That(text.Contains("Fate:"), Is.EqualTo(hero));
+            Assert.That(text.Contains("Luck:"), Is.EqualTo(hero));
             Assert.That(text, Does.Not.Contain("Resistance").And.Not.Contain("Activation"));
         }
 

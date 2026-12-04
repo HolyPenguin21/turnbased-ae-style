@@ -434,9 +434,9 @@ namespace Game.EditorTests
         public void FirstLiveAttachmentHasFullStatsAndIsScoredAgainstOpposition(AttachmentSlot slot, bool hero)
         {
             var unit = AttachmentSlotTests.Body(AttachmentSlotTests.Host(hero: hero));
-            unit.HitPointsCurrent = 4; unit.MoveCurrent = 1; unit.Fate = 1;
+            unit.HitPointsCurrent = 4; unit.MoveCurrent = 1; unit.LuckCurrent = 1;
             var attachment = AttachmentSlotTests.Attachment(slot,
-                hero ? EquipmentStat.Fate : EquipmentStat.Attack, 2);
+                hero ? EquipmentStat.Luck : EquipmentStat.Attack, 2);
             var predicted = EquipmentSystem.PredictAttachment(attachment, unit);
             Assert.That(predicted.Stats.Keys, Is.EquivalentTo(
                 EquipmentSystem.DefinitionStats(unit.OriginatingCard).Keys));
@@ -449,13 +449,13 @@ namespace Game.EditorTests
             Assert.That(unit.Mutator, Is.Null);
             Assert.That(unit.HitPointsCurrent, Is.EqualTo(4));
             Assert.That(unit.MoveCurrent, Is.EqualTo(1));
-            Assert.That(unit.Fate, Is.EqualTo(1));
+            Assert.That(unit.LuckCurrent, Is.EqualTo(1));
             EquipmentSystem.ApplyAttachments(unit,
                 slot == AttachmentSlot.Equipment ? attachment : null,
                 slot == AttachmentSlot.Mutator ? attachment : null);
             Assert.That(unit.Attack, Is.EqualTo(predicted.Stats[EquipmentStat.Attack]));
-            Assert.That(unit.FateMax, Is.EqualTo(predicted.Stats[EquipmentStat.Fate]));
-            Assert.That(unit.Fate, Is.EqualTo(hero ? 3 : 1));
+            Assert.That(unit.LuckMax, Is.EqualTo(predicted.Stats[EquipmentStat.Luck]));
+            Assert.That(unit.LuckCurrent, Is.EqualTo(hero ? 3 : 1));
             Assert.That(unit.HitPointsCurrent, Is.EqualTo(4));
             Assert.That(unit.MoveCurrent, Is.EqualTo(1));
         }
@@ -529,11 +529,11 @@ namespace Game.EditorTests
         [Test]
         public void HeroPrefersFateMoveAndRecceToOrdinaryAttackOrCommand()
         {
-            var hero = new CardData(new CardDefinition { cardType = CardType.Hero, fate = 2, moveMax = 2 });
+            var hero = new CardData(new CardDefinition { cardType = CardType.Hero, luck = 2, moveMax = 2 });
             var snap = PolicyWorld();
             Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(PolicyGear(EquipmentStat.Attack, 10), hero, snap).Total, Is.Zero);
             Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(PolicyGear(EquipmentStat.CommandRating, 5), hero, snap).Total, Is.Zero);
-            Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(PolicyGear(EquipmentStat.Fate, 1), hero, snap).Total, Is.GreaterThan(0));
+            Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(PolicyGear(EquipmentStat.Luck, 1), hero, snap).Total, Is.GreaterThan(0));
             Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(PolicyGear(EquipmentStat.MoveMax, 1), hero, snap).Total, Is.GreaterThan(0));
             Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(PolicySkill("r1s2"), hero, snap).Total, Is.GreaterThan(0));
         }
@@ -742,9 +742,9 @@ namespace Game.EditorTests
         public void UsefulFateCannotCompensateForDisablingAssignedChallengeOperator()
         {
             var player = new PlayerSetupData();
-            var definition = new CardDefinition { cardType = CardType.Hero, fate = 2, moveMax = 2 };
+            var definition = new CardDefinition { cardType = CardType.Hero, luck = 2, moveMax = 2 };
             definition.grantedAbilities.Add(UnitAbilities.Researcher);
-            var hero = new UnitData { IsHero = true, Fate = 2, FateMax = 2, MoveMax = 2, OriginatingCard = definition };
+            var hero = new UnitData { IsHero = true, LuckCurrent = 2, LuckMax = 2, MoveMax = 2, OriginatingCard = definition };
             hero.Abilities.Add(UnitAbilities.Researcher);
             var intent = new MissionIntent { Kind = MissionKind.Development, Status = IntentStatus.Active,
                 Objective = new DevelopmentIntent { Hero = hero } };
@@ -753,7 +753,7 @@ namespace Game.EditorTests
                 MissionIntentRegistry.GetOrCreate(player).Put(intent);
                 var snap = PolicyWorld(); snap.Observer = player;
                 snap.Intents = MissionIntentRegistry.GetOrCreate(player);
-                var gear = PolicyGear(EquipmentStat.Fate, 5);
+                var gear = PolicyGear(EquipmentStat.Luck, 5);
                 Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(gear, hero, snap).Total, Is.GreaterThan(0));
                 gear.equipment.removeAbilities.Add(UnitAbilities.Researcher);
                 Assert.That(EquipmentUpgradeValuation.EquipmentDeltaParts(gear, hero, snap).Total, Is.LessThan(0));

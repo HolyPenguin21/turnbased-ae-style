@@ -104,7 +104,7 @@ namespace Game.UI
 
         // Resolves the five physical badge slots through the card type the Equipment targets.
         // A free Equipment card derives this from hostKinds; an attached preview passes its actual
-        // host type, so Hero gear uses Command/Fate/HP/Move/Initiative instead of Unit semantics.
+        // host type, so Hero gear uses Command/Luck/HP/Move/Initiative instead of Unit semantics.
         public static string StatBadgeValueForSlot(EquipmentGrant grant, int slot, CardType? hostType = null)
         {
             CardType resolved = hostType ?? ResolveEquipmentHostType(grant);
@@ -112,7 +112,7 @@ namespace Game.UI
             if (resolved == CardType.Hero)
             {
                 stat = slot == 0 ? EquipmentStat.CommandRating
-                    : slot == 1 ? EquipmentStat.Fate
+                    : slot == 1 ? EquipmentStat.Luck
                     : slot == 2 ? EquipmentStat.HitPoints
                     : slot == 3 ? EquipmentStat.MoveMax
                     : EquipmentStat.Initiative;
@@ -125,7 +125,7 @@ namespace Game.UI
                     return "-";
                 stat = slot == 1 ? EquipmentStat.Defense
                     : slot == 2 ? EquipmentStat.HitPoints
-                    : EquipmentStat.Fate;
+                    : EquipmentStat.Luck;
             }
             else
             {

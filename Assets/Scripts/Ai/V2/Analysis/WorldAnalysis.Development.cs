@@ -82,7 +82,7 @@ namespace Game.Ai.V2
                         Mode = mode,
                         HasHero = hero != null,
                         Contested = BattleInitiator.FindEnemyAt(b.Hex, player) != null,
-                        HeroFate = hero != null ? Mathf.Max(0, hero.Fate) : 0,
+                        HeroLuckCurrent = hero != null ? Mathf.Max(0, hero.LuckCurrent) : 0,
                         HeroCommandRating = hero != null ? Mathf.Max(0, hero.CommandRating) : 0,
                     });
                     // Offering enumeration is owned by GenerationSource below. This loop

@@ -172,24 +172,24 @@ namespace Game.Ai.V2
                 [EquipmentStat.Initiative] = host.Initiative,
                 [EquipmentStat.ActivationApCost] = host.ActivationApCost,
                 [EquipmentStat.CommandRating] = host.CommandRating,
-                [EquipmentStat.Fate] = host.Fate,
+                [EquipmentStat.Luck] = host.LuckCurrent,
             };
             IReadOnlyList<string> ab = host.Abilities != null
                 ? new List<string>(host.Abilities) : (IReadOnlyList<string>)System.Array.Empty<string>();
             var next = EquipmentSystem.PredictAttachment(equipDef, host);
             var stats = next.Stats.ToDictionary(kv => kv.Key, kv => kv.Value);
-            // Compare current Fate with current Fate after attachment, preserving spent Fate.
+            // Compare current Luck with current Luck after attachment, preserving spent Luck.
             // PredictAttachment returns the full projected maximum-stat state.
-            if (stats.TryGetValue(EquipmentStat.Fate, out int projectedFate))
-                stats[EquipmentStat.Fate] = EquipmentSystem.CurrentAfterAttachment(host,
-                    EquipmentStat.Fate, projectedFate);
+            if (stats.TryGetValue(EquipmentStat.Luck, out int projectedLuck))
+                stats[EquipmentStat.Luck] = EquipmentSystem.CurrentAfterAttachment(host,
+                    EquipmentStat.Luck, projectedLuck);
             var projected = new PredictedEquipmentState(stats, next.Abilities);
             return ScoreEquipmentDelta(grant, before, ab, host.IsHero, snap, inv,
                 projected, true, host.TypeTags?.ToList(), purpose,
                 OwnWorld.Of(snap?.Observer).ArmyContaining(host), null,
                 Mathf.Max(0, host.HitPointsMax - host.HitPointsCurrent), host,
                 EquipmentSystem.Consumption(host), EquipmentSystem.Consumption(host, equipDef),
-                projectedFateMax: next.Stats[EquipmentStat.Fate], corePart: corePart);
+                projectedLuckMax: next.Stats[EquipmentStat.Luck], corePart: corePart);
         }
 
         // The one slot weight (AiConfigV2.equipMutatorValueMult): only a positive gain of a
@@ -204,7 +204,7 @@ namespace Game.Ai.V2
                 () => delta.Detail + $" mutator x{m:0.##}");
         }
 
-        // Combat = what WorthIt can witness (Attack/Defense/HP/Initiative, hero Fate,
+        // Combat = what WorthIt can witness (Attack/Defense/HP/Initiative, hero Luck,
         // added/lost damage abilities); Tactical = what it cannot (Move, Range, activation AP,
         // Command, strategic roles - roles already gate themselves on a present threat).
         private static EquipmentDelta ScoreEquipmentDelta(EquipmentGrant grant, Dictionary<EquipmentStat, int> before,
@@ -213,7 +213,7 @@ namespace Game.Ai.V2
             IReadOnlyList<UnitTypeTag> hostTags = null, MissionIntent purpose = null, ArmyData army = null,
             MaterializationPlan deployment = null, int hpSpent = 0, UnitData hostUnit = null,
             EquipmentConsumption beforeConsumption = null, EquipmentConsumption afterConsumption = null,
-            bool singleUseHost = false, int? projectedFateMax = null,
+            bool singleUseHost = false, int? projectedLuckMax = null,
             EquipmentDeltaCache.CorePartSlot corePart = null)
         {
             using var __scope = new Game.Core.ProfileScope("AI/Equip.ScoreDelta");
@@ -242,7 +242,7 @@ namespace Game.Ai.V2
             // own unit at its own boundary (WorldAnalysis.Self.EquipmentReserve).
             return ScoreEquipmentByEfficiency(before, predicted, hostAbilities, isHero, snap, inv,
                 includeStealthTrait, purpose, army, hostUnit, hostTags, deployment, hpSpent,
-                beforeConsumption, afterConsumption, singleUseHost, projectedFateMax, corePart);
+                beforeConsumption, afterConsumption, singleUseHost, projectedLuckMax, corePart);
         }
 
         // Operational equipment value: the change in the host's efficiency (EquipmentEfficiency),
@@ -254,17 +254,17 @@ namespace Game.Ai.V2
             WorldSnapshot snap, CapabilityInventory inv, bool includeStealthTrait, MissionIntent purpose, ArmyData army,
             UnitData hostUnit, IReadOnlyList<UnitTypeTag> hostTags, MaterializationPlan deployment, int hpSpent,
             EquipmentConsumption beforeConsumption, EquipmentConsumption afterConsumption, bool singleUseHost,
-            int? projectedFateMax, EquipmentDeltaCache.CorePartSlot corePart = null)
+            int? projectedLuckMax, EquipmentDeltaCache.CorePartSlot corePart = null)
         {
             using var __eff = new Game.Core.ProfileScope("AI/Equip.Efficiency");
             int After(EquipmentStat stat) =>
                 predicted.Stats != null && predicted.Stats.TryGetValue(stat, out int value) ? value : before[stat];
             EfficiencyStats b = new EfficiencyStats(before[EquipmentStat.Attack], before[EquipmentStat.Defense],
                 before[EquipmentStat.HitPoints], before[EquipmentStat.Range], before[EquipmentStat.MoveMax],
-                before[EquipmentStat.Initiative], before[EquipmentStat.ActivationApCost], before[EquipmentStat.Fate]);
+                before[EquipmentStat.Initiative], before[EquipmentStat.ActivationApCost], before[EquipmentStat.Luck]);
             EfficiencyStats a = new EfficiencyStats(After(EquipmentStat.Attack), After(EquipmentStat.Defense),
                 After(EquipmentStat.HitPoints), After(EquipmentStat.Range), After(EquipmentStat.MoveMax),
-                After(EquipmentStat.Initiative), After(EquipmentStat.ActivationApCost), After(EquipmentStat.Fate));
+                After(EquipmentStat.Initiative), After(EquipmentStat.ActivationApCost), After(EquipmentStat.Luck));
 
             List<WorthIt.DefendingArmy> opposition;
             IReadOnlyList<WorthIt.DefenderProfile> targets;
@@ -336,12 +336,12 @@ namespace Game.Ai.V2
                 Mathf.Max(AbilityParams.GetBestRecceRadius(hostAbilities),
                     AbilityParams.GetBestRecceRadius(predicted.Abilities)));
             if (isHero && snap?.Development != null
-                && (a.Fate != b.Fate || projectedFateMax.HasValue && projectedFateMax != hostUnit?.FateMax))
+                && (a.Luck != b.Luck || projectedLuckMax.HasValue && projectedLuckMax != hostUnit?.LuckMax))
             {
                 // The forecast reads prices, AP, intents and the inventory: only the complete
                 // verdict key and the same inventory keep it (EquipmentDeltaCache FULL entry).
                 EquipmentDeltaCache.MarkFull(inventory: true);
-                ctx.OperatorOutputs = OperatorOutputForecast(snap, inv, hostUnit, b.Fate, a.Fate, projectedFateMax);
+                ctx.OperatorOutputs = OperatorOutputForecast(snap, inv, hostUnit, b.Luck, a.Luck, projectedLuckMax);
             }
 
             // ONE unit boundary: U is card score over the reserve horizon; EquipmentDelta stores
@@ -433,19 +433,19 @@ namespace Game.Ai.V2
         }
 
         // A bounded read-only portfolio on THIS operator's existing staffed sources. It reuses
-        // the ordinary recipient utility and legality checks. Fate-bearing outputs are omitted
+        // the ordinary recipient utility and legality checks. Luck-bearing outputs are omitted
         // to prevent recursively valuing a genome through another genome's future production.
         internal static IReadOnlyList<(float Utility, float CostIfSuccess, float PBefore, float PAfter)>
             OperatorOutputForecast(WorldSnapshot snap, CapabilityInventory inv, UnitData hero,
-                int fateBefore, int fateAfter, int? projectedFateMax = null)
+                int luckBefore, int luckAfter, int? projectedLuckMax = null)
         {
             var result = new List<(float Utility, float CostIfSuccess, float PBefore, float PAfter)>();
             if (hero == null || snap?.Self == null || snap.Observer == null
-                || fateBefore == fateAfter && (!projectedFateMax.HasValue || projectedFateMax == hero.FateMax)
+                || luckBefore == luckAfter && (!projectedLuckMax.HasValue || projectedLuckMax == hero.LuckMax)
                 || snap.Development == null || s_operatorForecast)
                 return result;
-            if (DevelopmentOpportunityEvaluator.TryGetOperatorForecast(snap, inv, hero, fateBefore, fateAfter,
-                    projectedFateMax, out var reused))
+            if (DevelopmentOpportunityEvaluator.TryGetOperatorForecast(snap, inv, hero, luckBefore, luckAfter,
+                    projectedLuckMax, out var reused))
                 return reused;
             s_operatorForecast = true;
             try
@@ -469,15 +469,15 @@ namespace Game.Ai.V2
                         - (snap.Self.ApEconomy.WitnessedApDemand ??
                             snap.Self.ApEconomy.EstimatedArmyApDemand + snap.Self.ApEconomy.EstimatedCardApDemand))
                         * AiConfigV2.devChainFundingHorizonTurns;
-                var direct = OperatorOutputPortfolio(snap, inv, hero, fateBefore, fateAfter,
-                    projectedFateMax, budget, ap, AiConfigV2.devFacilityExpectedUses);
-                var viaAssembler = ResearcherAssemblerForecast(snap, inv, hero, fateBefore, fateAfter,
-                    projectedFateMax, budget, ap);
-                // An empty alternative must not erase a signed loss when Fate decreases.
+                var direct = OperatorOutputPortfolio(snap, inv, hero, luckBefore, luckAfter,
+                    projectedLuckMax, budget, ap, AiConfigV2.devFacilityExpectedUses);
+                var viaAssembler = ResearcherAssemblerForecast(snap, inv, hero, luckBefore, luckAfter,
+                    projectedLuckMax, budget, ap);
+                // An empty alternative must not erase a signed loss when Luck decreases.
                 var chosen = viaAssembler.Count > 0 && OperatorForecastGain(viaAssembler) > OperatorForecastGain(direct)
                     ? viaAssembler : direct;
-                DevelopmentOpportunityEvaluator.StoreOperatorForecast(snap, inv, hero, fateBefore, fateAfter,
-                    projectedFateMax, chosen);
+                DevelopmentOpportunityEvaluator.StoreOperatorForecast(snap, inv, hero, luckBefore, luckAfter,
+                    projectedLuckMax, chosen);
                 return chosen;
             }
             finally { s_operatorForecast = false; }
@@ -491,13 +491,13 @@ namespace Game.Ai.V2
         // never two independent claims on the same resource/AP horizon.
         private static IReadOnlyList<(float Utility, float CostIfSuccess, float PBefore, float PAfter)>
             OperatorOutputPortfolio(WorldSnapshot snap, CapabilityInventory inv, UnitData hero,
-                int fateBefore, int fateAfter, int? projectedFateMax, ResourceBundle budget, float ap, int maxUses)
+                int luckBefore, int luckAfter, int? projectedLuckMax, ResourceBundle budget, float ap, int maxUses)
         {
             var result = new List<(float Utility, float CostIfSuccess, float PBefore, float PAfter)>();
             var sources = snap.Development.ForecastSources
                 .Where(g => g?.CardDef != null && (g.CardDef.cardType == CardType.Equipment || g.CardDef.isAviation)
                     && ReferenceEquals(g.Hero, hero)
-                    && !(g.CardDef.equipment?.statChanges?.Any(c => c.stat == EquipmentStat.Fate) ?? false))
+                    && !(g.CardDef.equipment?.statChanges?.Any(c => c.stat == EquipmentStat.Luck) ?? false))
                 .GroupBy(g => g.CardDef.authoredKey, System.StringComparer.Ordinal)
                 .Select(g => g.First()).OrderBy(g => g.CardDef.authoredKey, System.StringComparer.Ordinal);
             var player = snap.Observer;
@@ -512,11 +512,11 @@ namespace Game.Ai.V2
                     .Select(g => ResearchProductionSystem.EstimateSuccessChance(g.Hero, g.ChallengeCard))
                     .DefaultIfEmpty(0f).Max();
                 float beforeChance = Mathf.Max(alternative,
-                    ResearchProductionSystem.EstimateSuccessChanceForFate(fateBefore, source.ChallengeCard,
+                    ResearchProductionSystem.EstimateSuccessChanceForLuck(luckBefore, source.ChallengeCard,
                         baseTokenCount: ResearchProductionSystem.TokenPoolSizeFor(hero)));
                 float afterChance = Mathf.Max(alternative,
-                    ResearchProductionSystem.EstimateSuccessChanceForFate(fateAfter, source.ChallengeCard,
-                        baseTokenCount: projectedFateMax ?? hero.FateMax + fateAfter - fateBefore));
+                    ResearchProductionSystem.EstimateSuccessChanceForLuck(luckAfter, source.ChallengeCard,
+                        baseTokenCount: projectedLuckMax ?? hero.LuckMax + luckAfter - luckBefore));
                 if (Mathf.Approximately(beforeChance, afterChance)) continue;
                 if (card.isAviation)
                 {
@@ -596,18 +596,18 @@ namespace Game.Ai.V2
             return result;
         }
 
-        // One research genome, one already staffed assembler, then non-Fate leaf outputs.
+        // One research genome, one already staffed assembler, then non-Luck leaf outputs.
         // It witnesses an existing route; it neither equips a live hero nor creates a reservation.
         private static IReadOnlyList<(float Utility, float CostIfSuccess, float PBefore, float PAfter)>
             ResearcherAssemblerForecast(WorldSnapshot snap, CapabilityInventory inv, UnitData researcher,
-                int fateBefore, int fateAfter, int? projectedFateMax, ResourceBundle budget, float ap)
+                int luckBefore, int luckAfter, int? projectedLuckMax, ResourceBundle budget, float ap)
         {
             var best = new List<(float Utility, float CostIfSuccess, float PBefore, float PAfter)>();
             if (!researcher.HasAbility(UnitAbilities.Researcher)) return best;
             var genomes = snap.Development.ForecastSources.Where(g => g?.CardDef != null
                 && ReferenceEquals(g.Hero, researcher) && g.Mode == ResearchProductionMode.Research
                 && g.CardDef.attachmentSlot == AttachmentSlot.Mutator
-                && (g.CardDef.equipment?.statChanges?.Any(c => c.stat == EquipmentStat.Fate) ?? false))
+                && (g.CardDef.equipment?.statChanges?.Any(c => c.stat == EquipmentStat.Luck) ?? false))
                 .GroupBy(g => g.CardDef.authoredKey).Select(g => g.First());
             var assemblers = snap.Development.ForecastSources.Where(g => g?.Hero != null
                 && g.Mode == ResearchProductionMode.Production && !ReferenceEquals(g.Hero, researcher)
@@ -624,10 +624,10 @@ namespace Game.Ai.V2
                     && !ReferenceEquals(g.Hero, researcher) && ReferenceEquals(g.CardDef, genome))
                     .Select(g => ResearchProductionSystem.EstimateSuccessChance(g.Hero, g.ChallengeCard))
                     .DefaultIfEmpty(0f).Max();
-                float before = Mathf.Max(alternative, ResearchProductionSystem.EstimateSuccessChanceForFate(
-                    fateBefore, challenge, baseTokenCount: ResearchProductionSystem.TokenPoolSizeFor(researcher)));
-                float after = Mathf.Max(alternative, ResearchProductionSystem.EstimateSuccessChanceForFate(
-                    fateAfter, challenge, baseTokenCount: projectedFateMax ?? researcher.FateMax + fateAfter - fateBefore));
+                float before = Mathf.Max(alternative, ResearchProductionSystem.EstimateSuccessChanceForLuck(
+                    luckBefore, challenge, baseTokenCount: ResearchProductionSystem.TokenPoolSizeFor(researcher)));
+                float after = Mathf.Max(alternative, ResearchProductionSystem.EstimateSuccessChanceForLuck(
+                    luckAfter, challenge, baseTokenCount: projectedLuckMax ?? researcher.LuckMax + luckAfter - luckBefore));
                 if (Mathf.Approximately(before, after)) continue;
                 float attachAp = Mathf.Max(0, genome.activationApCost);
                 float attemptAp = ResearchProductionSystem.AttemptApCost(challenge);
@@ -640,12 +640,12 @@ namespace Game.Ai.V2
                     if (!EquipmentSystem.CanAttachPreview(genome, assembler, out _)) continue;
                     if (snap.Self.Hand?.Any(c => c?.Definition != null
                         && c.Definition.attachmentSlot == AttachmentSlot.Mutator
-                        && (c.Definition.equipment?.statChanges?.Any(x => x.stat == EquipmentStat.Fate) ?? false)
+                        && (c.Definition.equipment?.statChanges?.Any(x => x.stat == EquipmentStat.Luck) ?? false)
                         && EquipmentSystem.CanAttachPreview(c.Definition, assembler, out _)) == true) continue;
                     var projected = EquipmentSystem.PredictAttachment(genome, assembler);
-                    int nextMax = projected.Stats[EquipmentStat.Fate];
-                    int nextFate = EquipmentSystem.CurrentAfterAttachment(assembler, EquipmentStat.Fate, nextMax);
-                    var leaf = OperatorOutputPortfolio(snap, inv, assembler, assembler.Fate, nextFate, nextMax,
+                    int nextMax = projected.Stats[EquipmentStat.Luck];
+                    int nextLuck = EquipmentSystem.CurrentAfterAttachment(assembler, EquipmentStat.Luck, nextMax);
+                    var leaf = OperatorOutputPortfolio(snap, inv, assembler, assembler.LuckCurrent, nextLuck, nextMax,
                         leafBudget, ap - attemptAp - attachAp, Mathf.Max(0, AiConfigV2.devFacilityExpectedUses - 1));
                     float repeat = DevelopmentDiversity.RepeatFactor(
                         DevelopmentDiversity.RecentAttempts(snap.Observer, snap.TurnNumber, genome));
@@ -849,7 +849,7 @@ namespace Game.Ai.V2
         }
 
         // The host's own army as the valuation reads it: the other members for an area attack (the
-        // friendly-fire side), a hero's fighters (Fate value, field command), the commander's
+        // friendly-fire side), a hero's fighters (Luck value, field command), the commander's
         // initiative and the other members' speed, vision and anti-air. A hand card has no army.
         private static void ApplyOwnArmy(EfficiencyContext ctx, ArmyData army, UnitData hostUnit, bool isHero)
         {

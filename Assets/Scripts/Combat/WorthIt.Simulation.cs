@@ -28,9 +28,9 @@ namespace Game.Combat
                 int hash = 17;
                 hash = hash * 31 + System.BitConverter.SingleToInt32Bits(hexDefenseBonus);
                 if (attackerCommander.Present)
-                    hash = (hash * 31 + 101 + attackerCommander.Initiative) * 31 + attackerCommander.Fate;
+                    hash = (hash * 31 + 101 + attackerCommander.Initiative) * 31 + attackerCommander.LuckCurrent;
                 if (defenderCommander.Present)
-                    hash = (hash * 31 + 211 + defenderCommander.Initiative) * 31 + defenderCommander.Fate;
+                    hash = (hash * 31 + 211 + defenderCommander.Initiative) * 31 + defenderCommander.LuckCurrent;
                 if (attackerCommander.SupportHeroes != null)
                     foreach (DefenderProfile hero in attackerCommander.SupportHeroes) hash = AccumulateProfileHash(hash, hero);
                 if (defenderCommander.SupportHeroes != null)
@@ -56,7 +56,7 @@ namespace Game.Combat
                 hash = hash * 31 + p.Initiative;
                 hash = hash * 31 + (p.IsGroundCombatant ? 1 : 0);
                 hash = hash * 31 + (p.IsHero ? 1 : 0);
-                hash = hash * 31 + p.FateMax;
+                hash = hash * 31 + p.LuckMax;
                 hash = hash * 31 + (p.IsSummoned ? 1 : 0);
                 // Empty/singleton collections are already sorted. Avoid allocating LINQ sort
                 // iterators for the common case without changing the seed's ordering rule.
@@ -89,7 +89,7 @@ namespace Game.Combat
         }
 
         private static int SimulateOneBattle(List<BattleUnit> attackers, List<BattleUnit> defenders,
-            System.Random rng, int attackerFate = 0, int defenderFate = 0,
+            System.Random rng, int attackerLuck = 0, int defenderLuck = 0,
             AbilityMagnitudes? magnitudesOverride = null, SimulationScratch scratch = null)
         {
             AbilityMagnitudes magnitudes = magnitudesOverride ?? AbilityMagnitudes.Default;
@@ -191,7 +191,7 @@ namespace Game.Combat
                         if (RosterExplosionValue(actor, ownList, enemyList, turn.index) > 0)
                         {
                             ApplyRosterExplosion(actor, attackers, defenders, turn.isAttacker, turn.index, rng, magnitudes,
-                                scratch, ref attackerFate, ref defenderFate);
+                                scratch, ref attackerLuck, ref defenderLuck);
                             ConsumeRosterEquipment(ownList, turn.index);
                         }
                         acted.Add(turn);
@@ -214,8 +214,8 @@ namespace Game.Combat
                     BattleUnit target = enemyList[targetIndex];
 
                     BattleSimExchangeOutcome exchange = turn.isAttacker
-                        ? ResolveExchange(actor, target, ref attackerFate, ref defenderFate, rng, magnitudes)
-                        : ResolveExchange(actor, target, ref defenderFate, ref attackerFate, rng, magnitudes);
+                        ? ResolveExchange(actor, target, ref attackerLuck, ref defenderLuck, rng, magnitudes)
+                        : ResolveExchange(actor, target, ref defenderLuck, ref attackerLuck, rng, magnitudes);
 
                     // UnitAbilities.Bodyguard — a landed hit goes to the hit side's guard, re-run
                     // against its own tags/armor; the guard is the victim from here on.
@@ -236,7 +236,7 @@ namespace Game.Combat
                     }
 
                     bool suppressesTurn = ApplyRosterHit(enemyList, targetIndex, actor, exchange,
-                        !turn.isAttacker, rng, magnitudes, scratch, ref attackerFate, ref defenderFate,
+                        !turn.isAttacker, rng, magnitudes, scratch, ref attackerLuck, ref defenderLuck,
                         attackers, defenders);
                     if (suppressesTurn)
                     {
@@ -258,10 +258,10 @@ namespace Game.Combat
                         {
                             BattleUnit answered = ownList[turn.index];
                             BattleSimExchangeOutcome answer = turn.isAttacker
-                                ? ResolveExchange(victim, answered, ref defenderFate, ref attackerFate, rng, magnitudes)
-                                : ResolveExchange(victim, answered, ref attackerFate, ref defenderFate, rng, magnitudes);
+                                ? ResolveExchange(victim, answered, ref defenderLuck, ref attackerLuck, rng, magnitudes)
+                                : ResolveExchange(victim, answered, ref attackerLuck, ref defenderLuck, rng, magnitudes);
                             ApplyRosterHit(ownList, turn.index, victim, answer, turn.isAttacker, rng, magnitudes,
-                                scratch, ref attackerFate, ref defenderFate, attackers, defenders);
+                                scratch, ref attackerLuck, ref defenderLuck, attackers, defenders);
                             ConsumeRosterEquipment(enemyList, targetIndex);
                         }
                     }
@@ -379,7 +379,7 @@ namespace Game.Combat
                 hexDefenseBonus, attackerCommander, default);
             foreach (DefendingArmy a in order)
                 if (a.Commander.Present)
-                    seed = unchecked((seed * 31 + a.Commander.Initiative) * 31 + a.Commander.Fate);
+                    seed = unchecked((seed * 31 + a.Commander.Initiative) * 31 + a.Commander.LuckCurrent);
             AbilityMagnitudes m = magnitudes ?? AbilityMagnitudes.Default;
             return CachedEstimate(2, seed, m,
                 buf =>
@@ -432,8 +432,8 @@ namespace Game.Combat
                 {
                     DefendingArmy a = order[ai];
                     int commanderIndex = FirstLivingHeroIndex(attackers);
-                    int refreshedAttackerFate = ai == 0 ? attackerCommander.Fate
-                        : commanderIndex >= 0 ? attackers[commanderIndex].HeroFate : 0;
+                    int refreshedAttackerLuck = ai == 0 ? attackerCommander.LuckCurrent
+                        : commanderIndex >= 0 ? attackers[commanderIndex].HeroLuckMax : 0;
                     defenders.Clear(); defenders.AddRange(defenderTemplates[ai]);
                     // Recheck surviving sources between encounters, then freeze this fight's
                     // bonus even if its carrier dies in the first exchange.
@@ -446,7 +446,7 @@ namespace Game.Combat
                             defenders[di] = d;
                         }
                     result = SimulateOneBattle(attackers, defenders, rng,
-                        refreshedAttackerFate, a.Commander.Fate, magnitudes, scratch);
+                        refreshedAttackerLuck, a.Commander.LuckCurrent, magnitudes, scratch);
                     if (result <= 0)
                         break;
                     // Wounds carry into the next battle; in-battle stat changes (Berserk) do not —
@@ -551,7 +551,7 @@ namespace Game.Combat
                 attackers.Clear(); attackers.AddRange(baseline);
                 defenders.Clear(); defenders.AddRange(defenderTemplate);
                 int result = SimulateOneBattle(attackers, defenders, rng,
-                    attackerCommander.Fate, defenderCommander.Fate, magnitudes, scratch);
+                    attackerCommander.LuckCurrent, defenderCommander.LuckCurrent, magnitudes, scratch);
                 if (result > 0)
                 {
                     wins++;

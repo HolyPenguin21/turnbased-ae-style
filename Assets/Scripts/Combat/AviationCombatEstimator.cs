@@ -16,11 +16,11 @@ namespace Game.Combat
     // Shape — the real air strike, not a ground battle: each aircraft attacks once per strike turn,
     // one uniformly-random still-alive defender, with no return fire. Mechanics — the real one:
     // every attack is ONE armed exchange of the shared BattleSimulationKernel.ResolveExchange
-    // (the same tokens, Fate duel and BattleRules.ResolveGroundAttack the real
+    // (the same tokens, Luck duel and BattleRules.ResolveGroundAttack the real
     // BattleEngine.ResolveStandaloneAttack applies), the aircraft's attack pool against the
-    // target's Defense — a hero's FateMax, already folded into DefenderProfile.Defense — with the
-    // target hero's own current Fate, or its army commander's current Fate for a body target.
-    // The aircraft side has no hero and therefore no Fate.
+    // target's Defense — a hero's LuckMax, already folded into DefenderProfile.Defense — with the
+    // target hero's own current Luck, or its army commander's current Luck for a body target.
+    // The aircraft side has no hero and therefore no Luck.
     //
     // A local System.Random seeded from the inputs drives the trials; UnityEngine.Random (the
     // game's RNG) is never touched. Within one WorthIt estimate-cache scope (one AI turn) equal
@@ -57,17 +57,17 @@ namespace Game.Combat
             // For each ExpectedDefendersAfter entry, its index in the defenders the estimate was
             // run on (GroundCombatAirSupport.AfterStrike splits survivors back into their armies).
             public readonly IReadOnlyList<int> SurvivorSourceIndices;
-            // Remaining current Fate, aligned with survivors; air strikes do not replenish it.
-            public readonly IReadOnlyList<int> ExpectedCurrentFatesAfter;
+            // Remaining current Luck, aligned with survivors; air strikes do not replenish it.
+            public readonly IReadOnlyList<int> ExpectedCurrentLuckAfter;
 
             public AirStrikeEstimate(float expectedDefenseAfter, float expectedAttackAfter,
                 IReadOnlyList<WorthIt.DefenderProfile> expectedDefendersAfter, float expectedDamage,
                 float killAnyProbability = 0f, float expectedKillCount = 0f, float wipeProbability = 0f,
-                IReadOnlyList<int> survivorSourceIndices = null, IReadOnlyList<int> expectedCurrentFatesAfter = null,
+                IReadOnlyList<int> survivorSourceIndices = null, IReadOnlyList<int> expectedCurrentLuckAfter = null,
                 float expectedFriendlyDamage = 0f)
             {
-                ExpectedCurrentFatesAfter = expectedCurrentFatesAfter == null ? null
-                    : System.Array.AsReadOnly(expectedCurrentFatesAfter.ToArray());
+                ExpectedCurrentLuckAfter = expectedCurrentLuckAfter == null ? null
+                    : System.Array.AsReadOnly(expectedCurrentLuckAfter.ToArray());
                 SurvivorSourceIndices = survivorSourceIndices == null ? null
                     : System.Array.AsReadOnly(survivorSourceIndices.ToArray());
                 ExpectedDefenseAfter = expectedDefenseAfter;
@@ -83,24 +83,24 @@ namespace Game.Combat
         }
 
         // One air-target army. Profiles are in observed roster order; each hero owns its own
-        // current Fate. Army identity is retained until the strike policy has filtered targets.
+        // current Luck. Army identity is retained until the strike policy has filtered targets.
         public readonly struct DefendingAirArmy
         {
         // Exact detached save reconstruction; no planning, registration or normalization.
-        internal DefendingAirArmy(bool __matchSave, int __ArmyId, global::System.Collections.Generic.IReadOnlyList<global::Game.Combat.WorthIt.DefenderProfile> __Units, global::System.Collections.Generic.IReadOnlyList<int> __CurrentFates, int __CommanderIndex)
+        internal DefendingAirArmy(bool __matchSave, int __ArmyId, global::System.Collections.Generic.IReadOnlyList<global::Game.Combat.WorthIt.DefenderProfile> __Units, global::System.Collections.Generic.IReadOnlyList<int> __CurrentLuckByMember, int __CommanderIndex)
         {
             ArmyId = __ArmyId;
             Units = __Units;
-            CurrentFates = __CurrentFates;
+            CurrentLuckByMember = __CurrentLuckByMember;
             CommanderIndex = __CommanderIndex;
         }
 
             public readonly int ArmyId;
             public readonly IReadOnlyList<WorthIt.DefenderProfile> Units;
-            public readonly IReadOnlyList<int> CurrentFates;
+            public readonly IReadOnlyList<int> CurrentLuckByMember;
             public readonly int CommanderIndex;
             public DefendingAirArmy(int armyId, IReadOnlyList<WorthIt.DefenderProfile> units,
-                IReadOnlyList<int> currentFates, int? commanderIndex = null)
+                IReadOnlyList<int> currentLuckByMember, int? commanderIndex = null)
             {
                 ArmyId = armyId;
                 var profiles = (units ?? System.Array.Empty<WorthIt.DefenderProfile>()).ToArray();
@@ -109,9 +109,9 @@ namespace Game.Combat
                     .Where(i => profiles[i].IsHero).DefaultIfEmpty(-1).First();
                 CommanderIndex = commander >= 0 && commander < Units.Count && Units[commander].IsHero
                     ? commander : -1;
-                CurrentFates = System.Array.AsReadOnly(Enumerable.Range(0, profiles.Length)
-                    .Select(i => profiles[i].IsHero && currentFates != null && i < currentFates.Count
-                        ? Mathf.Max(0, currentFates[i]) : 0).ToArray());
+                CurrentLuckByMember = System.Array.AsReadOnly(Enumerable.Range(0, profiles.Length)
+                    .Select(i => profiles[i].IsHero && currentLuckByMember != null && i < currentLuckByMember.Count
+                        ? Mathf.Max(0, currentLuckByMember[i]) : 0).ToArray());
             }
         }
 
@@ -131,7 +131,7 @@ namespace Game.Combat
             {
                 var defenders = workspace.Defenders;
                 var groups = workspace.Groups;
-                var fates = workspace.Fates;
+                var luckByMember = workspace.LuckByMember;
                 var commanders = workspace.Commanders;
                 if (armies != null)
                     for (int ai = 0; ai < armies.Count; ai++)
@@ -145,7 +145,7 @@ namespace Game.Combat
                             defenders.Add(army.Units[i]);
                             groups.Add(group);
                             commanders.Add(army.CommanderIndex >= 0 ? group + army.CommanderIndex : -1);
-                            fates.Add(army.CurrentFates[i]);
+                            luckByMember.Add(army.CurrentLuckByMember[i]);
                         }
                     }
                 if (aircraft == null || aircraft.Count == 0 || strikePasses <= 0
@@ -157,7 +157,7 @@ namespace Game.Combat
                 var key = workspace.Key;
                 AppendKey(key, exact, aircraft, defenders, policy, strikePasses, 0, magnitudes);
                 key.Add(-3000); key.AddRange(groups);
-                key.Add(-4000); key.AddRange(fates);
+                key.Add(-4000); key.AddRange(luckByMember);
                 key.Add(-5000); key.AddRange(commanders);
                 key.Add(-6000);
                 int spentStart = key.Count;
@@ -171,7 +171,7 @@ namespace Game.Combat
                 var spent = new int[aircraft.Count];
                 key.CopyTo(spentStart, spent, 0, spent.Length);
                 AirStrikeEstimate result = Simulate(aircraft, defenders, policy, strikePasses, 0,
-                    magnitudes, Seed(key), groups.ToArray(), fates.ToArray(), commanders.ToArray(), spent, collateral);
+                    magnitudes, Seed(key), groups.ToArray(), luckByMember.ToArray(), commanders.ToArray(), spent, collateral);
                 Store(scope, ownedKey, result);
                 return result;
             }
@@ -181,9 +181,9 @@ namespace Game.Combat
         // Live-roster overload (the aircraft as they fly now).
         public static AirStrikeEstimate EstimateAirStrike(IReadOnlyList<UnitData> aircraft,
             IReadOnlyList<WorthIt.DefenderProfile> knownDefenders, AirStrikePolicy policy,
-            int strikePasses = 1, int defenderFate = 0, IReadOnlyList<ExplosionCollateral> collateral = null) =>
+            int strikePasses = 1, int defenderLuck = 0, IReadOnlyList<ExplosionCollateral> collateral = null) =>
             EstimateAirStrike(aircraft?.Where(x => x != null).Select(WorthIt.FromLiveUnit).ToList(),
-                knownDefenders, policy, strikePasses, defenderFate, collateral);
+                knownDefenders, policy, strikePasses, defenderLuck, collateral);
 
         // `aircraft` — the attackers' current profiles (Attack and Abilities are read).
         // `knownDefenders` — the remembered target roster. Null/empty means the roster is UNKNOWN:
@@ -193,7 +193,7 @@ namespace Game.Combat
         // aircraft attacks once, wounds carry over between passes.
         public static AirStrikeEstimate EstimateAirStrike(IReadOnlyList<WorthIt.DefenderProfile> aircraft,
             IReadOnlyList<WorthIt.DefenderProfile> knownDefenders, AirStrikePolicy policy,
-            int strikePasses = 1, int defenderFate = 0, IReadOnlyList<ExplosionCollateral> collateral = null)
+            int strikePasses = 1, int defenderLuck = 0, IReadOnlyList<ExplosionCollateral> collateral = null)
         {
             if (collateral != null && !HasExplosionAircraft(aircraft)) collateral = null;
             if (aircraft == null || aircraft.Count == 0
@@ -208,13 +208,13 @@ namespace Game.Combat
             try
             {
                 var exact = WorthIt.EstimateCacheActive ? workspace.Exact : null;
-                AppendKey(workspace.Key, exact, aircraft, knownDefenders, policy, strikePasses, defenderFate, magnitudes);
+                AppendKey(workspace.Key, exact, aircraft, knownDefenders, policy, strikePasses, defenderLuck, magnitudes);
                 AppendCollateralKey(workspace.Key, exact, collateral, workspace.CollateralGroups);
                 int scope = WorthIt.EstimateCacheScopeId;
                 if (TryCached(workspace, exact, out AirStrikeEstimate cached, out var ownedKey))
                     return cached;
                 AirStrikeEstimate result = Simulate(aircraft, knownDefenders, policy, strikePasses,
-                    Mathf.Max(0, defenderFate), magnitudes, Seed(workspace.Key), collateral: collateral);
+                    Mathf.Max(0, defenderLuck), magnitudes, Seed(workspace.Key), collateral: collateral);
                 Store(scope, ownedKey, result);
                 return result;
             }
@@ -223,8 +223,8 @@ namespace Game.Combat
 
         private static AirStrikeEstimate Simulate(IReadOnlyList<WorthIt.DefenderProfile> aircraft,
             IReadOnlyList<WorthIt.DefenderProfile> defenders, AirStrikePolicy policy, int passes,
-            int defenderFate, AbilityMagnitudes magnitudes, int seed,
-            int[] groups = null, int[] currentFates = null, int[] commanders = null, int[] firstPassSpent = null,
+            int defenderLuck, AbilityMagnitudes magnitudes, int seed,
+            int[] groups = null, int[] currentLuckByMember = null, int[] commanders = null, int[] firstPassSpent = null,
             IReadOnlyList<ExplosionCollateral> collateral = null)
         {
             var rng = new System.Random(seed);
@@ -233,7 +233,7 @@ namespace Game.Combat
             var attackSum = new float[n];
             var defenseSum = new float[n];
             var survivalCount = new int[n];
-            var fateSum = new float[n];
+            var luckSum = new float[n];
             float totalDamageSum = 0f, friendlyDamageSum = 0f;
             int killAnyTrials = 0, wipeTrials = 0;
             float killCountSum = 0f;
@@ -253,14 +253,14 @@ namespace Game.Combat
                 var alive = new List<int>(n);
                 for (int i = 0; i < n; i++)
                     alive.Add(i);
-                int fate = defenderFate;
-                int[] fates = currentFates != null ? (int[])currentFates.Clone() : null;
+                int luck = defenderLuck;
+                int[] luckByMember = currentLuckByMember != null ? (int[])currentLuckByMember.Clone() : null;
                 var armed = aircraft.ToArray();
                 var planeHp = aircraft.Select(p => Mathf.Max(0f, p.HitPoints)).ToArray();
-                var planeFates = aircraft.Select(p => p.FateMax).ToArray();
+                var planeLuckByMember = aircraft.Select(p => p.LuckMax).ToArray();
                 var extra = (collateral ?? System.Array.Empty<ExplosionCollateral>()).Select(c => c.Profile).ToArray();
                 var extraHp = extra.Select(p => Mathf.Max(0f, p.HitPoints)).ToArray();
-                var extraFates = extra.Select(p => p.FateMax).ToArray();
+                var extraLuckByMember = extra.Select(p => p.LuckMax).ToArray();
                 float friendlyStart = planeHp.Sum() + Enumerable.Range(0, extra.Length)
                     .Where(i => collateral[i].Friendly).Sum(i => extraHp[i]);
                 float extraEnemyStart = Enumerable.Range(0, extra.Length)
@@ -268,25 +268,25 @@ namespace Game.Combat
 
                 void HitDefender(int idx, WorthIt.DefenderProfile plane, int attackTokens)
                 {
-                        int attackerFate = 0;
-                        int fateOwner = -1;
+                        int attackerLuck = 0;
+                        int luckOwner = -1;
                         if (groups != null)
                         {
-                            if (defenders[idx].IsHero) fateOwner = idx;
+                            if (defenders[idx].IsHero) luckOwner = idx;
                             else if (commanders[idx] >= 0 && alive.Contains(commanders[idx]))
-                                fateOwner = commanders[idx];
+                                luckOwner = commanders[idx];
                             else if (commanders[idx] >= 0) foreach (int candidate in alive)
                                 if (groups[candidate] == groups[idx] && defenders[candidate].IsHero)
-                                { fateOwner = candidate; break; }
+                                { luckOwner = candidate; break; }
                         }
-                        int remainingFate = fates == null ? fate : fateOwner >= 0 ? fates[fateOwner] : 0;
+                        int remainingLuck = luckByMember == null ? luck : luckOwner >= 0 ? luckByMember[luckOwner] : 0;
                         BattleSimExchangeOutcome outcome = BattleSimulationKernel.ResolveExchange(
                             attackTokens,
-                            defenders[idx].IsHero ? defenders[idx].FateMax : defense[idx], plane.Abilities,
-                            defenders[idx].TypeTags, defenders[idx].Abilities, ref attackerFate, ref remainingFate,
+                            defenders[idx].IsHero ? defenders[idx].LuckMax : defense[idx], plane.Abilities,
+                            defenders[idx].TypeTags, defenders[idx].Abilities, ref attackerLuck, ref remainingLuck,
                             Mathf.CeilToInt(hp[idx]), magnitudes, rng);
-                        if (fates == null) fate = remainingFate;
-                        else if (fateOwner >= 0) fates[fateOwner] = remainingFate;
+                        if (luckByMember == null) luck = remainingLuck;
+                        else if (luckOwner >= 0) luckByMember[luckOwner] = remainingLuck;
                         float hpLeft = hp[idx];
                         BattleSimulationKernel.ApplyPrimaryOutcome(outcome, plane.Abilities,
                             defenders[idx].Abilities, ref hpLeft, ref attack[idx], ref defense[idx],
@@ -297,18 +297,18 @@ namespace Game.Combat
 
                 }
                 WorthIt.DefenderProfile HitOther(WorthIt.DefenderProfile p, WorthIt.DefenderProfile plane,
-                    ref float hpLeft, ref int remainingFate)
+                    ref float hpLeft, ref int remainingLuck)
                 {
                     int a = 0;
                     var outcome = BattleSimulationKernel.ResolveExchange(ExplosionAttack.AttackTokens,
                         Mathf.RoundToInt(p.Defense), plane.Abilities, p.TypeTags, p.Abilities,
-                        ref a, ref remainingFate, Mathf.CeilToInt(hpLeft), magnitudes, rng);
+                        ref a, ref remainingLuck, Mathf.CeilToInt(hpLeft), magnitudes, rng);
                     int attack = Mathf.RoundToInt(p.Attack), defense = Mathf.RoundToInt(p.Defense);
                     BattleSimulationKernel.ApplyPrimaryOutcome(outcome, plane.Abilities, p.Abilities,
                         ref hpLeft, ref attack, ref defense, magnitudes, out _);
                     hpLeft = Mathf.Max(0, hpLeft);
                     return new WorthIt.DefenderProfile(defense, p.HasCeramicArmor, p.TypeTags, attack, hpLeft,
-                        p.Initiative, p.Abilities, p.MaxHitPoints, p.IsGroundCombatant, p.IsHero, p.FateMax,
+                        p.Initiative, p.Abilities, p.MaxHitPoints, p.IsGroundCombatant, p.IsHero, p.LuckMax,
                         p.IsSummoned, p.Range, p.Consumption, p.SingleUseUnit);
                 }
 
@@ -348,7 +348,7 @@ namespace Game.Combat
                                 int k = target.index;
                                 var victim = target.kind == 0 ? defenders[k] : target.kind == 1 ? armed[k] : extra[k];
                                 float victimHp = target.kind == 0 ? hp[k] : target.kind == 1 ? planeHp[k] : extraHp[k];
-                                int victimDefense = victim.IsHero ? victim.FateMax
+                                int victimDefense = victim.IsHero ? victim.LuckMax
                                     : target.kind == 0 ? defense[k] : Mathf.RoundToInt(victim.Defense);
                                 float victimAttack = target.kind == 0 ? attack[k] : victim.Attack;
                                 bool friendly = target.kind == 1 || target.kind == 2 && collateral[k].Friendly;
@@ -365,16 +365,16 @@ namespace Game.Combat
                                 var target = pool[i];
                                 if (target.kind == 0) HitDefender(target.index, plane, ExplosionAttack.AttackTokens);
                                 else if (target.kind == 1) armed[target.index] = HitOther(armed[target.index], plane,
-                                    ref planeHp[target.index], ref planeFates[target.index]);
+                                    ref planeHp[target.index], ref planeLuckByMember[target.index]);
                                 else extra[target.index] = HitOther(extra[target.index], plane,
-                                    ref extraHp[target.index], ref extraFates[target.index]);
+                                    ref extraHp[target.index], ref extraLuckByMember[target.index]);
                             }
                             // Consume once after all victims, even when the launcher hit itself.
                             var surviving = armed[aircraftIndex];
                             var spentPlane = WorthIt.AfterAttack(new WorthIt.DefenderProfile(surviving.Defense,
                                 surviving.HasCeramicArmor, surviving.TypeTags, surviving.Attack, planeHp[aircraftIndex],
                                 surviving.Initiative, surviving.Abilities, surviving.MaxHitPoints, surviving.IsGroundCombatant,
-                                surviving.IsHero, surviving.FateMax, surviving.IsSummoned, surviving.Range,
+                                surviving.IsHero, surviving.LuckMax, surviving.IsSummoned, surviving.Range,
                                 surviving.Consumption, surviving.SingleUseUnit));
                             armed[aircraftIndex] = spentPlane;
                             planeHp[aircraftIndex] = Mathf.Min(planeHp[aircraftIndex], spentPlane.HitPoints);
@@ -398,9 +398,9 @@ namespace Game.Combat
                     if (hp[i] > 0f)
                     {
                         survivalCount[i]++;
-                        if (defenders[i].IsHero) fateSum[i] += fates == null ? fate : fates[i];
+                        if (defenders[i].IsHero) luckSum[i] += luckByMember == null ? luck : luckByMember[i];
                         attackSum[i] += attack[i];
-                        defenseSum[i] += defenders[i].IsHero ? defenders[i].FateMax : defense[i];
+                        defenseSum[i] += defenders[i].IsHero ? defenders[i].LuckMax : defense[i];
                     }
                 }
                 totalDamageSum += startHp - hp.Sum() + extraEnemyStart
@@ -417,7 +417,7 @@ namespace Game.Combat
 
             var expectedDefenders = new List<WorthIt.DefenderProfile>();
             var survivorIndices = new List<int>();
-            var survivingFates = new List<int>();
+            var survivingLuckByMember = new List<int>();
             float expectedDefense = 0f, expectedAttack = 0f;
             for (int i = 0; i < n; i++)
             {
@@ -431,14 +431,14 @@ namespace Game.Combat
                 float meanDefense = defenseSum[i] / survivalCount[i];
                 expectedDefenders.Add(o.WithState(meanHp, meanAttack, meanDefense));
                 survivorIndices.Add(i);
-                survivingFates.Add(Mathf.RoundToInt(fateSum[i] / survivalCount[i]));
+                survivingLuckByMember.Add(Mathf.RoundToInt(luckSum[i] / survivalCount[i]));
                 expectedDefense += meanDefense;
                 expectedAttack += meanAttack;
             }
 
             return new AirStrikeEstimate(expectedDefense, expectedAttack, expectedDefenders,
                 totalDamageSum / Trials, (float)killAnyTrials / Trials, killCountSum / Trials,
-                (float)wipeTrials / Trials, survivorIndices, survivingFates, friendlyDamageSum / Trials);
+                (float)wipeTrials / Trials, survivorIndices, survivingLuckByMember, friendlyDamageSum / Trials);
         }
 
         private static float SumDefense(IReadOnlyList<WorthIt.DefenderProfile> d) =>
@@ -466,7 +466,7 @@ namespace Game.Combat
             internal readonly List<int> Exact = new();
             internal readonly List<WorthIt.DefenderProfile> Defenders = new();
             internal readonly List<int> Groups = new();
-            internal readonly List<int> Fates = new();
+            internal readonly List<int> LuckByMember = new();
             internal readonly List<int> Commanders = new();
             internal readonly Dictionary<int, int> CollateralGroups = new();
             internal int[] Lookup = System.Array.Empty<int>();
@@ -487,7 +487,7 @@ namespace Game.Combat
             workspace.Exact.Clear();
             workspace.Defenders.Clear();
             workspace.Groups.Clear();
-            workspace.Fates.Clear();
+            workspace.LuckByMember.Clear();
             workspace.Commanders.Clear();
             workspace.CollateralGroups.Clear();
             availableWorkspace = workspace;
@@ -534,24 +534,24 @@ namespace Game.Combat
 
         // The COMPLETE input of one estimate: every aircraft's simulated attack facts, every
         // defender profile field the simulation reads (current HP, max HP, Defense incl. hero
-        // FateMax, Attack, abilities, type tags), the policy (exact target / survivor floor), the
-        // number of strike passes, the defending commander's Fate, the magnitudes and the trial
+        // LuckMax, Attack, abilities, type tags), the policy (exact target / survivor floor), the
+        // number of strike passes, the defending commander's Luck, the magnitudes and the trial
         // count. A damaged, re-equipped or reduced roster under the same army id is a new key.
         internal static int[] BuildKey(IReadOnlyList<WorthIt.DefenderProfile> aircraft,
             IReadOnlyList<WorthIt.DefenderProfile> defenders, AirStrikePolicy policy, int passes,
-            int defenderFate, AbilityMagnitudes m)
+            int defenderLuck, AbilityMagnitudes m)
         {
             var buffer = new List<int>();
-            AppendKey(buffer, null, aircraft, defenders, policy, passes, defenderFate, m);
+            AppendKey(buffer, null, aircraft, defenders, policy, passes, defenderLuck, m);
             return buffer.ToArray();
         }
 
         private static void AppendKey(List<int> buffer, List<int> exact,
             IReadOnlyList<WorthIt.DefenderProfile> aircraft, IReadOnlyList<WorthIt.DefenderProfile> defenders,
-            AirStrikePolicy policy, int passes, int defenderFate, AbilityMagnitudes m)
+            AirStrikePolicy policy, int passes, int defenderLuck, AbilityMagnitudes m)
         {
             bool consumable = HasConsumption(aircraft) || HasConsumption(defenders);
-            AppendHeader(buffer, exact, policy, passes, defenderFate, m, consumable);
+            AppendHeader(buffer, exact, policy, passes, defenderLuck, m, consumable);
             buffer.Add(-1000 - aircraft.Count);
             for (int i = 0; i < aircraft.Count; i++)
                 AppendProfile(buffer, exact, aircraft[i], consumable);
@@ -561,13 +561,13 @@ namespace Game.Combat
         }
 
         private static void AppendHeader(List<int> buffer, List<int> exact, AirStrikePolicy policy,
-            int passes, int defenderFate, AbilityMagnitudes m, bool consumable)
+            int passes, int defenderLuck, AbilityMagnitudes m, bool consumable)
         {
             exact?.Add(policy.ExactTargetArmyId.HasValue ? 1 : 0);
             buffer.Add(consumable ? KeyVersion : 5);
             buffer.Add(Trials);
             buffer.Add(passes);
-            buffer.Add(defenderFate);
+            buffer.Add(defenderLuck);
             buffer.Add((int)policy.Kind);
             buffer.Add(policy.ExactTargetArmyId ?? int.MinValue);
             buffer.Add(policy.MinimumSurvivors);
@@ -603,7 +603,7 @@ namespace Game.Combat
             key.Add(System.BitConverter.SingleToInt32Bits(p.HitPoints));
             key.Add(System.BitConverter.SingleToInt32Bits(p.MaxHitPoints));
             key.Add(p.IsHero ? 1 : 0);
-            key.Add(p.FateMax);
+            key.Add(p.LuckMax);
             key.Add(p.IsGroundCombatant ? 1 : 0);
             key.Add(p.IsSummoned ? 1 : 0);
             key.Add(p.Initiative);

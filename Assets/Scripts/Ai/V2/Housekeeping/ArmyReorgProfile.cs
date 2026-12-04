@@ -71,7 +71,7 @@ namespace Game.Ai.V2
         // Exact immutable combat profile consumed by WorthIt. Heroes keep a profile for
         // diagnostics but are excluded from Ground Combat roster estimates.
         public WorthIt.DefenderProfile CombatProfile;
-        // What this hero gives a formation it commands (initiative bonus, battle Fate).
+        // What this hero gives a formation it commands (initiative bonus, battle Luck).
         public WorthIt.SideCommander AsCommander;
         // An army support carrier (StrategicEffectRegistry.IsArmySupportCarrier's rule).
         public bool IsArmySupportCarrier =>
@@ -443,7 +443,7 @@ namespace Game.Ai.V2
 
         public static List<ReorgUnit> NormalizeRoster(IEnumerable<ReorgUnit> units) =>
             ArmyData.NormalizeRoster(units, u => u != null && u.IsHero, h => h.CommandRating,
-                h => h.AsCommander.Fate);
+                h => h.AsCommander.LuckCurrent);
 
         public static bool IsCanonicalGarrisonOrder(IReadOnlyList<ReorgUnit> units)
         {

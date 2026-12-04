@@ -50,16 +50,16 @@ targets. Merely remembered/unspawned event guards are not physical occupants.
 Ground encounters include both participating armies even while the attacker is still
 indexed at its pre-contact map hex. Passing aircraft use their actual step hex.
 
-Each selected target gets its own full existing tokens/Fate/tactic/result challenge,
+Each selected target gets its own full existing tokens/Luck/tactic/result challenge,
 in sequence. The title shows `EXPLOSION (i/N)`. A short pool produces fewer challenges;
-the same occupant is never picked twice. Heroes defend with FateMax, ordinary units
+the same occupant is never picked twice. Heroes defend with LuckMax, ordinary units
 with Defense and their existing ground-battle bonuses, structures with their own
-Defense and Fate. Structure damage writes to structure points, never to a dummy unit
+Defense and Luck. Structure damage writes to structure points, never to a dummy unit
 registry entry. The offensive profile is frozen at launch with Attack = 10.
 
 Explosion challenges do not intercept through Bodyguard, create recursive Splash or
 Scorcher hits, or trigger counterattacks. Ordinary per-hit damage modifiers, armor,
-Berserk and Shock still apply. No offensive hero Fate is spent against an ally.
+Berserk and Shock still apply. No offensive hero Luck is spent against an ally.
 AI does not spend attacking tactics to increase damage to its own units.
 
 The equipped bomb remains until the full series ends, including misses. Then only its
@@ -97,8 +97,8 @@ An AI also refuses a blast that could destroy its own known starting citadel; th
 would eliminate the player, rather than merely trade away another damaged structure.
 The air forecast uses the same positive-net launch gate as live AI, including a single
 charge for sacrificing an innate missile. Per-target expected damage valuation is shared
-with the ground forecast. Observed structures retain their own Defense and current Fate;
-collateral Fate is spent across successive forecast passes rather than replenished.
+with the ground forecast. Observed structures retain their own Defense and current Luck;
+collateral Luck is spent across successive forecast passes rather than replenished.
 
 The inexpensive power/coverage filters recognize the fixed 10-die attack. They are not
 full area-damage prices; target count, casualties and consumption belong to the detailed
@@ -123,7 +123,7 @@ repeat hits, ground removals/reaction exclusion, friendly-fire valuation, ground
 forecasts, equipment scoring and cache identity. It also covers both equipment marker
 selectors, the simultaneous innate/equipment SingleUse case, Mutator provenance in live
 and hand-card scoring, reusable explosions, unprofitable missile refusal and frozen
-structure Fate. Engine-bound structure/UI integration
+structure Luck. Engine-bound structure/UI integration
 and complete EditMode tests must additionally run in Unity 6000.5.4f1.
 
 In Unity, try a bomb-equipped aircraft and an innate disposable missile against a hex

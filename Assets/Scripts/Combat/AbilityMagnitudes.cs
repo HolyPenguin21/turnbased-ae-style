@@ -1,7 +1,7 @@
 namespace Game.Combat
 {
     // Bundles the tunable "how big is this ability's numeric effect" magnitudes that used to be
-    // threaded through BattleAi/ChallengeResult/FateDuelAi/BattleTargetSelector as separate
+    // threaded through BattleAi/ChallengeResult/AiLuckSpendPolicy/BattleTargetSelector as separate
     // parameters at every one of their call sites — see BattleAttackPopupUI's own
     // Critical/Hyperkinetic/Ceramic/Pyrokinetic properties and its Magnitudes convenience
     // property, the single place each of these actually gets read from (with the manual's own

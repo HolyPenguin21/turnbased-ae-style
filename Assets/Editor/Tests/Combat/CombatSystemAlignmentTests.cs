@@ -23,19 +23,19 @@ namespace Game.EditorTests
                 rollTokens: count => BattleSimulationKernel.RollTokens(count, rng));
             session.Roll();
             session.ResolveAiDecisions();
-            int hunterFate = 3, heroFate = 3;
+            int hunterLuck = 3, heroLuck = 3;
             CaptureKillOutcome estimated = BattleSimulationKernel.ResolveCaptureKill(2, 3,
-                ref hunterFate, ref heroFate, new System.Random(seed));
+                ref hunterLuck, ref heroLuck, new System.Random(seed));
             Assert.That(estimated, Is.EqualTo(session.ResolveCaptureKillOutcome()));
-            Assert.That(hunterFate, Is.EqualTo(session.AttackerFateRemaining));
-            Assert.That(heroFate, Is.EqualTo(session.DefenderFateRemaining));
+            Assert.That(hunterLuck, Is.EqualTo(session.AttackerLuckRemaining));
+            Assert.That(heroLuck, Is.EqualTo(session.DefenderLuckRemaining));
         }
 
         [Test]
         public void CaptureKillEstimateCache_IsSeparatedFromTacticalCombat_AndKeysObservedFate()
         {
             var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                isGroundCombatant: false, isHero: true, fateMax: 4);
+                isGroundCombatant: false, isHero: true, luckMax: 4);
             var bodies = new[] { new WorthIt.DefenderProfile(3, false, attack: 8, hitPoints: 4) };
             WorthIt.BeginEstimateCacheScope();
             try
@@ -46,11 +46,11 @@ namespace Game.EditorTests
                 Assert.That(again, Is.EqualTo(first));
                 Assert.That(WorthIt.CurrentEstimateCacheStats.Misses, Is.EqualTo(1));
                 Assert.That(WorthIt.CurrentEstimateCacheStats.Hits, Is.EqualTo(1));
-                var spentFate = new[] { new WorthIt.DefendingArmy(new[] { hero }, new WorthIt.SideCommander(0, 0)) };
-                WorthIt.EstimateCaptureKill(bodies, default, spentFate);
-                WorthIt.EstimateCaptureKill(bodies, new WorthIt.SideCommander(0, 3), spentFate);
+                var spentLuck = new[] { new WorthIt.DefendingArmy(new[] { hero }, new WorthIt.SideCommander(0, 0)) };
+                WorthIt.EstimateCaptureKill(bodies, default, spentLuck);
+                WorthIt.EstimateCaptureKill(bodies, new WorthIt.SideCommander(0, 3), spentLuck);
                 Assert.That(WorthIt.CurrentEstimateCacheStats.Misses, Is.EqualTo(3),
-                    "observed defender Fate and our current Fate are separate cache inputs");
+                    "observed defender Luck and our current Luck are separate cache inputs");
                 Assert.That(first, Is.LessThan(1f), "the empty tactical battle must not supply capture odds");
                 Assert.That(WorthIt.EstimateSequential(bodies, default, opposition, 0).WinChance, Is.EqualTo(first),
                     "a hero-only opposition is priced by its capture odds, not by the empty tactical battle");
@@ -169,8 +169,8 @@ namespace Game.EditorTests
         {
             var owner = new PlayerSetupData { Nickname = "A" };
             var army = new ArmyData { Owner = owner, Name = "A" };
-            var hero1 = new UnitData { Owner = owner, IsHero = true, FateMax = 3, HitPointsCurrent = 5, HitPointsMax = 5 };
-            var hero2 = new UnitData { Owner = owner, IsHero = true, FateMax = 2, HitPointsCurrent = 5, HitPointsMax = 5 };
+            var hero1 = new UnitData { Owner = owner, IsHero = true, LuckMax = 3, HitPointsCurrent = 5, HitPointsMax = 5 };
+            var hero2 = new UnitData { Owner = owner, IsHero = true, LuckMax = 2, HitPointsCurrent = 5, HitPointsMax = 5 };
             var body = Body(owner);
             army.Members.Add(body);
             army.Members.Add(hero1);
@@ -191,8 +191,8 @@ namespace Game.EditorTests
         {
             var owner = new PlayerSetupData { Nickname = "A" };
             var army = new ArmyData { Owner = owner, Name = "A" };
-            var hero1 = new UnitData { Owner = owner, IsHero = true, FateMax = 3, HitPointsCurrent = 5, HitPointsMax = 5 };
-            var hero2 = new UnitData { Owner = owner, IsHero = true, FateMax = 2, HitPointsCurrent = 5, HitPointsMax = 5 };
+            var hero1 = new UnitData { Owner = owner, IsHero = true, LuckMax = 3, HitPointsCurrent = 5, HitPointsMax = 5 };
+            var hero2 = new UnitData { Owner = owner, IsHero = true, LuckMax = 2, HitPointsCurrent = 5, HitPointsMax = 5 };
             var melee = Body(owner);
             melee.Range = 1;
             army.Members.Add(hero1);
@@ -227,7 +227,7 @@ namespace Game.EditorTests
             };
             var hero = new UnitData
             {
-                Owner = b, IsHero = true, Fate = 4, FateMax = 4,
+                Owner = b, IsHero = true, LuckCurrent = 4, LuckMax = 4,
                 HitPointsCurrent = 6, HitPointsMax = 6,
             };
             attackerArmy.Members.Add(attacker);
@@ -262,7 +262,7 @@ namespace Game.EditorTests
             var defender = Body(b);
             var hero = new UnitData
             {
-                Owner = b, IsHero = true, Fate = 4, FateMax = 4,
+                Owner = b, IsHero = true, LuckCurrent = 4, LuckMax = 4,
                 Initiative = 99, HitPointsCurrent = 5, HitPointsMax = 5,
             };
             aa.Members.Add(attacker);
@@ -290,7 +290,7 @@ namespace Game.EditorTests
             };
             var hero = new UnitData
             {
-                IsHero = true, Defense = 0, Fate = 1, FateMax = 4,
+                IsHero = true, Defense = 0, LuckCurrent = 1, LuckMax = 4,
                 HitPointsCurrent = 6, HitPointsMax = 6,
             };
             var ordinary = new UnitData
@@ -317,7 +317,7 @@ namespace Game.EditorTests
             var attacker = Body(a);
             var hero = new UnitData
             {
-                Owner = b, IsHero = true, Fate = 3, FateMax = 3,
+                Owner = b, IsHero = true, LuckCurrent = 3, LuckMax = 3,
                 HitPointsCurrent = 2, HitPointsMax = 2,
             };
             attackerArmy.Members.Add(attacker);
@@ -502,17 +502,17 @@ namespace Game.EditorTests
         [Test]
         public void SimulationKernel_FateIsDepletedBySameDuelPolicy()
         {
-            int attackerFate = 2;
-            int defenderFate = 0;
+            int attackerLuck = 2;
+            int defenderLuck = 0;
             var rng = new SequenceRandom(0.9d, 0.9d);
 
             BattleSimulationKernel.ResolveExchange(
                 1, 0, Array.Empty<string>(), Array.Empty<UnitTypeTag>(), Array.Empty<string>(),
-                ref attackerFate, ref defenderFate, 4, AbilityMagnitudes.Default, rng);
+                ref attackerLuck, ref defenderLuck, 4, AbilityMagnitudes.Default, rng);
 
-            Assert.That(attackerFate, Is.EqualTo(1),
-                "An initial miss followed by a failed reroll must consume exactly one Fate.");
-            Assert.That(defenderFate, Is.Zero);
+            Assert.That(attackerLuck, Is.EqualTo(1),
+                "An initial miss followed by a failed reroll must consume exactly one Luck point.");
+            Assert.That(defenderLuck, Is.Zero);
         }
 
         [Test]
@@ -586,20 +586,20 @@ namespace Game.EditorTests
         {
             BuildSimpleBattle(out _, out BattleEngine engine,
                 out UnitData attacker, out UnitData defender, out _);
-            var attackerHero = new UnitData { IsHero = true, Fate = 4, FateMax = 4 };
-            var defenderHero = new UnitData { IsHero = true, Fate = 3, FateMax = 3 };
+            var attackerHero = new UnitData { IsHero = true, LuckCurrent = 4, LuckMax = 4 };
+            var defenderHero = new UnitData { IsHero = true, LuckCurrent = 3, LuckMax = 3 };
             var roll = new BattleChallengeRollResult(
-                new[] { true }, new[] { false }, attackerFateRemaining: 2, defenderFateRemaining: 1);
+                new[] { true }, new[] { false }, attackerLuckRemaining: 2, defenderLuckRemaining: 1);
 
-            // Constructing/transporting the UI result must not mutate domain Fate.
-            Assert.That(attackerHero.Fate, Is.EqualTo(4));
-            Assert.That(defenderHero.Fate, Is.EqualTo(3));
+            // Constructing/transporting the UI result must not mutate domain Luck.
+            Assert.That(attackerHero.LuckCurrent, Is.EqualTo(4));
+            Assert.That(defenderHero.LuckCurrent, Is.EqualTo(3));
 
             BattleEngineTestDriver.ResolveHit(engine,
                 attacker, defender, roll, attackerHero, defenderHero);
 
-            Assert.That(attackerHero.Fate, Is.EqualTo(2));
-            Assert.That(defenderHero.Fate, Is.EqualTo(1));
+            Assert.That(attackerHero.LuckCurrent, Is.EqualTo(2));
+            Assert.That(defenderHero.LuckCurrent, Is.EqualTo(1));
         }
 
         [Test]
@@ -662,7 +662,7 @@ namespace Game.EditorTests
             var owner = new PlayerSetupData { Nickname = "A" };
             var hero = new UnitData
             {
-                Owner = owner, IsHero = true, Defense = 99, FateMax = 4, Fate = 4,
+                Owner = owner, IsHero = true, Defense = 99, LuckMax = 4, LuckCurrent = 4,
                 Attack = 0, Initiative = 3, HitPointsCurrent = 5, HitPointsMax = 5,
             };
 
@@ -671,8 +671,8 @@ namespace Game.EditorTests
             Assert.That(profile.IsHero, Is.True);
             Assert.That(profile.IsGroundCombatant, Is.False);
             Assert.That(profile.Defense, Is.EqualTo(4),
-                "hero tactical defense must come from FateMax, never the ordinary Defense stat");
-            Assert.That(profile.FateMax, Is.EqualTo(4));
+                "hero tactical defense must come from LuckMax, never the ordinary Defense stat");
+            Assert.That(profile.LuckMax, Is.EqualTo(4));
         }
 
         [Test]
@@ -684,7 +684,7 @@ namespace Game.EditorTests
             var defenderArmy = new ArmyData { Owner = defenderOwner, Name = "D" };
             var hero = new UnitData
             {
-                Owner = attackerOwner, IsHero = true, Fate = 3, FateMax = 3,
+                Owner = attackerOwner, IsHero = true, LuckCurrent = 3, LuckMax = 3,
                 HitPointsCurrent = 5, HitPointsMax = 5,
             };
             var summon = Body(attackerOwner);
@@ -742,12 +742,12 @@ namespace Game.EditorTests
             var hunterBody = Body(hunterOwner);
             var hero1 = new UnitData
             {
-                Owner = targetOwner, IsHero = true, Fate = 1, FateMax = 1,
+                Owner = targetOwner, IsHero = true, LuckCurrent = 1, LuckMax = 1,
                 HitPointsCurrent = 6, HitPointsMax = 6,
             };
             var hero2 = new UnitData
             {
-                Owner = targetOwner, IsHero = true, Fate = 1, FateMax = 1,
+                Owner = targetOwner, IsHero = true, LuckCurrent = 1, LuckMax = 1,
                 HitPointsCurrent = 6, HitPointsMax = 6,
             };
             hunter.Members.Add(hunterBody);
@@ -962,7 +962,7 @@ namespace Game.EditorTests
                 rollCall++;
                 if (count <= 0)
                     return Array.Empty<bool>();
-                // Initial attacker die misses, defender has no tokens, then the Fate reroll misses.
+                // Initial attacker die misses, defender has no tokens, then the Luck reroll misses.
                 if (rollCall == 1)
                     return new[] { false };
                 if (rollCall == 2)
@@ -974,7 +974,7 @@ namespace Game.EditorTests
                 BattleChallengeMode.GroundCombat,
                 attacker: null, defender: null,
                 attackerPoolSize: 1, defenderPoolSize: 0,
-                attackerFate: 2, defenderFate: 0,
+                attackerLuck: 2, defenderLuck: 0,
                 AbilityMagnitudes.Default,
                 rollTokens: Roll);
 
@@ -983,7 +983,7 @@ namespace Game.EditorTests
             Assert.That(rollCall, Is.EqualTo(3));
             Assert.That(session.AttackerTokens, Is.EqualTo(new[] { false }));
             Assert.That(session.LastSpendHit, Is.False);
-            Assert.That(session.AttackerFateRemaining, Is.EqualTo(1));
+            Assert.That(session.AttackerLuckRemaining, Is.EqualTo(1));
         }
 
         [Test]
@@ -993,43 +993,43 @@ namespace Game.EditorTests
                 BattleChallengeMode.GroundCombat,
                 attacker: null, defender: null,
                 attackerPoolSize: 1, defenderPoolSize: 1,
-                attackerFate: 1, defenderFate: 1,
+                attackerLuck: 1, defenderLuck: 1,
                 AbilityMagnitudes.Default, rollTokens: count => new bool[count]);
             session.Roll();
 
-            Assert.That(session.TryNextFateTurn(out bool defenderFirst), Is.True);
+            Assert.That(session.TryBeginDecisionTurn(out bool defenderFirst), Is.True);
             Assert.That(defenderFirst, Is.True);
-            session.ReportFateTurn(spent: false);
+            session.EndDecisionTurn();
 
-            Assert.That(session.TryNextFateTurn(out bool attackerSecond), Is.True);
+            Assert.That(session.TryBeginDecisionTurn(out bool attackerSecond), Is.True);
             Assert.That(attackerSecond, Is.False);
-            session.ReportFateTurn(spent: false);
+            session.EndDecisionTurn();
 
-            Assert.That(session.TryNextFateTurn(out _), Is.False);
+            Assert.That(session.TryBeginDecisionTurn(out _), Is.False);
         }
 
         [TestCase(false, 3, 0, 0)] // Miss, miss, success: keep trying the same token.
-        [TestCase(false, 4, 1, 0)] // Stop after blocking, retaining unused Fate.
-        [TestCase(true, 3, 0, 1)]  // Repeated misses exhaust Fate.
+        [TestCase(false, 4, 1, 0)] // Stop after blocking, retaining unused Luck.
+        [TestCase(true, 3, 0, 1)]  // Repeated misses exhaust Luck.
         public void DefenderFate_RepeatedMissesMatchSessionAndSimulation(
-            bool alwaysMiss, int fate, int expectedFate, int expectedDamage)
+            bool alwaysMiss, int luck, int expectedLuck, int expectedDamage)
         {
             var sessionRng = new SequenceRandom(0.1, 0.9, 0.9, 0.9, alwaysMiss ? 0.9 : 0.1);
             var session = new BattleChallengeSession(BattleChallengeMode.GroundCombat,
-                null, null, 1, 1, 0, fate, AbilityMagnitudes.Default,
+                null, null, 1, 1, 0, luck, AbilityMagnitudes.Default,
                 rollTokens: count => BattleSimulationKernel.RollTokens(count, sessionRng));
             session.Roll();
             session.ResolveAiDecisions();
 
-            int attackerFate = 0, defenderFate = fate;
+            int attackerLuck = 0, defenderLuck = luck;
             var outcome = BattleSimulationKernel.ResolveExchange(1, 1,
                 Array.Empty<string>(), Array.Empty<UnitTypeTag>(), Array.Empty<string>(),
-                ref attackerFate, ref defenderFate, 4, AbilityMagnitudes.Default,
+                ref attackerLuck, ref defenderLuck, 4, AbilityMagnitudes.Default,
                 new SequenceRandom(0.1, 0.9, 0.9, 0.9, alwaysMiss ? 0.9 : 0.1));
 
-            Assert.That(session.DefenderFateRemaining, Is.EqualTo(expectedFate));
+            Assert.That(session.DefenderLuckRemaining, Is.EqualTo(expectedLuck));
             Assert.That(session.RawDamage, Is.EqualTo(expectedDamage));
-            Assert.That(defenderFate, Is.EqualTo(expectedFate));
+            Assert.That(defenderLuck, Is.EqualTo(expectedLuck));
             Assert.That(outcome.Damage, Is.EqualTo(expectedDamage));
         }
 
@@ -1050,7 +1050,7 @@ namespace Game.EditorTests
             session.ResolveAiDecisions();
 
             Assert.That(session.DefenderTokens, Is.All.True);
-            Assert.That(session.DefenderFateRemaining, Is.EqualTo(3 - defense));
+            Assert.That(session.DefenderLuckRemaining, Is.EqualTo(3 - defense));
             Assert.That(session.RawDamage, Is.EqualTo(Math.Max(0, attack - defense)));
         }
 
@@ -1064,14 +1064,14 @@ namespace Game.EditorTests
             session.Roll();
             session.ResolveAiDecisions();
 
-            int attackerFate = 0, defenderFate = 4;
+            int attackerLuck = 0, defenderLuck = 4;
             var outcome = BattleSimulationKernel.ResolveCaptureKill(1, 2,
-                ref attackerFate, ref defenderFate,
+                ref attackerLuck, ref defenderLuck,
                 new SequenceRandom(0.1, 0.1, 0.9, 0.9, 0.9, 0.1));
             Assert.That(session.ResolveCaptureKillOutcome(), Is.EqualTo(CaptureKillOutcome.Escaped));
             Assert.That(outcome, Is.EqualTo(CaptureKillOutcome.Escaped));
-            Assert.That(session.DefenderFateRemaining, Is.EqualTo(1));
-            Assert.That(defenderFate, Is.EqualTo(1));
+            Assert.That(session.DefenderLuckRemaining, Is.EqualTo(1));
+            Assert.That(defenderLuck, Is.EqualTo(1));
         }
 
         private sealed class SequenceRandom : System.Random

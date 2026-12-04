@@ -38,7 +38,7 @@ namespace Game.EditorTests
         private static UnitData Hero(string name, int command) => new UnitData
         {
             Name = name, Owner = Us, IsHero = true, CommandRating = command,
-            HitPointsMax = 6, HitPointsCurrent = 6, Fate = 3, FateMax = 3,
+            HitPointsMax = 6, HitPointsCurrent = 6, LuckCurrent = 3, LuckMax = 3,
         };
 
         private static ArmyData Army(HexCoord hex, params UnitData[] members)

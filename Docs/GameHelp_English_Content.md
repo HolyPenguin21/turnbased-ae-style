@@ -114,11 +114,11 @@ Bio, Mechanical and Armored tags affect matching damage abilities. Infantry, Veh
 
 Topic ID: `card-stats`
 
-Attack and Defense determine token pools; Range controls legal targets; Hit Points measure survival; Initiative determines tactical order. Heroes also provide Command and Fate. AP and resource costs describe different payments.
+Attack and Defense determine token pools; Range controls legal targets; Hit Points measure survival; Initiative determines tactical order. Heroes also provide Command and Luck. AP and resource costs describe different payments.
 
 Inspect the enlarged card or detail panel for full ability descriptions and current values. Check the army's commander, movement and capacity before adding another unit. For aircraft, also read launch Energy, airfield capacity and refuelling endurance where shown.
 
-Attachments, temporary combat effects, weather and emergency flight can change effective values. A printed base value is not always the final value used for an action. The ability reference explains each tag. A building's displayed Fate is not a separate manual Siege action.
+Attachments, temporary combat effects, weather and emergency flight can change effective values. A printed base value is not always the final value used for an action. The ability reference explains each tag. A building's displayed Luck is not a separate manual Siege action.
 
 ### Deck composition and limits
 
@@ -190,7 +190,7 @@ Human, Energy, Materials and Tech are four separate resource stocks. Cards and a
 
 Read the resource bar and each action's cost. Build matching collectors on productive hexes, use in-play production abilities and claim event rewards to increase supply. If you have Trade access, exchange a surplus resource for a type you lack.
 
-Resources are distinct from AP, movement and Fate. Initiative token purchases may mix resource types, but ordinary card costs still require their stated types. Aircraft launch Energy is an additional cost to account for when planning sorties.
+Resources are distinct from AP, movement and Luck. Initiative token purchases may mix resource types, but ordinary card costs still require their stated types. Aircraft launch Energy is an additional cost to account for when planning sorties.
 
 ### Income and resource yields
 
@@ -270,7 +270,7 @@ Ordinary ground conquest is resolved by defeating or driving away the building's
 
 Clear or force away the defending army, then occupy the location with a force that can act. Watch for additional hostile defenders on the hex. Inspect damaged structures in the Base Viewer; its Repair action restores the managed Base's structure points.
 
-There is no separate player-operated Siege challenge against a building's displayed Fate. Explosions can damage structures directly, including friendly structures. Hidden-only movers do not automatically seize buildings. Capturing an original citadel gives its owner a recovery window until that owner's next turn begins.
+There is no separate player-operated Siege challenge against a building's displayed Luck. Explosions can damage structures directly, including friendly structures. Hidden-only movers do not automatically seize buildings. Capturing an original citadel gives its owner a recovery window until that owner's next turn begins.
 
 ### Research and researchers
 
@@ -278,7 +278,7 @@ Topic ID: `research`
 
 Research makes Mutator attachments from the blueprints available to your selected deck. It requires an owned building with a Research Facility and one of your non-prisoner Researcher heroes on that exact hex.
 
-Bring the Researcher to the facility, open Research, choose an unlocked blueprint and review its difficulty and attempt cost. Leave a free main-hand slot. Start the attempt, use available Fate or a tactic if useful, then accept the result.
+Bring the Researcher to the facility, open Research, choose an unlocked blueprint and review its difficulty and attempt cost. Leave a free main-hand slot. Start the attempt, use available Luck or a tactic if useful, then accept the result.
 
 Choosing Research reveals the participating hidden Researcher; it does not reveal every member of the army. The attempt pays AP/resources even if the roll fails. A successful output enters the match hand. One deck blueprint permits repeated attempts, rather than being consumed after one success.
 
@@ -296,11 +296,11 @@ Production uses the same success test as Research, but does not reveal a hidden 
 
 Topic ID: `production-check`
 
-A Research/Production challenge rolls a token pool equal to the acting hero's maximum Fate stat. The blueprint's difficulty is a fixed number of required successes, not an opposing random roll.
+A Research/Production challenge rolls a token pool equal to the acting hero's maximum Luck stat. The blueprint's difficulty is a fixed number of required successes, not an opposing random roll.
 
-Roll, compare successes with the displayed requirement, and spend the attempt's available Fate if it can help. One Fate rerolls a miss; if no misses remain but the target is still unmet, it can add another die. A supported tactic may change successes or difficulty. Accept to finish.
+Roll, compare successes with the displayed requirement, and spend the attempt's available Luck if it can help. One Luck point rerolls a miss; if no misses remain but the target is still unmet, it can add another die. A supported tactic may change successes or difficulty. Accept to finish.
 
-Success requires meeting or exceeding the required total; equality succeeds. Fate spending is local to this attempt and does not drain the live hero's combat Fate. Failed attempts do not refund their starting cost. A free hand slot and an available blueprint are required to start.
+Success requires meeting or exceeding the required total; equality succeeds. Luck spending is local to this attempt and does not drain the live hero's combat Luck. Failed attempts do not refund their starting cost. A free hand slot and an available blueprint are required to start.
 
 ## Armies and movement
 
@@ -312,7 +312,7 @@ A ground army is a roster that moves and fights together. Its first hero is its 
 
 Open the Army Viewer to check members, leader, current/max movement and capacity. Arrange the roster so the intended hero leads, and keep enough room before deploying or transferring more units. A commander's Command value replaces the ordinary capacity limit.
 
-A field army without a hero has capacity 2; a garrison without a hero has capacity 4. Heroes count as members too. New additions must fit the resulting roster. A commander also supplies the army's battle Fate and its Initiative bonus. Aircraft cannot share a normal ground roster.
+A field army without a hero has capacity 2; a garrison without a hero has capacity 4. Heroes count as members too. New additions must fit the resulting roster. A commander also supplies the army's battle Luck and its Initiative bonus. Aircraft cannot share a normal ground roster.
 
 ### Heroes and armies without a hero
 
@@ -320,7 +320,7 @@ Topic ID: `hero`
 
 Heroes command armies and provide access to construction, Research, Production and other abilities. They are support pieces in ground battles rather than ordinary units in the acting queue.
 
-Keep a hero with the force that needs its Command, Fate or specialist abilities. Small hero-less forces can still move, scout and fight if they contain combat-capable units. Protect an isolated hero with ordinary troops when possible.
+Keep a hero with the force that needs its Command, Luck or specialist abilities. Small hero-less forces can still move, scout and fight if they contain combat-capable units. Protect an isolated hero with ordinary troops when possible.
 
 A hero-less field army is limited to 2 members. A lone hero can be forced out through a Capture/Kill encounter even when the attacker cannot guarantee its capture. On a tactical grid, heroes deploy in their side's back row. An air strike can target a hero only when it is its army's sole living member.
 
@@ -524,19 +524,19 @@ Topic ID: `challenges`
 
 Challenges compare token successes. Each token has a 50% chance of success; more tokens improve the distribution of possible results but do not guarantee a hit.
 
-Read both pools before rolling, then compare successes and any tactic modifiers. Decide whether to use Fate or a supported tactic before accepting. In ground combat, Attack supplies the attacking pool and Defense plus eligible defender bonuses supplies the defending pool.
+Read both pools before rolling, then compare successes and any tactic modifiers. Decide whether to use Luck or a supported tactic before accepting. In ground combat, Attack supplies the attacking pool and Defense plus eligible defender bonuses supplies the defending pool.
 
 Ground damage begins at max(0, attacking successes minus defending successes), so equality causes no base damage. Other challenge types use different thresholds: Research/Production succeeds on equality, Capture/Kill kills on equality, and stealth detection fails on equality. Read the specific topic before treating all ties the same. For example, 4 attacking successes against 2 defending successes give 2 base damage before abilities.
 
-### Fate points, rerolls and the Fate duel
+### Luck points, rerolls and the Luck duel
 
 Topic ID: `fate`
 
-The commanding hero supplies the army's combat Fate budget. Fate can reroll a failed token during a challenge; it does not guarantee that the reroll succeeds.
+The commanding hero supplies the army's combat Luck budget. Luck can reroll a failed token during a challenge; it does not guarantee that the reroll succeeds.
 
-After the initial roll, use Spend when you want to retry a miss, or accept/pass when the current outcome is acceptable. The defender makes the first Fate decision, and the sides alternate while meaningful decisions remain.
+After the initial roll, use Spend when you want to retry a miss, or accept/pass when the current outcome is acceptable. The defender makes the first Luck decision, and the sides alternate while meaningful decisions remain.
 
-Combat Fate remains spent for the rest of that battle and refills when the encounter ends, not at every tactical round or strategic turn. Each combat spend rerolls one miss rather than adding a guaranteed success. Research/Production uses its own local attempt budget and supports an extra die when its rules allow it.
+Combat Luck remains spent for the rest of that battle and refills when the encounter ends, not at every tactical round or strategic turn. Each combat spend rerolls one miss rather than adding a guaranteed success. Research/Production uses its own local attempt budget and supports an extra die when its rules allow it.
 
 ### Attack, defence, damage and hit points
 
@@ -574,7 +574,7 @@ Topic ID: `explosions`
 
 Explosion attacks replace a normal single-target attack with separate challenges against a random set of distinct occupants on the target hex. They can hit units and structures, including friendly ones.
 
-Inspect the explosion size and the units/buildings sharing the location before launching. Keep valuable friendly armies and your citadel away from the potential target pool. Expect a separate defense/Fate resolution for each selected living target.
+Inspect the explosion size and the units/buildings sharing the location before launching. Keep valuable friendly armies and your citadel away from the potential target pool. Expect a separate defense/Luck resolution for each selected living target.
 
 Explosion 3, 5 and 10 select up to that many targets, but each attack uses a 10-token offensive pool. The number in the ability is not its damage or dice count. The launcher is excluded from its own target pool. Single Use attachments or innate disposable units are spent at attack completion under their separate rules.
 
@@ -594,7 +594,7 @@ Topic ID: `capture-kill`
 
 A force facing a hero without ordinary combatants can resolve a Capture/Kill challenge. The action can be useful even when it only forces the hero away from a valuable hex.
 
-Bring combat-capable hunters into contact and inspect the challenge pools. Use Fate and a supported tactic where available, then accept the outcome. If the hero escapes, inspect the cleared position and any building control change.
+Bring combat-capable hunters into contact and inspect the challenge pools. Use Luck and a supported tactic where available, then accept the outcome. If the hero escapes, inspect the cleared position and any building control change.
 
 The hunter pool is 1 plus half the number of non-hero units, rounded down. More hunter successes capture the hero, equal successes kill it, and fewer successes let it escape. A hero's escape does not mean it can continue blocking the same location unchanged; surviving lone heroes may be made to retreat.
 
@@ -616,7 +616,7 @@ A battle can end with one surviving side, a retreat, capture/death of isolated h
 
 Acknowledge the result, inspect the hex again and check remaining armies, buildings, event guards and rewards. A victory over one army does not guarantee that every hostile force or event on the hex has been cleared.
 
-Temporary combat stat changes are reverted and battle Fate refills. Summoned units are removed when their temporary role ends. Undefended Bases can change owner and resource sites can be destroyed. Event rewards require their own event resolution, and a newly exposed guard can begin another encounter.
+Temporary combat stat changes are reverted and battle Luck refills. Summoned units are removed when their temporary role ends. Undefended Bases can change owner and resource sites can be destroyed. Event rewards require their own event resolution, and a newly exposed guard can begin another encounter.
 
 ## Aviation and air defence
 
@@ -668,7 +668,7 @@ An eligible aircraft can strike enemy occupants when its flight reaches the targ
 
 Route a ready wing to the desired hostile location after checking fuel, return capacity and AA. Resolve any reaction and attack prompts, then inspect survivors before continuing the route or planning the next turn.
 
-Each aircraft attacks at most once per owner turn. A hero is an ordinary air-strike target only when it is its army's sole living member. Normal air strikes use unit Defense, or a lone hero's Fate stat, without ground hex bonuses. Stationary repeat-strike support exists in the rules, but there is no separate human repeat-strike button in the current interface.
+Each aircraft attacks at most once per owner turn. A hero is an ordinary air-strike target only when it is its army's sole living member. Normal air strikes use unit Defense, or a lone hero's Luck stat, without ground hex bonuses. Stationary repeat-strike support exists in the rules, but there is no separate human repeat-strike button in the current interface.
 
 ### Air defence range and reactions
 
@@ -1018,7 +1018,7 @@ Replaces the attack with 10-die challenges against up to 3 random distinct units
 
 Use the carrier only after inspecting all occupants and structures on the target hex; up to 3 distinct targets are selected randomly, including allies.
 
-Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Fate apply through the supported challenge. Single Use is a separate consumption rule.
+Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Luck apply through the supported challenge. Single Use is a separate consumption rule.
 
 #### Explosion 5
 
@@ -1026,7 +1026,7 @@ Replaces the attack with 10-die challenges against up to 5 random distinct units
 
 Use the carrier only after inspecting all occupants and structures on the target hex; up to 5 distinct targets are selected randomly, including allies.
 
-Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Fate apply through the supported challenge. Single Use is a separate consumption rule.
+Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Luck apply through the supported challenge. Single Use is a separate consumption rule.
 
 #### Explosion 10
 
@@ -1034,7 +1034,7 @@ Replaces the attack with 10-die challenges against up to 10 random distinct unit
 
 Use the carrier only after inspecting all occupants and structures on the target hex; up to 10 distinct targets are selected randomly, including allies.
 
-Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Fate apply through the supported challenge. Single Use is a separate consumption rule.
+Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Luck apply through the supported challenge. Single Use is a separate consumption rule.
 
 #### Ionic
 
@@ -1162,7 +1162,7 @@ Hero can run Research at a Research Facility on its hex.
 
 Move this hero onto the same hex as your Research Facility and choose a blueprint in the Research window.
 
-The hero must be yours and not a prisoner. Choosing Research reveals that hero if hidden. The attempt rolls the hero's maximum Fate stat and spends a local Fate budget; its live combat Fate is unchanged.
+The hero must be yours and not a prisoner. Choosing Research reveals that hero if hidden. The attempt rolls the hero's maximum Luck stat and spends a local Luck budget; its live combat Luck is unchanged.
 
 #### Production
 
@@ -1178,7 +1178,7 @@ Hero can run Production at a Production Facility on its hex.
 
 Position this hero on an owned Production Facility and use the Production window to begin an Equipment attempt.
 
-The hero must be yours and not a prisoner. Production does not itself reveal a hidden acting hero. The same fixed-success difficulty test and local Fate-spending rules apply as in Research.
+The hero must be yours and not a prisoner. Production does not itself reveal a hidden acting hero. The same fixed-success difficulty test and local Luck-spending rules apply as in Research.
 
 #### Collect Human
 

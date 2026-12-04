@@ -52,7 +52,7 @@ namespace Game.Combat
             foreach (UnitData victim in pool)
             {
                 int hp = Mathf.Max(1, Mathf.CeilToInt(hitPoints?.Invoke(victim) ?? victim.HitPointsCurrent));
-                int defense = (victim.IsHero ? victim.FateMax : victim.Defense) + (defenseBonus?.Invoke(victim) ?? 0);
+                int defense = (victim.IsHero ? victim.LuckMax : victim.Defense) + (defenseBonus?.Invoke(victim) ?? 0);
                 float bodyValue = WorthIt.CombatValue(victim.Attack, victim.Defense,
                     victim.HitPointsMax, victim.Initiative);
                 value += (victim.Owner == actor.Owner ? -1f : 1f) * ExpectedDamageValue(actor.Abilities,
@@ -77,7 +77,7 @@ namespace Game.Combat
                     return float.NegativeInfinity;
                 count++;
                 value += (target.Friendly ? -1f : 1f) * ExpectedDamageValue(actor.Abilities,
-                    victim.IsHero ? victim.FateMax : Mathf.RoundToInt(victim.Defense), victim.TypeTags,
+                    victim.IsHero ? victim.LuckMax : Mathf.RoundToInt(victim.Defense), victim.TypeTags,
                     victim.Abilities, victim.HitPoints, victim.MaxHitPoints,
                     WorthIt.CombatValue(victim.Attack, victim.Defense, victim.MaxHitPoints, victim.Initiative));
             }
@@ -127,7 +127,7 @@ namespace Game.Combat
             { Building = building; Facility = facility; Slot = slot; }
 
             // The existing challenge shell takes a combat profile. A structure adapter owns no
-            // live unit identity and writes only structure HP/Fate back after its challenge.
+            // live unit identity and writes only structure HP/Luck back after its challenge.
             public UnitData Combatant()
             {
                 if (Unit != null) return Unit;
@@ -139,7 +139,7 @@ namespace Game.Combat
                 profile.Defense = Facility?.Defense ?? Building.Defense;
                 profile.HitPointsCurrent = Facility?.StructurePointsCurrent ?? Building.StructurePointsCurrent;
                 profile.HitPointsMax = Facility?.StructurePointsMax ?? Building.StructurePointsMax;
-                profile.Fate = profile.FateMax = Facility?.Fate ?? Building.Fate;
+                profile.LuckCurrent = profile.LuckMax = Facility?.LuckCurrent ?? Building.LuckCurrent;
                 profile.Abilities.UnionWith(Facility != null ? Facility.Abilities : Building.Abilities);
                 return profile;
             }
@@ -229,7 +229,7 @@ namespace Game.Combat
                 if (u.HitPointsCurrent > 0) profiles.Add(new WorthIt.DefenderProfile(u.Defense,
                     u.HasAbility(UnitAbilities.CeramicArmor), null, hitPoints: u.HitPointsCurrent, initiative: u.Initiative,
                     abilities: u.Abilities.ToArray(), maxHitPoints: u.HitPointsMax, isGroundCombatant: false,
-                    fateMax: u.Fate));
+                    luckMax: u.LuckCurrent));
             }
             Add(new Target(building));
             if (includeFacilities)
@@ -276,12 +276,12 @@ namespace Game.Combat
             else if (target.Facility != null)
             {
                 target.Facility.StructurePointsCurrent = defender.HitPointsCurrent;
-                target.Facility.Fate = defender.Fate;
+                target.Facility.LuckCurrent = defender.LuckCurrent;
             }
             else
             {
                 target.Building.StructurePointsCurrent = defender.HitPointsCurrent;
-                target.Building.Fate = defender.Fate;
+                target.Building.LuckCurrent = defender.LuckCurrent;
             }
             return application;
         }

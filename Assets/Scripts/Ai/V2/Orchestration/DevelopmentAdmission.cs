@@ -58,7 +58,7 @@ namespace Game.Ai.V2
 
         // Everything one (equipment, recipient) verdict of DevelopmentOpportunityEvaluator reads:
         // legality, the signed delta, the purpose label and the pending-hand check. Unlike
-        // Most recipients do not read prices. Fate now forecasts affordable operator outputs,
+        // Most recipients do not read prices. Luck now forecasts affordable operator outputs,
         // so its verdict also depends on AP, bank-aware stock, pending demand and repeat history.
         // On top of Facts/RecipientFacts it carries the live inputs the delta reads that the
         // admission key does not: own vision of known air contacts, own AA reaction state, unit
@@ -250,7 +250,7 @@ namespace Game.Ai.V2
                     snap?.Economy?.SpendableStockpile.Get(t), snap?.Self?.PerTurnIncome.Get(t), snap?.Self?.Stockpile.Get(t))));
             string sources = string.Join(",", (snap?.Development?.ForecastSources
                     ?? System.Array.Empty<GenerationStep>())
-                .Select(g => $"{g.CardKey}:{g.CardDef?.authoredKey}:{g.ChallengeCard?.fate}:{g.Hero?.Fate}:{g.Hero?.FateMax}:{g.Hero?.RuntimeId}:{g.Hero?.Mutator?.authoredKey}:"
+                .Select(g => $"{g.CardKey}:{g.CardDef?.authoredKey}:{g.ChallengeCard?.luck}:{g.Hero?.LuckCurrent}:{g.Hero?.LuckMax}:{g.Hero?.RuntimeId}:{g.Hero?.Mutator?.authoredKey}:"
                     + $"{string.Join("/", g.Hero?.TypeTags.OrderBy(t => t) ?? System.Linq.Enumerable.Empty<UnitTypeTag>())}:"
                     + $"{string.Join("/", g.Hero?.Abilities.OrderBy(a => a, System.StringComparer.Ordinal) ?? System.Linq.Enumerable.Empty<string>())}:{g.Mode}:{g.FacilityHex}")
                 .OrderBy(x => x, System.StringComparer.Ordinal));
@@ -364,7 +364,7 @@ namespace Game.Ai.V2
             + $"{u.Equipment?.authoredKey}:{u.Mutator?.authoredKey}:{u.Attack}:{u.Defense}:"
             + $"{u.Range}:{u.HitPointsMax}:{u.HitPointsCurrent}:"
             + $"{u.MoveMax}:{u.Initiative}:{u.ActivationApCost}:"
-            + $"{u.CommandRating}:{u.Fate}:{u.FateMax}:"
+            + $"{u.CommandRating}:{u.LuckCurrent}:{u.LuckMax}:"
             + string.Join(",", u.Abilities.OrderBy(x => x, System.StringComparer.Ordinal))
             + ":" + string.Join(",", u.TypeTags.OrderBy(x => (int)x))
             + ":consume=" + EquipmentSystem.Consumption(u)?.Key;
@@ -377,7 +377,7 @@ namespace Game.Ai.V2
                     ?? System.Array.Empty<DevelopmentFacility>())
                 .OrderBy(f => f.Hex.Q).ThenBy(f => f.Hex.R).ThenBy(f => (int)f.Mode)
                 .Select(f => $"{f.Hex.Q},{f.Hex.R}:{(int)f.Mode}:{(f.HasHero ? 1 : 0)}:"
-                    + $"{(f.Contested ? 1 : 0)}:{f.HeroFate}:{f.HeroCommandRating}"));
+                    + $"{(f.Contested ? 1 : 0)}:{f.HeroLuckCurrent}:{f.HeroCommandRating}"));
             string offerings = string.Join(";", (rd?.Offerings
                     ?? System.Array.Empty<DevelopmentOffering>())
                 .OrderBy(o => o.FacilityHex.Q).ThenBy(o => o.FacilityHex.R)
@@ -600,7 +600,7 @@ namespace Game.Ai.V2
         {
             private readonly Game.Cards.CardDefinition _def;
             private readonly Game.Cards.CardType _type;
-            private readonly int _attack, _defense, _range, _hp, _move, _initiative, _activationAp, _command, _fate;
+            private readonly int _attack, _defense, _range, _hp, _move, _initiative, _activationAp, _command, _luck;
             private readonly Game.Cards.UnitTypeTag[] _tags;
             private readonly string[] _abilities;
 
@@ -610,7 +610,7 @@ namespace Game.Ai.V2
                 _type = d?.cardType ?? default;
                 _attack = d?.attack ?? 0; _defense = d?.defenseRating ?? 0; _range = d?.range ?? 0;
                 _hp = d?.hitPoints ?? 0; _move = d?.moveMax ?? 0; _initiative = d?.initiative ?? 0;
-                _activationAp = d?.activationApCost ?? 0; _command = d?.commandRating ?? 0; _fate = d?.fate ?? 0;
+                _activationAp = d?.activationApCost ?? 0; _command = d?.commandRating ?? 0; _luck = d?.luck ?? 0;
                 _tags = d?.unitTypeTags?.ToArray();
                 _abilities = d?.grantedAbilities?.ToArray();
             }
@@ -620,7 +620,7 @@ namespace Game.Ai.V2
                     || _type == d.cardType && _attack == d.attack && _defense == d.defenseRating
                     && _range == d.range && _hp == d.hitPoints && _move == d.moveMax
                     && _initiative == d.initiative && _activationAp == d.activationApCost
-                    && _command == d.commandRating && _fate == d.fate
+                    && _command == d.commandRating && _luck == d.luck
                     && SameItems(_tags, d.unitTypeTags) && SameItems(_abilities, d.grantedAbilities));
 
             private static bool SameItems<T>(T[] captured, List<T> current)
@@ -680,12 +680,12 @@ namespace Game.Ai.V2
                 : string.Join(",", d.Abilities.Where(x => x != null)
                     .OrderBy(x => x, System.StringComparer.Ordinal));
             return System.FormattableString.Invariant($"{d.Attack:R}/{d.Defense:R}/{d.HitPoints:R}/{d.MaxHitPoints:R}/{d.Initiative}/{(d.HasCeramicArmor ? 1 : 0)}/r{d.Range}/")
-                + $"{(d.IsGroundCombatant ? 1 : 0)}{(d.IsHero ? 1 : 0)}{(d.IsSummoned ? 1 : 0)}/{d.FateMax}/"
+                + $"{(d.IsGroundCombatant ? 1 : 0)}{(d.IsHero ? 1 : 0)}{(d.IsSummoned ? 1 : 0)}/{d.LuckMax}/"
                 + $"[{tags}]/[{abilities}]/consume={d.Consumption?.Key}/singleUnit={d.SingleUseUnit}/disruptEligible={d.CanDisruptBuilding}";
         }
 
         private static string CommanderFingerprint(Game.Combat.WorthIt.SideCommander commander)
-            => $"/cmd:{commander.Present}:{commander.Initiative}:{commander.Fate}:"
+            => $"/cmd:{commander.Present}:{commander.Initiative}:{commander.LuckCurrent}:"
                 + DefenderFingerprint(commander.SupportHeroes);
     }
 

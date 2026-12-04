@@ -124,7 +124,7 @@ the save **structure** must invalidate them. This supersedes the content-fingerp
   including neutral, hex-event and summoned bodies; separate from the returnable
   `OriginatingCard`) is saved as `source`. On load `UnitData.RebaseOnCatalog` /
   `EquipmentSystem.RebaseOnCatalog` take the current card as the permanent baseline, re-project
-  the current Equipment/Mutator cards and keep temporary deltas. Current HP/Fate keep the saved
+  the current Equipment/Mutator cards and keep temporary deltas. Current HP/Luck keep the saved
   value capped by the new maximum; movement keeps its spending; the consumption ledger grows by
   a raised maximum. Name, art, type tags, AP/resource cost follow the card. Kept as saved:
   owner, `IsHero`, aviation kind, airfield capacity (stored aircraft), rolled repair cost.

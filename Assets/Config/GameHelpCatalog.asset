@@ -271,7 +271,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.card-stats.block.overview.text
-          fallback: "Attack and Defense determine token pools; Range controls legal targets; Hit Points measure survival; Initiative determines tactical order. Heroes also provide Command and Fate. AP and resource costs describe different payments."
+          fallback: "Attack and Defense determine token pools; Range controls legal targets; Hit Points measure survival; Initiative determines tactical order. Heroes also provide Command and Luck. AP and resource costs describe different payments."
         image: {fileID: 0}
       - id: instructions
         kind: 0
@@ -283,7 +283,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.card-stats.block.rules.text
-          fallback: "Attachments, temporary combat effects, weather and emergency flight can change effective values. A printed base value is not always the final value used for an action. The ability reference explains each tag. A building's displayed Fate is not a separate manual Siege action."
+          fallback: "Attachments, temporary combat effects, weather and emergency flight can change effective values. A printed base value is not always the final value used for an action. The ability reference explains each tag. A building's displayed Luck is not a separate manual Siege action."
         image: {fileID: 0}
     - id: deck
       title:
@@ -449,7 +449,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.resources.block.rules.text
-          fallback: "Resources are distinct from AP, movement and Fate. Initiative token purchases may mix resource types, but ordinary card costs still require their stated types. Aircraft launch Energy is an additional cost to account for when planning sorties."
+          fallback: "Resources are distinct from AP, movement and Luck. Initiative token purchases may mix resource types, but ordinary card costs still require their stated types. Aircraft launch Energy is an additional cost to account for when planning sorties."
         image: {fileID: 0}
     - id: income
       title:
@@ -633,7 +633,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.building-damage.block.rules.text
-          fallback: "There is no separate player-operated Siege challenge against a building's displayed Fate. Explosions can damage structures directly, including friendly structures. Hidden-only movers do not automatically seize buildings. Capturing an original citadel gives its owner a recovery window until that owner's next turn begins."
+          fallback: "There is no separate player-operated Siege challenge against a building's displayed Luck. Explosions can damage structures directly, including friendly structures. Hidden-only movers do not automatically seize buildings. Capturing an original citadel gives its owner a recovery window until that owner's next turn begins."
         image: {fileID: 0}
     - id: research
       title:
@@ -650,7 +650,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.research.block.instructions.text
-          fallback: "Bring the Researcher to the facility, open Research, choose an unlocked blueprint and review its difficulty and attempt cost. Leave a free main-hand slot. Start the attempt, use available Fate or a tactic if useful, then accept the result."
+          fallback: "Bring the Researcher to the facility, open Research, choose an unlocked blueprint and review its difficulty and attempt cost. Leave a free main-hand slot. Start the attempt, use available Luck or a tactic if useful, then accept the result."
         image: {fileID: 0}
       - id: rules
         kind: 0
@@ -690,19 +690,19 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.production-check.block.overview.text
-          fallback: "A Research/Production challenge rolls a token pool equal to the acting hero's maximum Fate stat. The blueprint's difficulty is a fixed number of required successes, not an opposing random roll."
+          fallback: "A Research/Production challenge rolls a token pool equal to the acting hero's maximum Luck stat. The blueprint's difficulty is a fixed number of required successes, not an opposing random roll."
         image: {fileID: 0}
       - id: instructions
         kind: 0
         text:
           key: help.topic.production-check.block.instructions.text
-          fallback: "Roll, compare successes with the displayed requirement, and spend the attempt's available Fate if it can help. One Fate rerolls a miss; if no misses remain but the target is still unmet, it can add another die. A supported tactic may change successes or difficulty. Accept to finish."
+          fallback: "Roll, compare successes with the displayed requirement, and spend the attempt's available Luck if it can help. One Luck point rerolls a miss; if no misses remain but the target is still unmet, it can add another die. A supported tactic may change successes or difficulty. Accept to finish."
         image: {fileID: 0}
       - id: rules
         kind: 0
         text:
           key: help.topic.production-check.block.rules.text
-          fallback: "Success requires meeting or exceeding the required total; equality succeeds. Fate spending is local to this attempt and does not drain the live hero's combat Fate. Failed attempts do not refund their starting cost. A free hand slot and an available blueprint are required to start."
+          fallback: "Success requires meeting or exceeding the required total; equality succeeds. Luck spending is local to this attempt and does not drain the live hero's combat Luck. Failed attempts do not refund their starting cost. A free hand slot and an available blueprint are required to start."
         image: {fileID: 0}
   - id: armies
     title:
@@ -730,7 +730,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.army-composition.block.rules.text
-          fallback: "A field army without a hero has capacity 2; a garrison without a hero has capacity 4. Heroes count as members too. New additions must fit the resulting roster. A commander also supplies the army's battle Fate and its Initiative bonus. Aircraft cannot share a normal ground roster."
+          fallback: "A field army without a hero has capacity 2; a garrison without a hero has capacity 4. Heroes count as members too. New additions must fit the resulting roster. A commander also supplies the army's battle Luck and its Initiative bonus. Aircraft cannot share a normal ground roster."
         image: {fileID: 0}
     - id: hero
       title:
@@ -747,7 +747,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.hero.block.instructions.text
-          fallback: "Keep a hero with the force that needs its Command, Fate or specialist abilities. Small hero-less forces can still move, scout and fight if they contain combat-capable units. Protect an isolated hero with ordinary troops when possible."
+          fallback: "Keep a hero with the force that needs its Command, Luck or specialist abilities. Small hero-less forces can still move, scout and fight if they contain combat-capable units. Protect an isolated hero with ordinary troops when possible."
         image: {fileID: 0}
       - id: rules
         kind: 0
@@ -1217,7 +1217,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.challenges.block.instructions.text
-          fallback: "Read both pools before rolling, then compare successes and any tactic modifiers. Decide whether to use Fate or a supported tactic before accepting. In ground combat, Attack supplies the attacking pool and Defense plus eligible defender bonuses supplies the defending pool."
+          fallback: "Read both pools before rolling, then compare successes and any tactic modifiers. Decide whether to use Luck or a supported tactic before accepting. In ground combat, Attack supplies the attacking pool and Defense plus eligible defender bonuses supplies the defending pool."
         image: {fileID: 0}
       - id: rules
         kind: 0
@@ -1228,25 +1228,25 @@ MonoBehaviour:
     - id: fate
       title:
         key: help.topic.fate.title
-        fallback: "Fate points, rerolls and the Fate duel"
+        fallback: "Luck points, rerolls and the Luck duel"
       blocks:
       - id: overview
         kind: 0
         text:
           key: help.topic.fate.block.overview.text
-          fallback: "The commanding hero supplies the army's combat Fate budget. Fate can reroll a failed token during a challenge; it does not guarantee that the reroll succeeds."
+          fallback: "The commanding hero supplies the army's combat Luck budget. Luck can reroll a failed token during a challenge; it does not guarantee that the reroll succeeds."
         image: {fileID: 0}
       - id: instructions
         kind: 0
         text:
           key: help.topic.fate.block.instructions.text
-          fallback: "After the initial roll, use Spend when you want to retry a miss, or accept/pass when the current outcome is acceptable. The defender makes the first Fate decision, and the sides alternate while meaningful decisions remain."
+          fallback: "After the initial roll, use Spend when you want to retry a miss, or accept/pass when the current outcome is acceptable. The defender makes the first Luck decision, and the sides alternate while meaningful decisions remain."
         image: {fileID: 0}
       - id: rules
         kind: 0
         text:
           key: help.topic.fate.block.rules.text
-          fallback: "Combat Fate remains spent for the rest of that battle and refills when the encounter ends, not at every tactical round or strategic turn. Each combat spend rerolls one miss rather than adding a guaranteed success. Research/Production uses its own local attempt budget and supports an extra die when its rules allow it."
+          fallback: "Combat Luck remains spent for the rest of that battle and refills when the encounter ends, not at every tactical round or strategic turn. Each combat spend rerolls one miss rather than adding a guaranteed success. Research/Production uses its own local attempt budget and supports an extra die when its rules allow it."
         image: {fileID: 0}
     - id: damage
       title:
@@ -1332,7 +1332,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.explosions.block.instructions.text
-          fallback: "Inspect the explosion size and the units/buildings sharing the location before launching. Keep valuable friendly armies and your citadel away from the potential target pool. Expect a separate defense/Fate resolution for each selected living target."
+          fallback: "Inspect the explosion size and the units/buildings sharing the location before launching. Keep valuable friendly armies and your citadel away from the potential target pool. Expect a separate defense/Luck resolution for each selected living target."
         image: {fileID: 0}
       - id: rules
         kind: 0
@@ -1378,7 +1378,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.capture-kill.block.instructions.text
-          fallback: "Bring combat-capable hunters into contact and inspect the challenge pools. Use Fate and a supported tactic where available, then accept the outcome. If the hero escapes, inspect the cleared position and any building control change."
+          fallback: "Bring combat-capable hunters into contact and inspect the challenge pools. Use Luck and a supported tactic where available, then accept the outcome. If the hero escapes, inspect the cleared position and any building control change."
         image: {fileID: 0}
       - id: rules
         kind: 0
@@ -1430,7 +1430,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.battle-outcome.block.rules.text
-          fallback: "Temporary combat stat changes are reverted and battle Fate refills. Summoned units are removed when their temporary role ends. Undefended Bases can change owner and resource sites can be destroyed. Event rewards require their own event resolution, and a newly exposed guard can begin another encounter."
+          fallback: "Temporary combat stat changes are reverted and battle Luck refills. Summoned units are removed when their temporary role ends. Undefended Bases can change owner and resource sites can be destroyed. Event rewards require their own event resolution, and a newly exposed guard can begin another encounter."
         image: {fileID: 0}
   - id: aviation
     title:
@@ -1550,7 +1550,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.air-strikes.block.rules.text
-          fallback: "Each aircraft attacks at most once per owner turn. A hero is an ordinary air-strike target only when it is its army's sole living member. Normal air strikes use unit Defense, or a lone hero's Fate stat, without ground hex bonuses. Stationary repeat-strike support exists in the rules, but there is no separate human repeat-strike button in the current interface."
+          fallback: "Each aircraft attacks at most once per owner turn. A hero is an ordinary air-strike target only when it is its army's sole living member. Normal air strikes use unit Defense, or a lone hero's Luck stat, without ground hex bonuses. Stationary repeat-strike support exists in the rules, but there is no separate human repeat-strike button in the current interface."
         image: {fileID: 0}
     - id: anti-air
       title:
@@ -2449,7 +2449,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.ability-explosion3.block.rules.text
-          fallback: "Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Fate apply through the supported challenge. Single Use is a separate consumption rule."
+          fallback: "Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Luck apply through the supported challenge. Single Use is a separate consumption rule."
         image: {fileID: 0}
       - id: ability-explosion5
         kind: 2
@@ -2473,7 +2473,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.ability-explosion5.block.rules.text
-          fallback: "Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Fate apply through the supported challenge. Single Use is a separate consumption rule."
+          fallback: "Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Luck apply through the supported challenge. Single Use is a separate consumption rule."
         image: {fileID: 0}
       - id: ability-explosion10
         kind: 2
@@ -2497,7 +2497,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.ability-explosion10.block.rules.text
-          fallback: "Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Fate apply through the supported challenge. Single Use is a separate consumption rule."
+          fallback: "Every selected target faces a separate 10-token attack. The size number is the maximum target count, not damage or dice. The launcher is excluded. Structures can be damaged, and defensive abilities/Luck apply through the supported challenge. Single Use is a separate consumption rule."
         image: {fileID: 0}
       - id: ability-ionic
         kind: 2
@@ -2881,7 +2881,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.ability-researcher.block.rules.text
-          fallback: "The hero must be yours and not a prisoner. Choosing Research reveals that hero if hidden. The attempt rolls the hero's maximum Fate stat and spends a local Fate budget; its live combat Fate is unchanged."
+          fallback: "The hero must be yours and not a prisoner. Choosing Research reveals that hero if hidden. The attempt rolls the hero's maximum Luck stat and spends a local Luck budget; its live combat Luck is unchanged."
         image: {fileID: 0}
       - id: ability-production
         kind: 2
@@ -2929,7 +2929,7 @@ MonoBehaviour:
         kind: 0
         text:
           key: help.topic.ability-assembler.block.rules.text
-          fallback: "The hero must be yours and not a prisoner. Production does not itself reveal a hidden acting hero. The same fixed-success difficulty test and local Fate-spending rules apply as in Research."
+          fallback: "The hero must be yours and not a prisoner. Production does not itself reveal a hidden acting hero. The same fixed-success difficulty test and local Luck-spending rules apply as in Research."
         image: {fileID: 0}
       - id: ability-collecthuman
         kind: 2

@@ -2471,7 +2471,7 @@ namespace Game.EditorTests
                 var snap = ImmediateWorld(owner, hex, true, true, actor);
                 var contact = snap.Threat.Contacts[0];
                 var hero = new WorthIt.DefenderProfile(0, false, hitPoints: 4,
-                    isGroundCombatant: false, isHero: true, fateMax: 12);
+                    isGroundCombatant: false, isHero: true, luckMax: 12);
                 contact.Army.Members = new[] { hero };
                 snap.Known.EnemySightings = new[] { new AiMapMemory.KnownEnemySighting(hex,
                     contact.Army.Owner, "hero", 1, 0, 0, new[] { hero }, seenTurn: 8, armyId: 77) };

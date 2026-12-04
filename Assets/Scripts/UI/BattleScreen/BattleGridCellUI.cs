@@ -50,7 +50,7 @@ namespace Game.UI
 
         // Same fixed per-slot mapping as CardUI's own StatsRow:
         //   AttackBadge slot: Attack (Unit) / Command Rating (Hero)
-        //   DefenseBadge slot: Defense (Unit) / Fate (Hero)
+        //   DefenseBadge slot: Defense (Unit) / Luck (Hero)
         //   HpBadge slot: HP, current/max (real values — this unit actually exists on the grid)
         //   MoveBadge slot: Move max (Unit and Hero alike)
         //   RangeBadge slot: Range (Unit) / Initiative (Hero)
@@ -232,9 +232,9 @@ namespace Game.UI
             {
                 slot1 = unit.CommandRating;
                 // Always the hero's max, not however much is currently unspent — this compact
-                // badge is "how much Fate this hero has to work with", not a live spend tracker
+                // badge is "how much Luck this hero has to work with", not a live spend tracker
                 // (see BattleAttackPopupUI/BattleCombatantRowUI for the actual current value).
-                slot2 = unit.FateMax;
+                slot2 = unit.LuckMax;
                 slot5 = unit.Initiative;
             }
             else

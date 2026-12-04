@@ -1142,7 +1142,7 @@ namespace Game.Map
                 ? cardHandUI.StartingDeckCatalog.GetCatalog(player.Faction)?.logo
                 : null;
 
-        // 9/10. Challenge finished (the session never spent live hero Fate). On success mint
+        // 9/10. Challenge finished (the session never spent live hero Luck). On success mint
         // a produced CardData and hand it over; on failure do nothing (AP/resources stay spent).
         // Either way the modal reopens for interaction and stays open — the player closes it.
         private void OnResearchProductionResolved(ProductionAttempt attempt, bool success)

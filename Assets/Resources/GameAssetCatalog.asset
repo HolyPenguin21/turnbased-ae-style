@@ -275,7 +275,7 @@ MonoBehaviour:
   - key: UI/TutorialHints/EquipmentProductionHint
     assets:
     - {fileID: 1000, guid: 1927d4182d2e5035bc72e6e065d8ac11, type: 3}
-  - key: UI/TutorialHints/FateHint
+  - key: UI/TutorialHints/LuckHint
     assets:
     - {fileID: 1000, guid: 3a94e09da86f5850afa7189781533c96, type: 3}
   - key: UI/TutorialHints/MutagenProductionHint

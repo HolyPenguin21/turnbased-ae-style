@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Game.Combat
 {
     /// <summary>
-    /// Exact pre-Fate odds for one Ground Combat exchange. This is deliberately deterministic:
+    /// Exact pre-Luck odds for one Ground Combat exchange. This is deliberately deterministic:
     /// live combat still rolls actual tokens, while target selection needs an expectation that obeys
     /// the same success-count subtraction and ability modifier chain instead of Attack*0.5-Defense*0.5.
     /// </summary>
@@ -39,7 +39,7 @@ namespace Game.Combat
 
             int attackTokens = Mathf.Max(0, attackTokensOverride ?? attacker.Attack);
             int baseDefense = defenderDefenseOverride
-                ?? (defender.IsHero ? Mathf.Max(0, defender.FateMax) : defender.Defense);
+                ?? BattleRules.BaseDefensePool(defender);
             int defenseTokens = Mathf.Max(0, baseDefense + defenderBonusTokens);
             float expected = 0f;
             float hitProbability = 0f;

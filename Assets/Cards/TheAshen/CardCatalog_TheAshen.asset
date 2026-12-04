@@ -63,7 +63,7 @@ MonoBehaviour:
     moveMax: 0
     activationApCost: 0
     commandRating: 2
-    fate: 2
+    luck: 2
     attack: 0
     defenseRating: 2
     range: 0
@@ -116,7 +116,7 @@ MonoBehaviour:
     moveMax: 0
     activationApCost: 0
     commandRating: 2
-    fate: 2
+    luck: 2
     attack: 0
     defenseRating: 1
     range: 0
@@ -170,7 +170,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 8
-    fate: 4
+    luck: 4
     attack: 0
     defenseRating: 0
     range: 0
@@ -219,7 +219,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 6
-    fate: 5
+    luck: 5
     attack: 0
     defenseRating: 0
     range: 0
@@ -268,7 +268,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 3
-    fate: 4
+    luck: 4
     attack: 0
     defenseRating: 0
     range: 0
@@ -317,7 +317,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 4
-    fate: 5
+    luck: 5
     attack: 0
     defenseRating: 0
     range: 0
@@ -367,7 +367,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 7
-    fate: 5
+    luck: 5
     attack: 0
     defenseRating: 0
     range: 0
@@ -416,7 +416,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 6
-    fate: 4
+    luck: 4
     attack: 0
     defenseRating: 0
     range: 0
@@ -464,7 +464,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 3
-    fate: 3
+    luck: 3
     attack: 0
     defenseRating: 0
     range: 0
@@ -513,7 +513,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 8
-    fate: 2
+    luck: 2
     attack: 0
     defenseRating: 0
     range: 0
@@ -562,7 +562,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 3
     defenseRating: 1
     range: 2
@@ -610,7 +610,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 3
     defenseRating: 2
     range: 1
@@ -658,7 +658,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 2
     defenseRating: 1
     range: 2
@@ -707,7 +707,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 2
     defenseRating: 1
     range: 2
@@ -759,7 +759,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 3
     defenseRating: 1
     range: 1
@@ -809,7 +809,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 1
     range: 2
@@ -857,7 +857,7 @@ MonoBehaviour:
     moveMax: 5
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 3
     defenseRating: 1
     range: 1
@@ -906,7 +906,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 2
     range: 2
@@ -954,7 +954,7 @@ MonoBehaviour:
     moveMax: 4
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 1
     range: 2
@@ -1003,7 +1003,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 2
     range: 2
@@ -1052,7 +1052,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 3
     range: 2
@@ -1100,7 +1100,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 2
     range: 2
@@ -1149,7 +1149,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 1
     range: 3
@@ -1197,7 +1197,7 @@ MonoBehaviour:
     moveMax: 4
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 2
     range: 2
@@ -1246,7 +1246,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 2
     range: 1
@@ -1294,7 +1294,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 2
     range: 1
@@ -1344,7 +1344,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 2
     range: 2
@@ -1393,7 +1393,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 2
     range: 1
@@ -1442,7 +1442,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 2
     defenseRating: 3
     range: 1
@@ -1491,7 +1491,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 2
     range: 1
@@ -1540,7 +1540,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 3
     range: 2
@@ -1588,7 +1588,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 3
     range: 1
@@ -1637,7 +1637,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 3
     range: 2
@@ -1685,7 +1685,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 3
     range: 1
@@ -1734,7 +1734,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 1
     range: 3
@@ -1783,7 +1783,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 2
     range: 2
@@ -1832,7 +1832,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 2
     range: 1
@@ -1882,7 +1882,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 3
     defenseRating: 2
     range: 2
@@ -1931,7 +1931,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 3
     range: 2
@@ -1980,7 +1980,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 3
     range: 1
@@ -2028,7 +2028,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 6
     defenseRating: 4
     range: 2
@@ -2076,7 +2076,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 2
     range: 2
@@ -2126,7 +2126,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 4
     defenseRating: 3
     range: 1
@@ -2177,7 +2177,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 3
     range: 1
@@ -2227,7 +2227,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 4
     range: 2
@@ -2276,7 +2276,7 @@ MonoBehaviour:
     moveMax: 6
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 2
     range: 2
@@ -2325,7 +2325,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 6
     defenseRating: 2
     range: 3
@@ -2374,7 +2374,7 @@ MonoBehaviour:
     moveMax: 3
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 3
     defenseRating: 2
     range: 2
@@ -2424,7 +2424,7 @@ MonoBehaviour:
     moveMax: 1
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 1
     range: 4
@@ -2473,7 +2473,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 7
     defenseRating: 4
     range: 1
@@ -2521,7 +2521,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 6
     defenseRating: 2
     range: 2
@@ -2569,7 +2569,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 4
     range: 1
@@ -2618,7 +2618,7 @@ MonoBehaviour:
     moveMax: 10
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 7
     defenseRating: 3
     range: 2
@@ -2667,7 +2667,7 @@ MonoBehaviour:
     moveMax: 1
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 7
     defenseRating: 2
     range: 4
@@ -2717,7 +2717,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 7
     defenseRating: 3
     range: 3
@@ -2766,7 +2766,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 2
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 7
     defenseRating: 4
     range: 2
@@ -2815,7 +2815,7 @@ MonoBehaviour:
     moveMax: 1
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 5
     defenseRating: 3
     range: 1
@@ -2865,7 +2865,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 6
     defenseRating: 4
     range: 2
@@ -2914,7 +2914,7 @@ MonoBehaviour:
     moveMax: 2
     activationApCost: 1
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 6
     defenseRating: 4
     range: 2
@@ -2965,7 +2965,7 @@ MonoBehaviour:
     moveMax: 1
     activationApCost: 2
     commandRating: 0
-    fate: 0
+    luck: 0
     attack: 8
     defenseRating: 4
     range: 3

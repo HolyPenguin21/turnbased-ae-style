@@ -5,17 +5,16 @@ using Game.Units;
 
 namespace Game.Combat
 {
-    // AI decision logic for whether to spend Fate during a duel turn (BattleAttackPopupUI.
-    // RunAiTurn) — split out of BattleAi.cs to keep that file to arrangement/retreat/tactical-move
-    // logic only.
+    // AI decision whether to spend Luck during a challenge turn. One policy for the live
+    // session (BattleChallengeSession.ShouldAiSpend) and the simulation (BattleSimulationKernel).
     //
     // ---- Priority-cap model (per the user's own spec) ----
-    // The defender keeps trying any damaging result while Fate and misses remain.
+    // The defender keeps trying any damaging result while Luck and misses remain.
     // The attacker wants damage > 0; ability combos only change how many CURRENT
-    // missed tokens it's willing to spend Fate rerolling toward it — `cap` = 2 when the attacker
-    // carries ShockAttack, or a type-matched Hyperkinetic-vs-Armored/Pyrokinetic-vs-Bio/
-    // Ionic-vs-Mechanical combo (see
-    // AttackerCap), else 1 (base — don't blow the whole Fate pool on one attack).
+    // missed tokens it's willing to spend Luck rerolling toward it — `cap` = 2 when the attacker
+    // carries ShockAttack, Splash, Scorcher, or a type-matched Hyperkinetic-vs-Armored/
+    // Pyrokinetic-vs-Bio/Ionic-vs-Mechanical combo (see AttackerCap), else 1 (base — don't blow
+    // the whole Luck pool on one attack).
     // `minRerolls` = fewest of the side's own current misses that need to flip to a hit for the
     // goal to be reached, found by literally trying k = 1, 2, ... against the SAME
     // ChallengeResult.ApplyAbilityModifiers the real roll resolves through (so this can never
@@ -25,85 +24,46 @@ namespace Game.Combat
     //
     // Attackers stop after a failed reroll; defenders re-evaluate and keep trying. Live and
     // simulated turn loops apply that rule after each spend.
-    // THE turn order of a Fate duel (one owner for the live battle, BattleAttackPopupUI.RunDuel,
-    // and the estimator, WorthIt.ResolveExchange): the defender decides first, the sides
-    // alternate, a side that is done is skipped, and a side that spent re-opens the other one.
-    // The duel ends when both sides are done. A plain mutable struct on purpose — the estimator
-    // plays it inside a Monte-Carlo loop and must not allocate:
-    //     var order = new FateDuelOrder();
-    //     while (order.TryNext(out bool defenderTurn)) { ...one side's turn...; order.Report(spent); }
-    public struct FateDuelOrder
-    {
-        private bool _defenderDone;
-        private bool _attackerDone;
-        private bool _attackerTurn;   // default false: the defender opens the duel
-
-        // The side that decides next; false once both are done.
-        public bool TryNext(out bool isDefenderTurn)
-        {
-            while (!_defenderDone || !_attackerDone)
-            {
-                if (_attackerTurn ? _attackerDone : _defenderDone)
-                {
-                    _attackerTurn = !_attackerTurn;
-                    continue;
-                }
-                isDefenderTurn = !_attackerTurn;
-                return true;
-            }
-            isDefenderTurn = false;
-            return false;
-        }
-
-        // The side TryNext named has finished its turn; `spent` — it spent Fate at least once.
-        public void Report(bool spent)
-        {
-            if (_attackerTurn) _attackerDone = true; else _defenderDone = true;
-            if (spent)
-            {
-                if (_attackerTurn) _defenderDone = false; else _attackerDone = false;
-            }
-            _attackerTurn = !_attackerTurn;
-        }
-    }
-
-    public static class FateDuelAi
+    public static class AiLuckSpendPolicy
     {
         // isDefender: true when evaluating the DEFENDER's own spend, false for the ATTACKER's.
-        // isRetreating/defendingUnitHp remain in the API for existing callers; defending
-        // Fate decisions now depend only on the current result and available rerolls.
-        // isCaptureKill: the target hero's own Fate spend during a Capture Kill Challenge (see
+        // isCaptureKill: the target hero's own Luck spend during a Capture Kill Challenge (see
         // BattleAttackPopupUI.ResolveCaptureKill) — a TIED roll resolves as Killed there, not the
         // safe non-event a 0-damage tie is in Ground Combat, so the defending hero must keep
         // rerolling on a tie too. That challenge deals no HP damage, so none of the ability-cap
-        // logic below applies to it — same branch as before this refactor, unchanged.
-        public static bool ShouldSpendFate(bool[] attackerTokens, bool[] defenderTokens, int fateAvailable, bool isDefender,
-            UnitData attacker, UnitData defender, AbilityMagnitudes magnitudes,
-            bool isRetreating = false, int defendingUnitHp = int.MaxValue, bool isCaptureKill = false,
+        // logic below applies to it.
+        // Retreat and the defender's HP are not inputs: the decision depends only on the current
+        // result and the rerolls available.
+        public static bool ShouldSpendLuck(bool[] attackerTokens, bool[] defenderTokens, int luckAvailable, bool isDefender,
+            UnitData attacker, UnitData defender, AbilityMagnitudes magnitudes, bool isCaptureKill = false,
             int attackerModifier = 0, int defenderModifier = 0) =>
-            ShouldSpendFate(attackerTokens, defenderTokens, fateAvailable, isDefender,
+            ShouldSpendLuck(attackerTokens, defenderTokens, luckAvailable, isDefender,
                 attacker?.Abilities, defender?.TypeTags, defender?.Abilities, magnitudes,
-                isRetreating, defendingUnitHp, isCaptureKill, attackerModifier, defenderModifier);
+                isCaptureKill, attackerModifier, defenderModifier);
 
-        // The same decision on the ability/type facts alone — what WorthIt's simulated battles
-        // carry (no live UnitData). One spending policy for the real duel and for the estimate.
-        public static bool ShouldSpendFate(bool[] attackerTokens, bool[] defenderTokens, int fateAvailable, bool isDefender,
+        // The spend chain inside one decision turn: after a reroll the attacker stops on a miss,
+        // the defender keeps going while ShouldSpendLuck allows. One rule for the live session,
+        // the popup's animated AI turn and the simulation.
+        public static bool ContinuesAfterReroll(bool isDefender, bool rerollHit) => isDefender || rerollHit;
+
+        // The same decision on the ability/type facts alone — what the simulated battles carry
+        // (no live UnitData). One spending policy for the real challenge and for the estimate.
+        public static bool ShouldSpendLuck(bool[] attackerTokens, bool[] defenderTokens, int luckAvailable, bool isDefender,
             IEnumerable<string> attackerAbilities, IReadOnlyCollection<UnitTypeTag> defenderTypeTags,
-            IEnumerable<string> defenderAbilities, AbilityMagnitudes magnitudes,
-            bool isRetreating = false, int defendingUnitHp = int.MaxValue, bool isCaptureKill = false,
+            IEnumerable<string> defenderAbilities, AbilityMagnitudes magnitudes, bool isCaptureKill = false,
             int attackerModifier = 0, int defenderModifier = 0)
         {
             var m = new Matchup(attackerAbilities, defenderTypeTags, defenderAbilities, magnitudes);
-            if (fateAvailable <= 0)
+            if (luckAvailable <= 0)
                 return false;
             bool[] ownTokens = isDefender ? defenderTokens : attackerTokens;
             if (ownTokens == null || !ChallengeResolver.HasMiss(ownTokens))
                 return false;
 
-            // ChallengeResult's arithmetic on locals: this runs on every Fate decision of every
+            // ChallengeResult's arithmetic on locals: this runs on every Luck decision of every
             // simulated exchange, so it allocates nothing.
-            int attackerSuccesses = System.Math.Max(0, CountHits(attackerTokens) + attackerModifier);
-            int defenderSuccesses = System.Math.Max(0, CountHits(defenderTokens) + defenderModifier);
+            int attackerSuccesses = System.Math.Max(0, ChallengeResolver.CountHits(attackerTokens) + attackerModifier);
+            int defenderSuccesses = System.Math.Max(0, ChallengeResolver.CountHits(defenderTokens) + defenderModifier);
             int rawDamage = System.Math.Max(0, attackerSuccesses - defenderSuccesses);
 
             if (isCaptureKill)
@@ -116,15 +76,6 @@ namespace Game.Combat
             return isDefender
                 ? damage > 0
                 : ShouldAttackerSpend(attackerTokens, attackerSuccesses, defenderSuccesses, m, damage);
-        }
-
-        private static int CountHits(bool[] tokens)
-        {
-            int hits = 0;
-            if (tokens != null)
-                for (int i = 0; i < tokens.Length; i++)
-                    if (tokens[i]) hits++;
-            return hits;
         }
 
         // The attacker's abilities and the defender's type/abilities of one exchange — all the
@@ -140,8 +91,7 @@ namespace Game.Combat
                 IReadOnlyCollection<UnitTypeTag> defenderTypeTags, IEnumerable<string> defenderAbilities,
                 AbilityMagnitudes magnitudes)
             {
-                // Membership reads only — no HashSet copy (it was allocated on every Fate decision
-                // inside WorthIt's Monte Carlo).
+                // Membership reads only, no HashSet copy: this runs inside the Monte Carlo.
                 _attackerAbilities = attackerAbilities ?? System.Array.Empty<string>();
                 _defenderTypeTags = defenderTypeTags ?? System.Array.Empty<UnitTypeTag>();
                 _defenderAbilities = defenderAbilities ?? System.Array.Empty<string>();
@@ -173,7 +123,7 @@ namespace Game.Combat
             if (currentDamage > 0)
                 return false; // already lands, nothing to fix
 
-            int ownMisses = CountMisses(attackerTokens);
+            int ownMisses = ChallengeResolver.CountMisses(attackerTokens);
             if (!TryMinRerollsForAttackerDamage(attackerSuccesses, defenderSuccesses, m, ownMisses,
                     out int minRerolls))
                 return false; // physically unreachable within the misses actually on the table
@@ -210,14 +160,6 @@ namespace Game.Combat
             }
             minRerolls = 0;
             return false;
-        }
-
-        private static int CountMisses(bool[] tokens)
-        {
-            int misses = 0;
-            foreach (bool hit in tokens)
-                if (!hit) misses++;
-            return misses;
         }
     }
 }

@@ -747,6 +747,7 @@
       },
       {
         "name": "FateMax",
+        "modelName": "LuckMax",
         "type": "int",
         "readOnly": true
       },
@@ -819,6 +820,7 @@
       },
       {
         "name": "FateMax",
+        "modelName": "LuckMax",
         "type": "int"
       },
       {
@@ -855,6 +857,7 @@
       },
       {
         "name": "FateSpentExcess",
+        "modelName": "LuckSpentExcess",
         "type": "int",
         "readOnly": true
       },
@@ -882,6 +885,7 @@
       },
       {
         "name": "FateSpentExcess",
+        "modelName": "LuckSpentExcess",
         "type": "int"
       },
       {
@@ -960,6 +964,7 @@
       },
       {
         "name": "Fate",
+        "modelName": "LuckCurrent",
         "type": "int",
         "readOnly": true
       },
@@ -983,6 +988,7 @@
       },
       {
         "name": "Fate",
+        "modelName": "LuckCurrent",
         "type": "int"
       },
       {
@@ -1098,6 +1104,7 @@
       },
       {
         "name": "CurrentFates",
+        "modelName": "CurrentLuckByMember",
         "type": "global::System.Collections.Generic.IReadOnlyList<int>",
         "readOnly": true
       },
@@ -1121,6 +1128,7 @@
       },
       {
         "name": "CurrentFates",
+        "modelName": "CurrentLuckByMember",
         "type": "global::System.Collections.Generic.IReadOnlyList<int>"
       },
       {

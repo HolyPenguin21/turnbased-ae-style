@@ -15,8 +15,8 @@ namespace Game.EditorTests
     {
         private static readonly PlayerSetupData Red = new PlayerSetupData { Nickname = "Red", ColorIndex = 1 };
 
-        private static WorthIt.DefenderProfile Body(int range = 1, int fate = 0) =>
-            new WorthIt.DefenderProfile(2f, false, null, 3f, 6f, 2, null, 6f, range: range, fateMax: fate);
+        private static WorthIt.DefenderProfile Body(int range = 1, int luck = 0) =>
+            new WorthIt.DefenderProfile(2f, false, null, 3f, 6f, 2, null, 6f, range: range, luckMax: luck);
 
         private static AiMapMemory.KnownEnemySighting Sighting(WorthIt.DefenderProfile body,
             bool garrison = false, WorthIt.SideCommander commander = default) =>
@@ -35,7 +35,7 @@ namespace Game.EditorTests
         public void RangeOrFate_IsAChange()
         {
             Assert.That(Body(range: 1).SameContent(Body(range: 3)), Is.False, "range decides counter-fire");
-            Assert.That(Body(fate: 0).SameContent(Body(fate: 2)), Is.False);
+            Assert.That(Body(luck: 0).SameContent(Body(luck: 2)), Is.False);
         }
 
         // WithState (forecast states sharing the owned lists) must stay the constructor called with
@@ -45,11 +45,11 @@ namespace Game.EditorTests
         public void WithState_IsTheConstructorWithNewHpAttackDefense(bool hero)
         {
             var source = new WorthIt.DefenderProfile(2f, true, new[] { UnitTypeTag.Bio }, 3f, 6f, 2,
-                new[] { UnitAbilities.Berserk }, 8f, isGroundCombatant: false, isHero: hero, fateMax: 4,
+                new[] { UnitAbilities.Berserk }, 8f, isGroundCombatant: false, isHero: hero, luckMax: 4,
                 isSummoned: true, range: 2, consumption: null, singleUseUnit: true);
             var built = new WorthIt.DefenderProfile(5f, source.HasCeramicArmor, source.TypeTags, 7f, 1f,
                 source.Initiative, source.Abilities, source.MaxHitPoints, source.IsGroundCombatant, source.IsHero,
-                source.FateMax, source.IsSummoned, source.Range, source.Consumption, source.SingleUseUnit);
+                source.LuckMax, source.IsSummoned, source.Range, source.Consumption, source.SingleUseUnit);
             var derived = source.WithState(1f, 7f, 5f);
             // NUnit compares the owned lists element by element.
             foreach (var field in typeof(WorthIt.DefenderProfile).GetFields())

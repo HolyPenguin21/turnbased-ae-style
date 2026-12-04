@@ -23,12 +23,12 @@ namespace Game.EditorTests
             { Owner = owner, Attack = 2, Defense = 2, HitPointsCurrent = hp, HitPointsMax = hp };
 
         private static BattleChallengeSession Session(UnitData attacker, UnitData defender,
-            bool[] attack, bool[] defense, int attackerFate = 0, bool critical = false,
+            bool[] attack, bool[] defense, int attackerLuck = 0, bool critical = false,
             BattleChallengeMode mode = BattleChallengeMode.GroundCombat)
         {
             int call = 0;
             var session = new BattleChallengeSession(mode, attacker, defender, attack.Length, defense.Length,
-                attackerFate, 0, AbilityMagnitudes.Default,
+                attackerLuck, 0, AbilityMagnitudes.Default,
                 rollTokens: n => call++ == 0 ? (bool[])attack.Clone() : call == 2 ? (bool[])defense.Clone() : new[] { true },
                 tacticsCritical: critical);
             session.Roll();
@@ -42,20 +42,20 @@ namespace Game.EditorTests
             var ac = Card(TacticEffect.AddSuccess); var dc = Card(TacticEffect.AddSuccess);
             a.Tactics.Add(ac); d.Tactics.Add(dc);
             var s = Session(Unit(a), Unit(d), new[] { true }, new[] { false });
-            Assert.That(s.HasAnyFate, Is.False);
+            Assert.That(s.HasAnyLuck, Is.False);
             Assert.That(s.HasAnyDecision, Is.True);
-            Assert.That(s.TryNextFateTurn(out bool defending) && defending, Is.True);
+            Assert.That(s.TryBeginDecisionTurn(out bool defending) && defending, Is.True);
             Assert.That(s.TryPlayTactic(false, ac), Is.False, "out-of-turn play must not consume");
             Assert.That(s.TryPlayTactic(true, dc), Is.True);
             Assert.That(s.RawDamage, Is.Zero);
-            s.ReportFateTurn(true);
-            Assert.That(s.TryNextFateTurn(out defending) && !defending, Is.True);
+            s.EndDecisionTurn();
+            Assert.That(s.TryBeginDecisionTurn(out defending) && !defending, Is.True);
             Assert.That(s.TryPlayTactic(false, ac), Is.True);
             Assert.That(s.RawDamage, Is.EqualTo(1));
-            s.ReportFateTurn(true);
-            Assert.That(s.TryNextFateTurn(out defending) && defending, Is.True);
-            s.ReportFateTurn(false);
-            Assert.That(s.TryNextFateTurn(out defending), Is.False);
+            s.EndDecisionTurn();
+            Assert.That(s.TryBeginDecisionTurn(out defending) && defending, Is.True);
+            s.EndDecisionTurn();
+            Assert.That(s.TryBeginDecisionTurn(out defending), Is.False);
         }
 
         [Test]
@@ -64,9 +64,9 @@ namespace Game.EditorTests
             var a = new PlayerSetupData(); var d = new PlayerSetupData();
             var card = Card(TacticEffect.AddSuccess); a.Tactics.Add(card);
             var s = Session(Unit(a), Unit(d), new[] { false }, new[] { true }, 1);
-            s.TryNextFateTurn(out _); s.ReportFateTurn(false); s.TryNextFateTurn(out _);
+            s.TryBeginDecisionTurn(out _); s.EndDecisionTurn(); s.TryBeginDecisionTurn(out _);
             Assert.That(s.TrySpend(false, out _, out _), Is.True);
-            Assert.That(s.AttackerFateRemaining, Is.Zero);
+            Assert.That(s.AttackerLuckRemaining, Is.Zero);
             Assert.That(s.HasTactic(false), Is.True);
             Assert.That(s.TryPlayTactic(false, card), Is.True);
             Assert.That(s.RawDamage, Is.EqualTo(1));
@@ -77,7 +77,7 @@ namespace Game.EditorTests
         {
             var a = new PlayerSetupData(); var card = Card(TacticEffect.AddSuccess); a.Tactics.Add(card);
             var s = Session(Unit(a), Unit(new PlayerSetupData()), new[] { true }, new[] { true });
-            s.TryNextFateTurn(out _); s.ReportFateTurn(false); s.TryNextFateTurn(out _);
+            s.TryBeginDecisionTurn(out _); s.EndDecisionTurn(); s.TryBeginDecisionTurn(out _);
             Assert.That(s.TryPlayTactic(false, card), Is.True);
             Assert.That(s.CurrentResult.AttackerSuccesses, Is.EqualTo(2));
             Assert.That(s.AttackerTokens, Is.EqualTo(new[] { true }));
@@ -88,7 +88,7 @@ namespace Game.EditorTests
         {
             var d = new PlayerSetupData(); var card = Card(TacticEffect.SuppressSuccess, 5); d.Tactics.Add(card);
             var s = Session(Unit(new PlayerSetupData()), Unit(d), new[] { true }, new[] { false }, 3);
-            s.TryNextFateTurn(out _);
+            s.TryBeginDecisionTurn(out _);
             Assert.That(s.TryPlayTactic(true, card), Is.True);
             Assert.That(s.CurrentResult.AttackerSuccesses, Is.Zero);
             Assert.That(s.CanSpend(false), Is.False);
@@ -100,7 +100,7 @@ namespace Game.EditorTests
         {
             var d = new PlayerSetupData(); var card = Card(TacticEffect.SuppressSuccess); d.Tactics.Add(card);
             var s = Session(Unit(new PlayerSetupData()), Unit(d), new[] { false }, new[] { true });
-            s.TryNextFateTurn(out _);
+            s.TryBeginDecisionTurn(out _);
             Assert.That(s.HasTactic(true), Is.False);
             Assert.That(s.TryPlayTactic(true, card), Is.False);
             Assert.That(d.Tactics.Cards.Count, Is.EqualTo(1));
@@ -114,7 +114,7 @@ namespace Game.EditorTests
             var foreign = Card(TacticEffect.AddSuccess);
             a.Tactics.Add(first); a.Tactics.Add(second); d.Tactics.Add(foreign);
             var s = Session(Unit(a), Unit(d), new[] { true }, new[] { false });
-            s.TryNextFateTurn(out _); s.ReportFateTurn(false); s.TryNextFateTurn(out _);
+            s.TryBeginDecisionTurn(out _); s.EndDecisionTurn(); s.TryBeginDecisionTurn(out _);
             Assert.That(s.TryPlayTactic(false, foreign), Is.False);
             Assert.That(s.TryPlayTactic(false, first), Is.True);
             Assert.That(s.TryPlayTactic(false, first), Is.False);
@@ -130,7 +130,7 @@ namespace Game.EditorTests
             attacker.Abilities.Add(UnitAbilities.CriticalDamage);
             var card = Card(TacticEffect.AddSuccess); a.Tactics.Add(card);
             var s = Session(attacker, defender, new[] { true }, new[] { true });
-            s.TryNextFateTurn(out _); s.ReportFateTurn(false); s.TryNextFateTurn(out _); s.TryPlayTactic(false, card);
+            s.TryBeginDecisionTurn(out _); s.EndDecisionTurn(); s.TryBeginDecisionTurn(out _); s.TryPlayTactic(false, card);
             int predicted = s.ResolveGroundOutcome().Damage;
             var applied = BattleEngine.ResolveStandaloneAttack(attacker, defender, s.ToRollResult(), AbilityMagnitudes.Default);
             Assert.That(predicted, Is.GreaterThan(1));
@@ -145,7 +145,7 @@ namespace Game.EditorTests
             var s = Session(Unit(new PlayerSetupData()), Unit(d), new[] { true }, new[] { true },
                 mode: BattleChallengeMode.CaptureKill);
             Assert.That(s.ResolveCaptureKillOutcome(), Is.EqualTo(CaptureKillOutcome.Killed));
-            s.TryNextFateTurn(out _); s.TryPlayTactic(true, card);
+            s.TryBeginDecisionTurn(out _); s.TryPlayTactic(true, card);
             var roll = s.ToRollResult();
             Assert.That(BattleRules.ResolveCaptureKill(roll.AttackerTokens, roll.DefenderTokens,
                 roll.AttackerModifier, roll.DefenderModifier), Is.EqualTo(CaptureKillOutcome.Escaped));
@@ -158,7 +158,7 @@ namespace Game.EditorTests
         [TestCase(TacticEffect.AddAndSuppressSuccess, 1)]
         public void Production_TacticRescuesPaidAttemptWithoutChangingDefinition(TacticEffect effect, int amount)
         {
-            var owner = new PlayerSetupData(); var hero = Unit(owner); var product = new CardDefinition { fate = 4 };
+            var owner = new PlayerSetupData(); var hero = Unit(owner); var product = new CardDefinition { luck = 4 };
             var card = Card(effect, amount); owner.Tactics.Add(card);
             var session = new ResearchProductionChallengeSession(hero, product)
                 { Tokens = new[] { true, true, true, false, false } };
@@ -166,7 +166,7 @@ namespace Game.EditorTests
             Assert.That(session.HasTactic, Is.True);
             Assert.That(session.TryPlay(card), Is.True);
             Assert.That(session.Success, Is.True);
-            Assert.That(product.fate, Is.EqualTo(4));
+            Assert.That(product.luck, Is.EqualTo(4));
             Assert.That(owner.Tactics.Cards.Count, Is.Zero);
             Assert.That(session.TryPlay(card), Is.False);
         }
@@ -187,7 +187,7 @@ namespace Game.EditorTests
         {
             var d = new PlayerSetupData(); var card = Card(TacticEffect.AddSuccess); d.Tactics.Add(card);
             var s = Session(Unit(new PlayerSetupData()), Unit(d, 1), new[] { true }, new[] { false }, critical: true);
-            s.TryNextFateTurn(out _);
+            s.TryBeginDecisionTurn(out _);
             Assert.That(s.ChooseAiTactic(true), Is.SameAs(card));
             Assert.That(s.TryPlayTactic(true, s.ChooseAiTactic(true)), Is.True);
             Assert.That(s.ResolveGroundOutcome().Damage, Is.Zero);
@@ -257,8 +257,8 @@ namespace Game.EditorTests
             var s = Session(Unit(defending ? new PlayerSetupData() : owner),
                 Unit(defending ? owner : new PlayerSetupData()),
                 defending ? opposingTokens : ownTokens, defending ? ownTokens : opposingTokens);
-            s.TryNextFateTurn(out _);
-            if (!defending) { s.ReportFateTurn(false); s.TryNextFateTurn(out _); }
+            s.TryBeginDecisionTurn(out _);
+            if (!defending) { s.EndDecisionTurn(); s.TryBeginDecisionTurn(out _); }
             Assert.That(s.TryPlayTactic(defending, card), Is.True);
             var result = s.CurrentResult;
             Assert.That(defending ? result.DefenderSuccesses : result.AttackerSuccesses, Is.EqualTo(1));
@@ -276,7 +276,7 @@ namespace Game.EditorTests
         {
             var owner = new PlayerSetupData(); var card = Card(TacticEffect.AddAndSuppressSuccess);
             owner.Tactics.Add(card);
-            var product = new CardDefinition { fate = 4 };
+            var product = new CardDefinition { luck = 4 };
             var tokens = new[] { true, true, false, false, false };
             var s = new ResearchProductionChallengeSession(Unit(owner), product) { Tokens = tokens };
             Assert.That(s.Success, Is.False);
@@ -286,7 +286,7 @@ namespace Game.EditorTests
             Assert.That(s.Successes, Is.EqualTo(3));
             Assert.That(s.Required, Is.EqualTo(3));
             Assert.That(s.Success, Is.True);
-            Assert.That(product.fate, Is.EqualTo(4));
+            Assert.That(product.luck, Is.EqualTo(4));
             Assert.That(s.Tokens, Is.EqualTo(new[] { true, true, false, false, false }));
             Assert.That(owner.Tactics.Version, Is.EqualTo(2));
         }
@@ -296,7 +296,7 @@ namespace Game.EditorTests
         {
             var d = new PlayerSetupData { IsHuman = true }; var card = Card(TacticEffect.AddSuccess); d.Tactics.Add(card);
             var s = Session(Unit(new PlayerSetupData()), Unit(d, 1), new[] { true }, new[] { false }, critical: true);
-            s.TryNextFateTurn(out _);
+            s.TryBeginDecisionTurn(out _);
             Assert.That(s.ChooseAiTactic(true), Is.Null);
             Assert.That(d.Tactics.Cards.Count, Is.EqualTo(1));
         }
@@ -310,7 +310,7 @@ namespace Game.EditorTests
             var strong = Card(effect, amount); owner.Tactics.Add(weak); owner.Tactics.Add(strong);
             var s = Session(Unit(owner), Unit(new PlayerSetupData(), 2),
                 new[] { true, true }, new[] { true, true }, critical: true);
-            s.TryNextFateTurn(out _); s.ReportFateTurn(false); s.TryNextFateTurn(out _);
+            s.TryBeginDecisionTurn(out _); s.EndDecisionTurn(); s.TryBeginDecisionTurn(out _);
             Assert.That(s.ChooseAiTactic(false), Is.SameAs(strong));
             Assert.That(s.TryPlayTactic(false, strong), Is.True);
             Assert.That(s.ResolveGroundOutcome().Damage, Is.EqualTo(2));
@@ -322,7 +322,7 @@ namespace Game.EditorTests
         {
             var owner = new PlayerSetupData(); var card = Card(TacticEffect.AddSuccess); owner.Tactics.Add(card);
             var session = Session(Unit(owner), Unit(new PlayerSetupData()), new[] { true }, new[] { true });
-            session.TryNextFateTurn(out _);
+            session.TryBeginDecisionTurn(out _);
             Assert.That(session.TryPlayTactic(false, card, out string reason), Is.False);
             Assert.That(reason, Does.Contain("defender acts first"));
             Assert.That(session.AttackerModifier, Is.Zero);
@@ -334,9 +334,9 @@ namespace Game.EditorTests
         {
             var owner = new PlayerSetupData(); var card = Card(TacticEffect.SuppressSuccess); owner.Tactics.Add(card);
             var session = Session(Unit(new PlayerSetupData()), Unit(owner), new[] { false }, new[] { true });
-            session.TryNextFateTurn(out _);
+            session.TryBeginDecisionTurn(out _);
             Assert.That(session.TryPlayTactic(true, card, out string reason), Is.False);
-            var production = new ResearchProductionChallengeSession(Unit(owner), new CardDefinition { fate = 0 })
+            var production = new ResearchProductionChallengeSession(Unit(owner), new CardDefinition { luck = 0 })
                 { Tokens = new[] { true } };
             Assert.That(production.TryPlay(card, out string productionReason), Is.False);
             Assert.That(reason, Is.EqualTo("No opposing successes to remove."));
@@ -350,7 +350,7 @@ namespace Game.EditorTests
             var owner = new PlayerSetupData(); var card = Card(TacticEffect.AddSuccess);
             var next = Card(TacticEffect.AddSuccess); owner.Tactics.Add(card); owner.Tactics.Add(next);
             var session = Session(Unit(owner), Unit(new PlayerSetupData()), new[] { true }, new[] { true });
-            session.TryNextFateTurn(out _); session.ReportFateTurn(false); session.TryNextFateTurn(out _);
+            session.TryBeginDecisionTurn(out _); session.EndDecisionTurn(); session.TryBeginDecisionTurn(out _);
             Assert.That(session.TryPlayTactic(false, Card(TacticEffect.AddSuccess), out string foreign), Is.False);
             Assert.That(foreign, Does.Contain("not in your hand"));
             Assert.That(session.TryPlayTactic(false, card, out string success), Is.True);
@@ -365,7 +365,7 @@ namespace Game.EditorTests
         public void ProductionBeforeRoll_ReturnsInfoReason_AndPreservesCard()
         {
             var owner = new PlayerSetupData(); var card = Card(TacticEffect.AddSuccess); owner.Tactics.Add(card);
-            var production = new ResearchProductionChallengeSession(Unit(owner), new CardDefinition { fate = 4 });
+            var production = new ResearchProductionChallengeSession(Unit(owner), new CardDefinition { luck = 4 });
             Assert.That(production.TryPlay(card, out string reason), Is.False);
             Assert.That(reason, Does.Contain("token roll"));
             Assert.That(owner.Tactics.Cards.Count, Is.EqualTo(1));
@@ -378,7 +378,7 @@ namespace Game.EditorTests
             var d = new PlayerSetupData { IsHuman = true }; var card = Card(TacticEffect.AddSuccess); d.Tactics.Add(card);
             var attacker = Unit(new PlayerSetupData()); var defender = Unit(d);
             var session = Session(attacker, defender, new[] { true }, new[] { false });
-            session.TryNextFateTurn(out _);
+            session.TryBeginDecisionTurn(out _);
             var popup = (BattleAttackPopupUI)FormatterServices.GetUninitializedObject(typeof(BattleAttackPopupUI));
             Set(popup, "_attacker", attacker); Set(popup, "_defender", defender); Set(popup, "_challengeSession", session);
             var loop = (IEnumerator)typeof(BattleAttackPopupUI).GetMethod("RunHumanTurn", BindingFlags.Instance | BindingFlags.NonPublic)

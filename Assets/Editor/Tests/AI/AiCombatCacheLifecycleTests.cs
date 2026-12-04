@@ -76,8 +76,8 @@ namespace Game.EditorTests
             ArmyData own = Army(observer, hex, "Own", hp: 4);
             ArmyData enemy = Army(enemyOwner, hex, "Hero", hp: 5);
             enemy.Members[0].IsHero = true;
-            enemy.Members[0].FateMax = 3;
-            enemy.Members[0].Fate = 2;
+            enemy.Members[0].LuckMax = 3;
+            enemy.Members[0].LuckCurrent = 2;
             ArmyRegistry.Register(own);
             ArmyRegistry.Register(enemy);
 
@@ -87,16 +87,16 @@ namespace Game.EditorTests
             Assert.That(sighting.Value.Defenders.Count, Is.EqualTo(1));
             Assert.That(sighting.Value.Defenders[0].IsHero, Is.True);
             Assert.That(sighting.Value.Defenders[0].IsGroundCombatant, Is.False);
-            Assert.That(sighting.Value.Defenders[0].FateMax, Is.EqualTo(3));
-            Assert.That(sighting.Value.Commander.Fate, Is.EqualTo(2));
+            Assert.That(sighting.Value.Defenders[0].LuckMax, Is.EqualTo(3));
+            Assert.That(sighting.Value.Commander.LuckCurrent, Is.EqualTo(2));
             Assert.That(sighting.Value.AttackSum, Is.Zero);
             Assert.That(sighting.Value.DefenseSum, Is.Zero);
             Assert.That(AiMapMemory.KnownGroundArrival(observer, hex, false).Contact, Is.True);
 
             ArmyRegistry.Unregister(own);
-            enemy.Members[0].FateMax = 10;
+            enemy.Members[0].LuckMax = 10;
             VisionSystem.NotifyContentChanged(hex);
-            Assert.That(AiMapMemory.KnownEnemySightingAt(observer, hex).Value.Defenders[0].FateMax,
+            Assert.That(AiMapMemory.KnownEnemySightingAt(observer, hex).Value.Defenders[0].LuckMax,
                 Is.EqualTo(3), "out-of-view changes must not rewrite the remembered hero");
         }
 

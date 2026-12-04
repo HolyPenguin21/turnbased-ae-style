@@ -16,7 +16,7 @@ namespace Game.Combat
     // hero cards cannot attack, only be positioned (see BattleScreenUI's Arrangement phase). A
     // hero still contributes its own Initiative as its side's bonus; it just never gets a turn
     // of its own to Pass through. The bonus hero is the side's COMMANDER (ArmyData.Commander —
-    // the army's first hero), the same hero that gives the army its capacity and battle Fate,
+    // the army's first hero), the same hero that gives the army its capacity and battle Luck,
     // never whichever hero happens to stand first on the grid.
     public static class BattleTurnOrder
     {

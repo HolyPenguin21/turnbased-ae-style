@@ -81,7 +81,7 @@ namespace Game.Combat
         // Returns false for a target this attack can't meaningfully hurt — `score`/`reason` are
         // still filled in on a false return so TryChooseAttackTarget can still compare "useless"
         // candidates against each other for its own last-resort fallback (a live Duel Challenge
-        // rolls real tokens, so an ~0-expected target can still land a hit via variance or Fate);
+        // rolls real tokens, so an ~0-expected target can still land a hit via variance or Luck);
         // TryFindBestReachableTarget's deterministic expected-value model has no such variance to
         // hope for, so it skips a false return entirely and lets the actor advance instead — see
         // each caller's own handling.
@@ -171,16 +171,16 @@ namespace Game.Combat
                 // The answer comes after this actor's item has been spent. Evaluate on a
                 // private copy so a target preview cannot consume the live attachment.
                 // A simulated defense moves by the item's delta of the actor's own pool:
-                // FateMax for a hero (BattleCombatOdds), Defense otherwise.
+                // LuckMax for a hero (BattleCombatOdds), Defense otherwise.
                 var spent = actor.CloneForCombat();
                 spent.HitPointsCurrent = Mathf.Max(1, Mathf.RoundToInt(actorHp));
                 int oldMax = spent.HitPointsMax;
-                int oldPool = spent.IsHero ? Mathf.Max(0, spent.FateMax) : spent.Defense;
+                int oldPool = BattleRules.BaseDefensePool(spent);
                 EquipmentSystem.ConsumeAfterAttack(spent);
                 actorHp = Mathf.Clamp(actorHp + spent.HitPointsMax - oldMax, 1f, spent.HitPointsMax);
                 actor = spent;
                 if (actorDefense.HasValue)
-                    actorDefense += (spent.IsHero ? Mathf.Max(0, spent.FateMax) : spent.Defense) - oldPool;
+                    actorDefense += BattleRules.BaseDefensePool(spent) - oldPool;
             }
             return BattleCombatOdds.Evaluate(victim, actor, actorBonus, magnitudes, actorHp,
                 victimAttack, actorDefense).ExpectedDamage;
@@ -331,7 +331,7 @@ namespace Game.Combat
                     counterExpectedDamage: counter);
                 score += SplashSpreadBonus(grid, actor, candRow, candCol);
 
-                int loggedDefense = candidate.IsHero ? Mathf.Max(0, candidate.FateMax) : candidate.Defense;
+                int loggedDefense = BattleRules.BaseDefensePool(candidate);
                 BattleDebugLog.Write($"[TargetDiag] candidate {candidate.Name}: hp={candidate.HitPointsCurrent} " +
                     $"defense={loggedDefense} ceramicArmor={candidate.HasAbility(UnitAbilities.CeramicArmor)} " +
                     $"actorAttack={actor.Attack} damage={damage} score={score} reason={reason} notYetActed={notYetActed}" +

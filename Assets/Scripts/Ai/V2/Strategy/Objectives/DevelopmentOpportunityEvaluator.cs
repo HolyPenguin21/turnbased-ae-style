@@ -236,11 +236,11 @@ namespace Game.Ai.V2
             EquipmentUpgradeValuation.EquipmentTargetMemo targets =
                 EquipmentUpgradeValuation.EquipmentTargetMemo.Detached();
             var warmed = new HashSet<CardDefinition>();
-            // Fate-bearing outputs last: their hero verdicts run the operator look-ahead, which
+            // Luck-bearing outputs last: their hero verdicts run the operator look-ahead, which
             // prices every leaf output against every recipient inside ONE verdict. Warmed first,
             // those leaf verdicts are already in the shared store, one card per frame.
             foreach (GenerationStep source in sources.OrderBy(s =>
-                s.CardDef?.equipment?.statChanges?.Any(c => c.stat == EquipmentStat.Fate) == true))
+                s.CardDef?.equipment?.statChanges?.Any(c => c.stat == EquipmentStat.Luck) == true))
             {
                 if (!source.ProducesEquipment || source.CardDef?.equipment == null
                     || !warmed.Add(source.CardDef))
@@ -1309,23 +1309,23 @@ namespace Game.Ai.V2
 
         // Operator forecast reuse inside the current verdict store (see VerdictStore.OperatorForecasts).
         internal static bool TryGetOperatorForecast(WorldSnapshot snap, CapabilityInventory inv,
-            UnitData hero, int fateBefore, int fateAfter, int? projectedFateMax,
+            UnitData hero, int luckBefore, int luckAfter, int? projectedLuckMax,
             out IReadOnlyList<(float Utility, float CostIfSuccess, float PBefore, float PAfter)> outputs)
         {
             outputs = null;
             var store = RecipientEvaluationMemo.CurrentStore;
             return store != null && hero != null
-                && store.OperatorForecasts.TryGetValue((snap, inv, hero, fateBefore, fateAfter, projectedFateMax),
+                && store.OperatorForecasts.TryGetValue((snap, inv, hero, luckBefore, luckAfter, projectedLuckMax),
                     out outputs);
         }
 
         internal static void StoreOperatorForecast(WorldSnapshot snap, CapabilityInventory inv,
-            UnitData hero, int fateBefore, int fateAfter, int? projectedFateMax,
+            UnitData hero, int luckBefore, int luckAfter, int? projectedLuckMax,
             IReadOnlyList<(float Utility, float CostIfSuccess, float PBefore, float PAfter)> outputs)
         {
             var store = RecipientEvaluationMemo.CurrentStore;
             if (store != null && hero != null)
-                store.OperatorForecasts[(snap, inv, hero, fateBefore, fateAfter, projectedFateMax)] = outputs;
+                store.OperatorForecasts[(snap, inv, hero, luckBefore, luckAfter, projectedLuckMax)] = outputs;
         }
 
         internal static bool TryGetAviationOutput(WorldSnapshot snap, GenerationStep source, out float value)
@@ -1349,7 +1349,7 @@ namespace Game.Ai.V2
             // Pending-hand coverage depends only on the recipient and the slot being produced
             // (snapshot, inventory and hand are fixed for one Enumerate); negatives are cached too.
             private readonly Dictionary<(object, object), bool> _pending;
-            // Nested operator (Fate) look-ahead verdicts of a HERO unit: computed with recursive
+            // Nested operator (Luck) look-ahead verdicts of a HERO unit: computed with recursive
             // genomes suppressed, so they never mix with the ordinary ones. Every other recipient
             // reads no forecast state (OperatorOutputForecast needs a hero unit, and the snapshot
             // hand is the same live AiHandData list), so its verdict is shared by both modes.
@@ -1372,7 +1372,7 @@ namespace Game.Ai.V2
                 internal readonly Dictionary<(CardDefinition, object, bool), RecipientVerdict> ForecastVerdicts = new();
                 internal readonly Dictionary<(object, object), bool> ForecastPending = new();
                 // A hero's operator output forecast (EquipmentUpgradeValuation.OperatorOutputForecast)
-                // for one Fate change, and an aviation output's value per generation source: both
+                // for one Luck change, and an aviation output's value per generation source: both
                 // read only what the key pins (OperatorForecastFacts, recipients, live, Facts), and
                 // many equipment verdicts of one store ask the same ones (2026-11-15 late game:
                 // 704 forecasts of ~10 ms in one turn). The snapshot and inventory instances are
@@ -1494,7 +1494,7 @@ namespace Game.Ai.V2
             RecipientVerdict? lastNoNeed = null;
             float powerUnit = AiConfigV2.combatPowerPerBodyEstimate;
             // Memoised only for the standard (no explicit attachment card) call.
-            // Nested Fate look-ahead suppresses recursive genomes: its verdicts live in the
+            // Nested Luck look-ahead suppresses recursive genomes: its verdicts live in the
             // memo's separate forecast dictionaries, never in the ordinary recipient cache.
             bool memoised = attachmentCard == null && !ignoreApForMeasurement;
 

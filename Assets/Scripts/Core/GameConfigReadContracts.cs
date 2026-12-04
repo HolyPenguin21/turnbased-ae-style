@@ -30,7 +30,7 @@ namespace Game.Core
     {
         int ResourceSiteStructurePoints { get; }
         int ResourceSiteDefense { get; }
-        int ResourceSiteFate { get; }
+        int ResourceSiteLuck { get; }
     }
 
     public interface ICitadelPlacementRules

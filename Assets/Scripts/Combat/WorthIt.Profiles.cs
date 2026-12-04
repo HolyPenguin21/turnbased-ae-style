@@ -15,47 +15,47 @@ namespace Game.Combat
     {
         // A side's battle commander (ArmyData.Commander — the army's first hero). Heroes never
         // fight, but the commander's Initiative is added to every combatant of its side
-        // (BattleTurnOrder) and its Fate buys rerolls in every exchange (BattleAttackPopupUI's
-        // duel). Live reads retain current Fate: a preceding standalone air strike can spend it.
-        // Completed ground encounters replenish Fate; card-only projections start full.
+        // (BattleTurnOrder) and its Luck buys rerolls in every exchange (BattleAttackPopupUI's
+        // duel). Live reads retain current Luck: a preceding standalone air strike can spend it.
+        // Completed ground encounters replenish Luck; card-only projections start full.
         public readonly struct SideCommander : System.IEquatable<SideCommander>
         {
         // Exact detached save reconstruction; no planning, registration or normalization.
-        internal SideCommander(bool __matchSave, bool __Present, int __Initiative, int __Fate, global::System.Collections.Generic.IReadOnlyList<global::Game.Combat.WorthIt.DefenderProfile> __SupportHeroes)
+        internal SideCommander(bool __matchSave, bool __Present, int __Initiative, int __LuckCurrent, global::System.Collections.Generic.IReadOnlyList<global::Game.Combat.WorthIt.DefenderProfile> __SupportHeroes)
         {
             Present = __Present;
             Initiative = __Initiative;
-            Fate = __Fate;
+            LuckCurrent = __LuckCurrent;
             SupportHeroes = __SupportHeroes;
         }
 
             public readonly bool Present;
             public readonly int Initiative;
-            public readonly int Fate;
+            public readonly int LuckCurrent;
             // Body-only army snapshots still need the heroes whose passive battle skills act —
             // Heal (a wounded Bio ally) and Drill (an ally's Attack) — including secondary heroes.
             // Their HP/tags/abilities are frozen knowledge, not live reads.
             public readonly IReadOnlyList<DefenderProfile> SupportHeroes;
 
-            public SideCommander(int initiative, int fate, IReadOnlyList<DefenderProfile> supportHeroes = null)
+            public SideCommander(int initiative, int luck, IReadOnlyList<DefenderProfile> supportHeroes = null)
             {
                 Present = true;
                 Initiative = initiative;
-                Fate = Mathf.Max(0, fate);
+                LuckCurrent = Mathf.Max(0, luck);
                 SupportHeroes = supportHeroes;
             }
 
             public static SideCommander Of(UnitData hero) =>
-                hero == null ? default : new SideCommander(hero.Initiative, hero.Fate,
+                hero == null ? default : new SideCommander(hero.Initiative, hero.LuckCurrent,
                     hero.HitPointsCurrent > 0 && !hero.IsPrisoner && IsSupportHero(hero.Abilities)
                     ? new[] { FromLiveUnit(hero) } : null);
             // A hero that is still a card (an event guard, a hero about to be played).
             public static SideCommander Of(CardDefinition hero) =>
-                hero == null ? default : new SideCommander(hero.initiative, hero.fate,
+                hero == null ? default : new SideCommander(hero.initiative, hero.luck,
                     IsSupportHero(hero.grantedAbilities)
-                    ? new[] { new DefenderProfile(hero.fate, false, hero.unitTypeTags, hero.attack,
+                    ? new[] { new DefenderProfile(hero.luck, false, hero.unitTypeTags, hero.attack,
                         hero.hitPoints, hero.initiative, hero.grantedAbilities, hero.hitPoints,
-                        isGroundCombatant: false, isHero: true, fateMax: hero.fate, range: hero.range) } : null);
+                        isGroundCombatant: false, isHero: true, luckMax: hero.luck, range: hero.range) } : null);
             public static SideCommander Of(IEnumerable<UnitData> members)
             {
                 var roster = members?.ToList();
@@ -63,7 +63,7 @@ namespace Game.Combat
                 if (commander == null) return default;
                 var support = roster.Where(u => u != null && u.IsHero && !u.IsPrisoner
                     && u.HitPointsCurrent > 0 && IsSupportHero(u.Abilities)).Select(FromLiveUnit).ToList();
-                return new SideCommander(commander.Initiative, commander.Fate, support.Count > 0 ? support : null);
+                return new SideCommander(commander.Initiative, commander.LuckCurrent, support.Count > 0 ? support : null);
             }
 
             // This commander leading a formation whose other heroes stay in it: their Heal/Drill
@@ -75,25 +75,25 @@ namespace Game.Combat
                     .Concat(otherHeroes.Where(p => p.IsHero && p.HitPoints > 0 && IsSupportHero(p.Abilities)))
                     .ToList();
                 return support.Count == (SupportHeroes?.Count ?? 0) ? this
-                    : new SideCommander(Initiative, Fate, support);
+                    : new SideCommander(Initiative, LuckCurrent, support);
             }
 
             public bool Equals(SideCommander other)
             {
-                if (Present != other.Present || Initiative != other.Initiative || Fate != other.Fate
+                if (Present != other.Present || Initiative != other.Initiative || LuckCurrent != other.LuckCurrent
                     || (SupportHeroes?.Count ?? 0) != (other.SupportHeroes?.Count ?? 0)) return false;
                 for (int i = 0; i < (SupportHeroes?.Count ?? 0); i++)
                 {
                     DefenderProfile a = SupportHeroes[i], b = other.SupportHeroes[i];
                     if (a.HitPoints != b.HitPoints || a.MaxHitPoints != b.MaxHitPoints
-                        || a.Defense != b.Defense || a.FateMax != b.FateMax || a.Initiative != b.Initiative
+                        || a.Defense != b.Defense || a.LuckMax != b.LuckMax || a.Initiative != b.Initiative
                         || a.CanDisruptBuilding != b.CanDisruptBuilding
                         || !a.Abilities.SequenceEqual(b.Abilities) || !a.TypeTags.SequenceEqual(b.TypeTags)) return false;
                 }
                 return true;
             }
             public override bool Equals(object obj) => obj is SideCommander other && Equals(other);
-            public override int GetHashCode() => unchecked((Present ? 1 : 0) * 397 ^ Initiative * 31 ^ Fate);
+            public override int GetHashCode() => unchecked((Present ? 1 : 0) * 397 ^ Initiative * 31 ^ LuckCurrent);
         }
 
         // Passive heroes (Heal, Drill, Disruption) stay in the simulated roster even though
@@ -185,7 +185,7 @@ namespace Game.Combat
         public readonly struct DefenderProfile : System.IEquatable<DefenderProfile>
         {
         // Exact detached save reconstruction; no planning, registration or normalization.
-        internal DefenderProfile(bool __matchSave, bool __SingleUseUnit, bool __CanDisruptBuilding, global::Game.Cards.EquipmentConsumption __Consumption, float __Defense, bool __HasCeramicArmor, global::System.Collections.Generic.IReadOnlyList<global::Game.Cards.UnitTypeTag> __TypeTags, float __Attack, float __HitPoints, float __MaxHitPoints, int __Initiative, global::System.Collections.Generic.IReadOnlyList<string> __Abilities, bool __IsGroundCombatant, bool __IsHero, int __FateMax, bool __IsSummoned, int __Range)
+        internal DefenderProfile(bool __matchSave, bool __SingleUseUnit, bool __CanDisruptBuilding, global::Game.Cards.EquipmentConsumption __Consumption, float __Defense, bool __HasCeramicArmor, global::System.Collections.Generic.IReadOnlyList<global::Game.Cards.UnitTypeTag> __TypeTags, float __Attack, float __HitPoints, float __MaxHitPoints, int __Initiative, global::System.Collections.Generic.IReadOnlyList<string> __Abilities, bool __IsGroundCombatant, bool __IsHero, int __LuckMax, bool __IsSummoned, int __Range)
         {
             SingleUseUnit = __SingleUseUnit;
             CanDisruptBuilding = __CanDisruptBuilding;
@@ -200,7 +200,7 @@ namespace Game.Combat
             Abilities = __Abilities;
             IsGroundCombatant = __IsGroundCombatant;
             IsHero = __IsHero;
-            FateMax = __FateMax;
+            LuckMax = __LuckMax;
             IsSummoned = __IsSummoned;
             Range = __Range;
         }
@@ -228,7 +228,7 @@ namespace Game.Combat
             // default true. Every WorthIt estimator filters on it — see CombatantsOf.
             public readonly bool IsGroundCombatant;
             public readonly bool IsHero;
-            public readonly int FateMax;
+            public readonly int LuckMax;
             public readonly bool IsSummoned;
             // Attack range in hexes when the producer knows it; -1 = unknown. The combat simulation never
             // reads it (WorthIt fights on a fixed geometry); equipment valuation reads it to tell whether the
@@ -238,7 +238,7 @@ namespace Game.Combat
             public DefenderProfile(float defense, bool hasCeramicArmor, IReadOnlyList<UnitTypeTag> typeTags = null,
                 float attack = 0f, float hitPoints = 0f, int initiative = 0,
                 IReadOnlyList<string> abilities = null, float maxHitPoints = 0f,
-                bool isGroundCombatant = true, bool isHero = false, int fateMax = 0, bool isSummoned = false,
+                bool isGroundCombatant = true, bool isHero = false, int luckMax = 0, bool isSummoned = false,
                 int range = -1, EquipmentConsumption consumption = null, bool singleUseUnit = false,
                 bool canDisruptBuilding = true)
             {
@@ -249,8 +249,8 @@ namespace Game.Combat
                 IsGroundCombatant = isGroundCombatant;
                 IsSummoned = isSummoned;
                 IsHero = isHero;
-                FateMax = Mathf.Max(0, fateMax);
-                Defense = isHero ? Mathf.Max(0, fateMax) : defense;
+                LuckMax = Mathf.Max(0, luckMax);
+                Defense = isHero ? Mathf.Max(0, luckMax) : defense;
                 HasCeramicArmor = hasCeramicArmor;
                 // Profiles cross observation and estimate-cache boundaries. Own the nested lists
                 // so a readonly profile cannot retain mutable live/caller state.
@@ -279,8 +279,8 @@ namespace Game.Combat
                 IsGroundCombatant = p.IsGroundCombatant;
                 IsSummoned = p.IsSummoned;
                 IsHero = p.IsHero;
-                FateMax = p.FateMax;
-                Defense = p.IsHero ? p.FateMax : defense;
+                LuckMax = p.LuckMax;
+                Defense = p.IsHero ? p.LuckMax : defense;
                 HasCeramicArmor = p.HasCeramicArmor;
                 TypeTags = p.TypeTags ?? System.Array.AsReadOnly(System.Array.Empty<UnitTypeTag>());
                 Attack = attack;
@@ -299,7 +299,7 @@ namespace Game.Combat
                 && HitPoints.Equals(other.HitPoints) && MaxHitPoints.Equals(other.MaxHitPoints)
                 && Initiative == other.Initiative && Equals(Abilities, other.Abilities)
                 && IsGroundCombatant == other.IsGroundCombatant && IsHero == other.IsHero
-                && FateMax == other.FateMax && IsSummoned == other.IsSummoned && Range == other.Range
+                && LuckMax == other.LuckMax && IsSummoned == other.IsSummoned && Range == other.Range
                 && Consumption?.Key == other.Consumption?.Key && SingleUseUnit == other.SingleUseUnit
                 && CanDisruptBuilding == other.CanDisruptBuilding;
 
@@ -312,7 +312,7 @@ namespace Game.Combat
                 && Attack.Equals(o.Attack) && HitPoints.Equals(o.HitPoints)
                 && MaxHitPoints.Equals(o.MaxHitPoints) && Initiative == o.Initiative
                 && IsGroundCombatant == o.IsGroundCombatant && IsHero == o.IsHero
-                && FateMax == o.FateMax && IsSummoned == o.IsSummoned && Range == o.Range
+                && LuckMax == o.LuckMax && IsSummoned == o.IsSummoned && Range == o.Range
                 && Consumption?.Key == o.Consumption?.Key && SingleUseUnit == o.SingleUseUnit
                 && CanDisruptBuilding == o.CanDisruptBuilding
                 && (TypeTags ?? System.Array.Empty<UnitTypeTag>())
@@ -332,7 +332,7 @@ namespace Game.Combat
             public override bool Equals(object obj) => obj is DefenderProfile other && Equals(other);
 
             public override int GetHashCode() =>
-                (Defense, Attack, HitPoints, Initiative, Range, FateMax).GetHashCode();
+                (Defense, Attack, HitPoints, Initiative, Range, LuckMax).GetHashCode();
         }
     }
 }

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Game.Combat
 {
     // A plain-text trace of every AI decision/action made during a Tactical Battle Module fight
-    // (arrangement, retreat assessment, per-unit move/attack choice, tokens rolls, Fate-spend
+    // (arrangement, retreat assessment, per-unit move/attack choice, tokens rolls, Luck-spend
     // decisions) — the battle-side twin of Game.Ai.AiDebugLog (see that file's own comment for
     // the full reasoning: separate from Unity's own Console so the project owner can review a
     // fight after the fact without keeping Play Mode running). Deliberately its own file/class

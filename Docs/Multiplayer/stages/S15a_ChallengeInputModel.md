@@ -2,7 +2,7 @@
 
 | Поле | Значение |
 |---|---|
-| Цель | каждое действие в испытании (бросок, тактика, судьба, конец хода судьбы, принятие) — объект `ChallengeInput`, исполняемый одним методом `BattleChallengeSession.Execute`; детерминизм по seed доказан тестом |
+| Цель | каждое действие в испытании (бросок, тактика, начало хода решения, трата удачи, конец хода решения, принятие) — объект `ChallengeInput`, исполняемый одним методом `BattleChallengeSession.Execute`; детерминизм по seed доказан тестом |
 | Зависит от | S11a |
 | Масштаб | изменение архитектуры (рефактор, поведение то же) |
 | Объём | ~2 новых файла, ~5 изменённых, ~400 строк + тесты |
@@ -11,9 +11,9 @@
 ## 1. Прочитать перед началом
 | Файл | Что |
 |---|---|
-| `Combat/BattleChallengeSession.cs` | конструктор (`Func<int,bool[]> rollTokens`), `Roll`, `ResolveAiDecisions`, `TryPlayTactic`, `TrySpend`, `TryNextFateTurn`, `ReportFateTurn`, `TryAccept`, `ChooseAiTactic`, `ShouldAiSpend` |
+| `Combat/BattleChallengeSession.cs` | конструктор (`Func<int,bool[]> rollTokens`), `Roll`, `ResolveAiDecisions`, `TryPlayTactic`, `TrySpend`, `TryBeginDecisionTurn`, `EndDecisionTurn`, `TryAccept`, `ChooseAiTactic`, `ShouldAiSpend`; флаг `_turnChangedResult` (сессия сама отмечает, что переброс или принятая тактика изменили результат хода) |
 | `Combat/ChallengeResolver.cs` | `RollTokens` (`UnityEngine.Random.value`) |
-| `UI/BattleScreen/BattleAttackPopupUI.Duel.cs` | вызовы `_challengeSession`: `Roll`, `TrySpend` ×3, `CanSpend`, `TryPlayTactic`, `TryNextFateTurn`, `ReportFateTurn`, `TryAccept`, `ShouldAiSpend`, `ChooseAiTactic` |
+| `UI/BattleScreen/BattleAttackPopupUI.Duel.cs` | вызовы `_challengeSession`: `Roll`, `TrySpend` ×3, `CanSpend`, `TryPlayTactic`, `TryBeginDecisionTurn`, `EndDecisionTurn`, `TryAccept`, `ShouldAiSpend`, `ChooseAiTactic` |
 | `UI/BattleScreen/BattleAttackPopupUI.Tactics.cs` | `TryPlayTactic`, `TacticUnavailableReason`, `HasTactic` |
 | `UI/BattleScreen/BattleAttackPopupUI.ResearchProduction.cs` | `session.Roll`, `TrySpendWithModifiers` (испытание производства — свой ход, без удалённой стороны) |
 | `Aviation/AviationCombatHeadlessAdapter.cs` | `ResolveAiDecisions` без попапа |
@@ -38,14 +38,14 @@
 ```csharp
 namespace Game.Combat
 {
-    public enum ChallengeInputKind : byte { Roll, PlayTactic, SpendFate, EndFateTurn, Accept }
+    public enum ChallengeInputKind : byte { Roll, PlayTactic, BeginDecisionTurn, SpendLuck, EndDecisionTurn, Accept }
     public readonly struct ChallengeInput
     {
-        public readonly ChallengeInputKind Kind; public readonly bool DefenderSide; public readonly long CardRuntimeId; public readonly bool Spent;
-        public ChallengeInput(ChallengeInputKind kind, bool defenderSide = false, long cardRuntimeId = 0, bool spent = false);
+        public readonly ChallengeInputKind Kind; public readonly bool DefenderSide; public readonly long CardRuntimeId;
+        public ChallengeInput(ChallengeInputKind kind, bool defenderSide = false, long cardRuntimeId = 0);
     }
     public readonly struct ChallengeInputResult
-    { public readonly bool Accepted; public readonly string Reason; public readonly int RerolledIndex; public readonly bool RerolledHit; }
+    { public readonly bool Accepted; public readonly string Reason; public readonly int RerolledIndex; public readonly bool RerolledHit; public readonly bool DefenderTurn; }
 
     public sealed class SeededTokenRoller
     {
@@ -58,7 +58,8 @@ namespace Game.Combat
         public ChallengeInputResult Execute(ChallengeInput input);        // единственная точка изменения сессии извне
         public event System.Action<ChallengeInput, ChallengeInputResult> InputExecuted;
         public ulong Digest();                                            // FNV-1a по состоянию (шаг 3)
-        public bool TryNextFateTurn(out bool defenderTurn);               // остаётся запросом (не меняет состояние вне протокола) — см. шаг 2
+        // TryBeginDecisionTurn(out bool defenderTurn) меняет состояние (_decisionOrder, сброс _turnChangedResult),
+        // поэтому извне вызывается только через Execute(BeginDecisionTurn) — см. шаг 2
     }
 }
 ```
@@ -79,9 +80,11 @@ namespace Game.Combat
                result = card != null && TryPlayTactic(input.DefenderSide, card, out string reason) ? Ok() : Fail(reason ?? "No such tactic");
                break;
            }
-           case ChallengeInputKind.SpendFate:
+           case ChallengeInputKind.BeginDecisionTurn:
+               result = TryBeginDecisionTurn(out bool defenderTurn) ? OkTurn(defenderTurn) : Fail("No decision turn"); break;
+           case ChallengeInputKind.SpendLuck:
                result = TrySpend(input.DefenderSide, out int idx, out bool hit) ? Ok(idx, hit) : Fail("Cannot spend"); break;
-           case ChallengeInputKind.EndFateTurn: ReportFateTurn(input.Spent); result = Ok(); break;
+           case ChallengeInputKind.EndDecisionTurn: EndDecisionTurn(); result = Ok(); break;
            case ChallengeInputKind.Accept: result = TryAccept(out _) ? Ok() : Fail("Cannot accept"); break;
            default: result = Fail("Unknown input"); break;
        }
@@ -89,24 +92,25 @@ namespace Game.Combat
        return result;
    }
    ```
-   `TryNextFateTurn` вызывается обеими сторонами одинаково (детерминированная очередь), но если он меняет внутреннее
-   состояние (`_fateOrder`) — тогда это часть протокола: проверить чтением; если меняет — добавить вид `ChallengeInputKind.NextFateTurn`
-   и исполнять через `Execute`.
-3. **`Digest`** — FNV-1a 64 по: `AttackerTokens`, `DefenderTokens`, `AttackerFateRemaining`, `DefenderFateRemaining`,
-   `AttackerModifier`, `DefenderModifier`, флаги тактик (`_attackerTacticUsed`, `_defenderTacticUsed`), `_rolled`, `_accepted`, `_cancelled`.
+   Открытие хода меняет состояние сессии: `TryBeginDecisionTurn` продвигает `_decisionOrder` (`ChallengeDecisionOrder`)
+   и сбрасывает `_turnChangedResult`, поэтому это отдельный вид ввода `BeginDecisionTurn`, исполняемый через `Execute`.
+   Повторный вызов при уже открытом ходе возвращает ту же сторону, после завершения очереди — `false` (поведение сессии).
+   `EndDecisionTurn` не принимает флаг расхода извне: сессия сама знает, изменил ли ход результат (переброс или принятая тактика).
+3. **`Digest`** — FNV-1a 64 по: `AttackerTokens`, `DefenderTokens`, `AttackerLuckRemaining`, `DefenderLuckRemaining`,
+   `AttackerModifier`, `DefenderModifier`, флаги тактик (`_attackerTacticUsed`, `_defenderTacticUsed`), `_rolled`, `_accepted`, `_cancelled`, состояние `_decisionOrder` и `_turnChangedResult`.
 4. **`ResolveAiDecisions`** переписать на `Execute` (тот же порядок вызовов):
    ```csharp
-   while (TryNextFateTurn(out bool defenderTurn))
+   while (Execute(new ChallengeInput(ChallengeInputKind.BeginDecisionTurn)) is var turn && turn.Accepted)
    {
-       bool spent = false;
-       while (ShouldAiSpend(defenderTurn) && Execute(new ChallengeInput(ChallengeInputKind.SpendFate, defenderTurn)) is var r && r.Accepted)
-       { spent = true; if (!defenderTurn && !r.RerolledHit) break; }
+       bool defenderTurn = turn.DefenderTurn;
+       while (ShouldAiSpend(defenderTurn) && Execute(new ChallengeInput(ChallengeInputKind.SpendLuck, defenderTurn)) is var r && r.Accepted)
+       { if (!defenderTurn && !r.RerolledHit) break; }
        var tactic = ChooseAiTactic(defenderTurn, interceptor);
-       if (tactic != null && Execute(new ChallengeInput(ChallengeInputKind.PlayTactic, defenderTurn, tactic.RuntimeId)).Accepted) spent = true;
-       Execute(new ChallengeInput(ChallengeInputKind.EndFateTurn, defenderTurn, spent: spent));
+       if (tactic != null) Execute(new ChallengeInput(ChallengeInputKind.PlayTactic, defenderTurn, tactic.RuntimeId));
+       Execute(new ChallengeInput(ChallengeInputKind.EndDecisionTurn, defenderTurn));
    }
    ```
-5. **Попап:** в `BattleAttackPopupUI.Duel.cs` и `.Tactics.cs` каждый вызов `_challengeSession.Roll/TrySpend/TryPlayTactic/ReportFateTurn/TryAccept`
+5. **Попап:** в `BattleAttackPopupUI.Duel.cs` и `.Tactics.cs` каждый вызов `_challengeSession.Roll/TryBeginDecisionTurn/TrySpend/TryPlayTactic/EndDecisionTurn/TryAccept`
    заменить на `Execute(new ChallengeInput(...))` с тем же смыслом (результаты — из `ChallengeInputResult`). Запросы
    (`CanSpend`, `HasTactic`, `TacticUnavailableReason`, `ShouldAiSpend`, `ChooseAiTactic`, `ToRollResult`, `Resolve*Outcome`) — без изменений.
 
@@ -115,7 +119,7 @@ namespace Game.Combat
 |---|---|
 | `ChallengeInputReplayTests.SameSeedSameDigests` | сессия A (`SeededTokenRoller(42)`), AI решает обе стороны, вводы записываются через `InputExecuted`; сессия B с тем же seed и той же фикстурой → проиграть записанные вводы → `Digest` после каждого шага и итог (`ToRollResult`) равны |
 | `…DifferentSeedDiffers` | seed 43 → хотя бы один digest отличается |
-| `ChallengeExecuteParityTests` | существующие `TacticChallenge*`, `FateDuel*`, `BattleFastResolve*`, `Aviation*` — зелёные |
+| `ChallengeExecuteParityTests` | существующие `TacticChallenge*`, `FateDuel*` (тестовые имена сохранены с прежним термином), `BattleFastResolve*`, `Aviation*` — зелёные |
 
 Фикстура юнитов — по образцу `Combat/BattleCommandOwnershipTests.Create` (юниты с `Owner`, без сцены).
 
@@ -123,11 +127,11 @@ namespace Game.Combat
 Поведение испытаний то же; поток вводов воспроизводим по seed.
 
 ## 7. Критерии приёмки
-- [ ] Вне `BattleChallengeSession` нет вызовов `Roll/TrySpend/TryPlayTactic/ReportFateTurn/TryAccept` (поиск в `UI/BattleScreen/`, `Aviation/`), кроме испытания производства, если оно не переводилось.
+- [ ] Вне `BattleChallengeSession` нет вызовов `Roll/TryBeginDecisionTurn/TrySpend/TryPlayTactic/EndDecisionTurn/TryAccept` (поиск в `UI/BattleScreen/`, `Aviation/`), кроме испытания производства, если оно не переводилось.
 - [ ] Тесты §5 зелёные.
 
 ## 8. Ручная проверка (владелец)
-Офлайн: дуэль героев с тактикой и судьбой, авиаудар с испытанием — как раньше.
+Офлайн: дуэль героев с тактикой и удачей (Luck), авиаудар с испытанием — как раньше.
 
 ## 9. Стоп-условия
 Сессия использует случайность не через `rollTokens` → стоп с описанием.

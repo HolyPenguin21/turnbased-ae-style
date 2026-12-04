@@ -40,7 +40,7 @@ namespace Game.EditorTests
         [Test]
         public void EquipmentCreationStageNeedsOnlyChallengeApToday()
         {
-            var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 4);
+            var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 4);
             output.apCost = 1; output.activationApCost = 3;
             var generation = new GenerationStep { CardDef = output, ProducesEquipment = true, CardKey = "stage" };
             var opportunity = new DevelopmentOpportunity
@@ -57,7 +57,7 @@ namespace Game.EditorTests
         {
             var hand = new AiHandData(null, default, 0);
             var host = new CardData(AttachmentSlotTests.Host(hero: true)); hand.AddCard(host);
-            var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 4);
+            var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 4);
             hand.AddCard(ResearchProductionSystem.MintCard(output));
             var opportunities = DevelopmentOpportunityEvaluator.EquipmentOpportunities(
                 ResearchProductionMode.Production, default, output, 1f, null, null,
@@ -72,7 +72,7 @@ namespace Game.EditorTests
             hand.SetCurrentTurn(5);
             var host = new CardData(AttachmentSlotTests.Host(hero: true)); hand.AddCard(host);
             string before = DevelopmentAdmission.RecipientFacts(null, hand);
-            var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 4);
+            var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 4);
             output.activationApCost = 2; output.resourceCost = new ResourceCost { energy = 99 };
             var pending = ResearchProductionSystem.MintCard(output); hand.AddCard(pending);
             Assert.That(DevelopmentAdmission.RecipientFacts(null, hand), Is.Not.EqualTo(before));
@@ -84,7 +84,7 @@ namespace Game.EditorTests
             Assert.That(DevelopmentAdmission.RecipientFacts(null, hand), Is.EqualTo(before));
         }
 
-        [TestCase(AttachmentSlot.Mutator, EquipmentStat.Fate)]
+        [TestCase(AttachmentSlot.Mutator, EquipmentStat.Luck)]
         [TestCase(AttachmentSlot.Equipment, EquipmentStat.Attack)]
         public void PendingWrongSlotOrUselessEquipmentDoesNotBlockUsefulProduction(
             AttachmentSlot pendingSlot, EquipmentStat pendingStat)
@@ -93,7 +93,7 @@ namespace Game.EditorTests
             hand.AddCard(new CardData(AttachmentSlotTests.Host(hero: true)));
             hand.AddCard(ResearchProductionSystem.MintCard(
                 AttachmentSlotTests.Attachment(pendingSlot, pendingStat, 4)));
-            var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 4);
+            var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 4);
             var opportunities = DevelopmentOpportunityEvaluator.EquipmentOpportunities(
                 ResearchProductionMode.Production, default, output, 1f, null, null,
                 new CapabilityInventory(), new PlayerSetupData(), null, hand, out _, futureAttachment: true);
@@ -109,7 +109,7 @@ namespace Game.EditorTests
             {
                 var root = obj.AddComponent<PlayerRoot>(); root.ActionPoints = 3;
                 var ctx = new AiTurnContext { TurnNumber = 5 };
-                var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 4);
+                var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 4);
                 output.apCost = 1; output.activationApCost = 5;
                 var generation = new GenerationStep { CardDef = output, ProducesEquipment = true };
                 // An upgrade plan exists only for a concrete recipient.
@@ -150,7 +150,7 @@ namespace Game.EditorTests
                 var player = new PlayerSetupData(); var ctx = new AiTurnContext { TurnNumber = 5 };
                 var hand = new AiHandData(null, default, 0); hand.SetCurrentTurn(5);
                 var original = new CardData(AttachmentSlotTests.Host(hero: true)); hand.AddCard(original);
-                var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 4);
+                var output = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 4);
                 output.activationApCost = 1; output.resourceCost = new ResourceCost { energy = 99999 };
                 var pending = ResearchProductionSystem.MintCard(output); hand.AddCard(pending);
                 DevelopmentOutcomeTelemetry.RecordUpgrade(player, 5, true, true);
@@ -245,7 +245,7 @@ namespace Game.EditorTests
             var hand = new AiHandData(null, default, 0);
             var host = new CardData(AttachmentSlotTests.Host(hero: true));
             hand.AddCard(host);
-            var output = AttachmentSlotTests.Attachment(slot, EquipmentStat.Fate, 4);
+            var output = AttachmentSlotTests.Attachment(slot, EquipmentStat.Luck, 4);
             output.activationApCost = 1;
             var opportunities = DevelopmentOpportunityEvaluator.EquipmentOpportunities(
                 ResearchProductionMode.Production, default, output, 1f, null, null,
@@ -270,7 +270,7 @@ namespace Game.EditorTests
                 var hosts = Enumerable.Range(0, 4)
                     .Select(_ => new CardData(AttachmentSlotTests.Host(hero: true))).ToArray();
                 foreach (var host in hosts) hand.AddCard(host);
-                var attachment = AttachmentSlotTests.Attachment(slot, EquipmentStat.Fate, 1);
+                var attachment = AttachmentSlotTests.Attachment(slot, EquipmentStat.Luck, 1);
                 attachment.apCost = 1; attachment.activationApCost = 1;
                 var generation = new GenerationStep
                 {
@@ -325,7 +325,7 @@ namespace Game.EditorTests
                 var player = new PlayerSetupData();
                 var hand = new AiHandData(null, default, 0);
                 var host = new CardData(AttachmentSlotTests.Host(hero: true)); hand.AddCard(host);
-                var output = AttachmentSlotTests.Attachment(slot, EquipmentStat.Fate,
+                var output = AttachmentSlotTests.Attachment(slot, EquipmentStat.Luck,
                     slot == AttachmentSlot.Mutator ? 8 : 2, replace: slot == AttachmentSlot.Mutator);
                 output.activationApCost = 1;
                 List<DevelopmentOpportunity> Enumerate() => DevelopmentOpportunityEvaluator.EquipmentOpportunities(
@@ -334,7 +334,7 @@ namespace Game.EditorTests
                 var before = Enumerate().Single();
                 var otherSlot = slot == AttachmentSlot.Equipment ? AttachmentSlot.Mutator : AttachmentSlot.Equipment;
                 var other = ResearchProductionSystem.MintCard(
-                    AttachmentSlotTests.Attachment(otherSlot, EquipmentStat.Fate,
+                    AttachmentSlotTests.Attachment(otherSlot, EquipmentStat.Luck,
                         otherSlot == AttachmentSlot.Mutator ? 8 : 2, replace: otherSlot == AttachmentSlot.Mutator));
                 Assert.That(EquipmentSystem.TryAttach(other, host, root, out _), Is.True);
                 var after = Enumerate();
@@ -370,7 +370,7 @@ namespace Game.EditorTests
         [Test]
         public void PortfolioUsesARecipientFallbackInsteadOfDiscardingAnUpgrade()
         {
-            var attachment = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 1);
+            var attachment = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 1);
             attachment.apCost = 1; attachment.activationApCost = 1;
             var definition = AttachmentSlotTests.Host(hero: true);
             var first = new CardData(definition); var second = new CardData(definition);
@@ -442,7 +442,7 @@ namespace Game.EditorTests
         public void SameNamedPhysicalRecipientsHaveDistinctStablePlanKeys()
         {
             var host = AttachmentSlotTests.Host(hero: true);
-            var attachment = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 1);
+            var attachment = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 1);
             var g = new GenerationStep { CardDef = attachment, ProducesEquipment = true, CardKey = "source" };
             DevelopmentOpportunity Op(CardData card) => new DevelopmentOpportunity
             {
@@ -622,13 +622,13 @@ namespace Game.EditorTests
                 var hosts = new[] { new CardData(AttachmentSlotTests.Host(hero: true)),
                     new CardData(AttachmentSlotTests.Host(hero: true)) };
                 foreach (var host in hosts) hand.AddCard(host);
-                var equipment = new CardData(AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 2));
+                var equipment = new CardData(AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 2));
                 if (recceEquipment)
                 {
                     equipment.Definition.grantedAbilities = new List<string> { "r2s5" };
                     equipment.Definition.equipment.addAbilities = new List<string> { "r2s5" };
                 }
-                var mutator = new CardData(AttachmentSlotTests.Attachment(AttachmentSlot.Mutator, EquipmentStat.Fate, 8, replace: true));
+                var mutator = new CardData(AttachmentSlotTests.Attachment(AttachmentSlot.Mutator, EquipmentStat.Luck, 8, replace: true));
                 hand.AddCard(equipment); hand.AddCard(mutator);
                 var snap = new WorldSnapshot { Observer = player, Self = new SelfSnapshot { Hand = hand.Hand } };
                 var before = NonCombatCardPlayer.EnumeratePlays(snap, player, root, hand, ctx, new List<string>())
@@ -661,7 +661,7 @@ namespace Game.EditorTests
                 var player = new PlayerSetupData(); var ctx = new AiTurnContext();
                 var hand = new AiHandData(null, default, 0);
                 var host = new CardData(AttachmentSlotTests.Host(hero: true));
-                var def = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Fate, 2);
+                var def = AttachmentSlotTests.Attachment(AttachmentSlot.Equipment, EquipmentStat.Luck, 2);
                 // The ordinary card is cheaper than its activation preview. The produced
                 // card has already paid its unaffordable creation resources and plays at 1 AP.
                 def.apCost = produced ? 7 : 1;

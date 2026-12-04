@@ -21,7 +21,7 @@ public sealed class CampaignSystemTests
     private CampaignController Controller(CampaignState s) => new CampaignController(s, new CampaignStore(directory));
     private static CampaignDeck Deck(int attack = 3, int command = 5)
     {
-        var hero = new CardDefinition { authoredKey = "hero", cardType = CardType.Hero, commandRating = command, fate = 3, initiative = 3 };
+        var hero = new CardDefinition { authoredKey = "hero", cardType = CardType.Hero, commandRating = command, luck = 3, initiative = 3 };
         var unit = new CardDefinition { authoredKey = "unit", cardType = CardType.Unit, attack = attack, defenseRating = 3, hitPoints = 3, range = 2 };
         return new CampaignDeck("test", new[] { hero, unit, unit, unit, unit });
     }

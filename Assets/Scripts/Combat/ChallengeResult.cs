@@ -24,8 +24,8 @@ namespace Game.Combat
             DefenderModifier = defenderModifier;
         }
 
-        public int AttackerSuccesses => System.Math.Max(0, CountHits(AttackerTokens) + AttackerModifier);
-        public int DefenderSuccesses => System.Math.Max(0, CountHits(DefenderTokens) + DefenderModifier);
+        public int AttackerSuccesses => System.Math.Max(0, ChallengeResolver.CountHits(AttackerTokens) + AttackerModifier);
+        public int DefenderSuccesses => System.Math.Max(0, ChallengeResolver.CountHits(DefenderTokens) + DefenderModifier);
 
         // The manual: "the number of success rolls for the defender is subtracted from the
         // number of success rolls for the attacker and the damage if any is the difference
@@ -39,12 +39,12 @@ namespace Game.Combat
         // either side's ability to modify, and neither bonus-damage ability turns a miss into a
         // hit on its own.
         // Shared by BattleAttackPopupUI.ResolveDamage (the actual hit), BattleTargetSelector.
-        // TryScoreTarget (the AI's target-pick prediction of that same hit) and FateDuelAi (the
-        // AI's Fate-spend prediction) so none of them can ever disagree — see the bug this fixed:
-        // Fate-spend logic used to compare fateAvailable against this raw Damage value directly,
+        // TryScoreTarget (the AI's target-pick prediction of that same hit) and AiLuckSpendPolicy (the
+        // AI's Luck-spend prediction) so none of them can ever disagree — see the bug this fixed:
+        // Luck-spend logic used to compare luckAvailable against this raw Damage value directly,
         // so a defender's own CeramicArmor (which would've reduced a real hit to 0 for free) or an
         // attacker's Hyperkinetic (which could push a real hit's true size past what the raw tokens
-        // alone showed) never factored into whether spending Fate was actually worth it.
+        // alone showed) never factored into whether spending Luck was actually worth it.
         public static int ApplyAbilityModifiers(int rawDamage, UnitData attacker, UnitData defender, AbilityMagnitudes magnitudes)
             => ApplyAbilityModifiers(rawDamage, attacker, defender, magnitudes, out _);
 
@@ -106,7 +106,7 @@ namespace Game.Combat
         public static int ApplyAbilityModifiers(int rawDamage, in ModifierProfile profile, AbilityMagnitudes magnitudes)
             => ApplyAbilityModifiersCore(rawDamage, profile, magnitudes, null);
 
-        // `appliedAbilities` null: the caller only wants the number (Monte Carlo, Fate-spend
+        // `appliedAbilities` null: the caller only wants the number (Monte Carlo, Luck-spend
         // prediction) — no list is allocated on that hot path.
         private static int ApplyAbilityModifiersCore(int rawDamage, IEnumerable<string> attackerAbilities,
             IReadOnlyCollection<UnitTypeTag> defenderTypeTags, IEnumerable<string> defenderAbilities,
@@ -202,14 +202,6 @@ namespace Game.Combat
                 if (tag == wanted)
                     return true;
             return false;
-        }
-
-        private static int CountHits(bool[] tokens)
-        {
-            int hits = 0;
-            foreach (bool hit in tokens)
-                if (hit) hits++;
-            return hits;
         }
     }
 }

@@ -73,7 +73,7 @@
 |---|---|---|
 | 05.01 Запуск и контекст боя | `BattleInitiator`, `BattleEncounterCoordinator`, `BattleEncounterContext`, `DelayedBattleRegistry` | Участники, причина боя, доступность целей, запуск и отмена, отложенные столкновения и ровно одна финализация результата. |
 | 05.02 Наземные правила и симуляция | `BattleEngine`, `BattleRules`, `BattleSimulationKernel`, `BattleGrid`, `BattleTurnOrder`, `WorthIt` | Порядок действий, цели, эффекты, расчёт исхода и перенос результата на карту. Сверяем общие правила реального боя и оценок ИИ. |
-| 05.03 Испытания и тактические эффекты | `BattleChallengeSession`, `ChallengeResolver`, `FateDuelAi`, `TacticBattleContext`, `ExplosionAttack` | Решение, отмена и результат испытаний, тактические траты и эффекты. Проверяем возврат в карту и общий контракт с будущим сетевым вводом. |
+| 05.03 Испытания и тактические эффекты | `BattleChallengeSession`, `ChallengeResolver`, `AiLuckSpendPolicy`, `TacticBattleContext`, `ExplosionAttack` | Решение, отмена и результат испытаний, тактические траты и эффекты. Проверяем возврат в карту и общий контракт с будущим сетевым вводом. |
 | 05.04 Авиация и ПВО | `AviationActions`, `AviationRules`, `AviationCombatOperation`, `AviationTurnLifecycle`, `AntiAirRules`, `AntiAirState` | Вылет, базирование, авианосцы, реакция ПВО, возвращение и закрытие состояния после боя. Сверяем локальный и удалённый маршрут принятия решений. |
 
 ## 06. ИИ

@@ -69,12 +69,19 @@ namespace Game.Saves
                 .Append(Enum.GetUnderlyingType(type).Name);
             if (type.IsDefined(typeof(FlagsAttribute), false)) text.Append(":flags");
             var names = Enum.GetNames(type);
-            Array.Sort(names, StringComparer.Ordinal);
-            foreach (string name in names)
-                text.Append(';').Append(name).Append('=')
-                    .Append(Convert.ToInt64(Enum.Parse(type, name), CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
+            var schemaNames = Array.ConvertAll(names, name => SchemaMemberName(type, name));
+            Array.Sort(schemaNames, names, StringComparer.Ordinal);
+            for (int i = 0; i < names.Length; i++)
+                text.Append(';').Append(schemaNames[i]).Append('=')
+                    .Append(Convert.ToInt64(Enum.Parse(type, names[i]), CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
             return text.ToString();
         }
+
+        // EquipmentStat.Luck (= 9) was named Fate when both v2 structures were pinned. Files store
+        // the number; the description keeps the historical name so Hash and LegacyV2Hash, and the
+        // offline files written with them, stay valid. No other member is renamed here.
+        private static string SchemaMemberName(Type type, string name) =>
+            type == typeof(Game.Cards.EquipmentStat) && name == nameof(Game.Cards.EquipmentStat.Luck) ? "Fate" : name;
 
         // Generic FullName embeds assembly versions, which differ between editor and player.
         private static string TypeName(Type type)

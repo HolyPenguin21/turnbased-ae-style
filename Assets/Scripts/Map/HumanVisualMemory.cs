@@ -131,8 +131,8 @@ namespace Game.Map
             snapshot.RepairResourceCost = SnapshotResourceCost(source.RepairResourceCost);
             snapshot.IsHero = source.IsHero;
             snapshot.CommandRating = source.CommandRating;
-            snapshot.Fate = source.Fate;
-            snapshot.FateMax = source.FateMax;
+            snapshot.LuckCurrent = source.LuckCurrent;
+            snapshot.LuckMax = source.LuckMax;
             snapshot.Art = source.Art;
             snapshot.DetailArt = source.DetailArt;
             snapshot.Equipment = source.Equipment;

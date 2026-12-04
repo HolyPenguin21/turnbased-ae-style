@@ -49,7 +49,7 @@ namespace Game.Ai.V2
                 : state.TryGet(key, out _);
             IntentTrace after = alive
                 ? Trace(state, leases, before.Intent != null ? before.Intent.IntentKey : key) : default;
-            string fate = before.Intent == null ? (alive ? "created" : "none")
+            string intentOutcome = before.Intent == null ? (alive ? "created" : "none")
                 : !alive ? "retired"
                 : before.Intent.IntentKey.Equals(key) ? "kept" : "rekeyed:" + before.Intent.IntentKey;
             string newState = alive ? after.State : (before.Intent == null ? "none" : "retired");
@@ -71,7 +71,7 @@ namespace Game.Ai.V2
                 + $" mover={(result.MoverArmyId.HasValue ? result.MoverArmyId.Value.ToString() : "-")}"
                 + $" payload=[{payloads.TrimEnd(',')}]"
                 + $" | norm src={source} result={result.Disposition}"
-                + $" | domain intent={fate} old={before.State} new={newState}"
+                + $" | domain intent={intentOutcome} old={before.State} new={newState}"
                 + $" stall={before.Stall}>{(alive ? after.Stall : 0)}"
                 + $" | claims actors={before.ActorCount}>{leases.ActorsFor(key).Count}"
                 + $" [{string.Join(",", leases.ActorsFor(key))}]"

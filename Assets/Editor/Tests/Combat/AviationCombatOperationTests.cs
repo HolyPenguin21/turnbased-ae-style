@@ -204,7 +204,7 @@ namespace Game.EditorTests
             var owner = new PlayerSetupData(); var foe = new PlayerSetupData();
             var plane = Body(owner, true); var wing = Army(owner, plane);
             var bystander = Army(foe, Body(foe));
-            var hero = Body(foe); hero.IsHero = true; hero.FateMax = 7; hero.Defense = 1;
+            var hero = Body(foe); hero.IsHero = true; hero.LuckMax = 7; hero.Defense = 1;
             var target = Army(foe, hero);
             using var iterator = new AviationCombatOperation(new Random(1), Hits)
                 .ResolveAirStrikeAtCurrentHex(wing, _hex, AirStrikePolicy.DefenceSupport(target.Id)).GetEnumerator();

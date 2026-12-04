@@ -17,7 +17,6 @@ namespace Game.UI
         private CardData _pendingTactic;
         private CardData _displayedCommittedTactic;
         private bool _pendingTacticDefender;
-        private bool _tacticCommittedThisTurn;
         private CardUI _slottedTacticView;
         private Button _tacticSlot;
         [SerializeField] private Image tacticalCardInput;
@@ -368,7 +367,6 @@ namespace Game.UI
                 ShowTacticError(reason ?? "The tactical card could not be applied.");
                 return false;
             }
-            _tacticCommittedThisTurn = true;
             ShowTacticResult(card);
             RefreshSlottedTactic();
             return true;
@@ -388,7 +386,7 @@ namespace Game.UI
                 ref attackerModifier, ref defenderModifier);
         }
 
-        private bool CanSpendResearchProductionFate()
+        private bool CanSpendResearchProductionLuck()
         {
             if (_rpHero == null || _rpTactics == null) return false;
             GetTacticPreview(out int a, out int d);
@@ -400,9 +398,9 @@ namespace Game.UI
             if (!_awaitingHumanDecision || _humanSpent || _humanDeclined) return;
             if (_kind == ChallengeKind.ResearchProduction)
             {
-                bool canSpend = CanSpendResearchProductionFate();
+                bool canSpend = CanSpendResearchProductionLuck();
                 attackerRow?.SetSpendInteractable(canSpend);
-                OfferFateTutorial(attackerRow, false, canSpend);
+                OfferLuckTutorial(attackerRow, false, canSpend);
             }
         }
 
@@ -422,8 +420,8 @@ namespace Game.UI
             {
                 attackerRow?.SetSuccessModifier(a);
                 defenderRow?.SetFixedSuccesses(System.Math.Max(0, _rpTactics.BaseRequired + d));
-                attackerRow?.SetFateDisplay(_rpTactics.FateRemaining);
-                attackerRow?.SetFatePreview(_rpTactics.FateRemaining);
+                attackerRow?.SetLuckDisplay(_rpTactics.LuckRemaining);
+                attackerRow?.SetLuckPreview(_rpTactics.LuckRemaining);
             }
             else if (_challengeSession != null)
             {
@@ -441,7 +439,7 @@ namespace Game.UI
             if (_kind == ChallengeKind.ResearchProduction)
             {
                 ready = _rpTactics?.Tokens != null;
-                hit = ready && System.Math.Max(0, ResearchProductionSystem.CountHits(_rpTactics.Tokens) + a)
+                hit = ready && System.Math.Max(0, ChallengeResolver.CountHits(_rpTactics.Tokens) + a)
                     >= System.Math.Max(0, _rpTactics.BaseRequired + d);
             }
             else
@@ -469,7 +467,6 @@ namespace Game.UI
         private void CloseTacticPresentation()
         {
             _pendingTactic = null;
-            _tacticCommittedThisTurn = false;
             CancelTacticDrags();
             CloseTacticDecision();
             ResetTacticInput();
