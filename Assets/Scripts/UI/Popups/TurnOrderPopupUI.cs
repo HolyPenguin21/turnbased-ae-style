@@ -116,15 +116,27 @@ namespace Game.UI
             if (continueButton != null)
                 continueButton.gameObject.SetActive(false);
 
+            ShowRollButton();
+        }
+
+        // Roll is pressed by the player (or auto-pressed after a delay when the toggle is on).
+        private void ShowRollButton()
+        {
             if (rollButton != null)
             {
                 rollButton.gameObject.SetActive(true);
                 Game.UI.UIUtility.ResetRuntimeListeners(rollButton);
                 rollButton.onClick.AddListener(RollAll);
             }
-
             if (IsAutoRollEnabled)
                 StartCoroutine(AutoRollAfterDelay());
+        }
+
+        private void ShowContinueButton(UnityEngine.Events.UnityAction onContinue)
+        {
+            continueButton.gameObject.SetActive(true);
+            Game.UI.UIUtility.ResetRuntimeListeners(continueButton);
+            continueButton.onClick.AddListener(onContinue);
         }
 
         private IEnumerator AutoRollAfterDelay()
@@ -188,14 +200,7 @@ namespace Game.UI
             }
             _hotseatBuying = false;
             ShowBuyPanelFor(null);
-            if (rollButton != null)
-            {
-                rollButton.gameObject.SetActive(true);
-                Game.UI.UIUtility.ResetRuntimeListeners(rollButton);
-                rollButton.onClick.AddListener(RollAll);
-            }
-            if (IsAutoRollEnabled)
-                StartCoroutine(AutoRollAfterDelay());
+            ShowRollButton();
         }
 
         // One buyer's window: the panel until Continue; the choice is the contributions made in it.
@@ -204,12 +209,7 @@ namespace Game.UI
         {
             IInitiativePurchase purchase = ShowBuyPanelFor(buyer);
             bool pressed = false;
-            if (continueButton != null)
-            {
-                continueButton.gameObject.SetActive(true);
-                Game.UI.UIUtility.ResetRuntimeListeners(continueButton);
-                continueButton.onClick.AddListener(() => pressed = true);
-            }
+            if (continueButton != null) ShowContinueButton(() => pressed = true);
             else pressed = true;
             while (!pressed && purchases.IsPending) yield return null;
             if (!pressed) yield break;
@@ -282,11 +282,7 @@ namespace Game.UI
                     row.ShowRank(i + 1);
 
             if (continueButton != null)
-            {
-                continueButton.gameObject.SetActive(true);
-                Game.UI.UIUtility.ResetRuntimeListeners(continueButton);
-                continueButton.onClick.AddListener(() => Finish(resolution.Order));
-            }
+                ShowContinueButton(() => Finish(resolution.Order));
 
             if (IsAutoRollEnabled)
                 StartCoroutine(AutoContinueAfterDelay(resolution.Order));

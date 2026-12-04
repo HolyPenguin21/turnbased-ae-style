@@ -90,7 +90,7 @@ namespace Game.EditorTests
             var remote = Player("r", PlayerControl.RemoteHuman);
             var local = Player("h", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { remote, local };
-            var handoff = new RecordingHandoff(local);
+            var handoff = new RecordingDecisionHandoff(local);
             PlayerDecisionRouter.Handoff = handoff;
             Run run = Decide(remote, localChoice: 1, aiChoice: 2);
             Assert.That(run.Presented, Is.Zero);
@@ -104,7 +104,7 @@ namespace Game.EditorTests
             var b = Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { a, b };
             LocalSeat.Set(a);
-            var handoff = new RecordingHandoff(a);
+            var handoff = new RecordingDecisionHandoff(a);
             PlayerDecisionRouter.Handoff = handoff;
 
             Run run = Decide(b, localChoice: 1, aiChoice: 2);
@@ -124,7 +124,7 @@ namespace Game.EditorTests
             var b = Player("b", PlayerControl.LocalHuman);
             GameSession.Players = new List<PlayerSetupData> { a, b };
             LocalSeat.Set(a);
-            var handoff = new RecordingHandoff(a);
+            var handoff = new RecordingDecisionHandoff(a);
             PlayerDecisionRouter.Handoff = handoff;
 
             Run run = Decide(b, localChoice: 1, aiChoice: 2, whilePresenting: r => r.Cancelled = true);
@@ -142,23 +142,24 @@ namespace Game.EditorTests
         }
 
         private static IEnumerator Empty() { yield break; }
+    }
 
-        private sealed class RecordingHandoff : IDecisionHandoff
+    // A curtain that only records: who took the screen, who got it back. `previous` is the seat it reports.
+    internal sealed class RecordingDecisionHandoff : IDecisionHandoff
+    {
+        private readonly PlayerSetupData previous;
+        public int Taken, Returned;
+        public readonly List<PlayerSetupData> ReturnedTo = new List<PlayerSetupData>();
+        public Action CancelOnTake;
+        public RecordingDecisionHandoff(PlayerSetupData previous = null) { this.previous = previous; }
+        public IEnumerator HandTo(PlayerSetupData owner, string reason, Action<PlayerSetupData> previousSeat)
         {
-            private readonly PlayerSetupData previous;
-            public int Taken, Returned;
-            public readonly List<PlayerSetupData> ReturnedTo = new List<PlayerSetupData>();
-            public Action CancelOnTake;
-            public RecordingHandoff(PlayerSetupData previous) { this.previous = previous; }
-            public IEnumerator HandTo(PlayerSetupData owner, string reason, Action<PlayerSetupData> previousSeat)
-            {
-                Taken++;
-                previousSeat?.Invoke(previous);
-                CancelOnTake?.Invoke();
-                yield break;
-            }
-            public IEnumerator ReturnTo(PlayerSetupData player) { Returned++; ReturnedTo.Add(player); yield break; }
+            Taken++;
+            previousSeat?.Invoke(previous);
+            CancelOnTake?.Invoke();
+            yield break;
         }
+        public IEnumerator ReturnTo(PlayerSetupData player) { Returned++; ReturnedTo.Add(player); yield break; }
     }
 }
 #endif
