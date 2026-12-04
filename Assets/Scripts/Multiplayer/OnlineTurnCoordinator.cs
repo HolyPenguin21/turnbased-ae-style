@@ -86,6 +86,9 @@ namespace Game.Multiplayer
     // Protocol.md §3.9. A host that leaves (or aborts) sends a client back to the menu, except after the result.
     // Decisions outside one's turn (S13b): the match's RemoteDecisionChannel lives and ends with the coordinator, checks
     // a request against the coordinator's round, phase and lease, and shows its waiting line through it.
+    // Turn feed (S14a): the match's TurnFeedProducer runs while a turn is played on this machine — the client's lease
+    // (from its world being up to the hand-in), the host's own, AI and neutral turns — and is ticked here; the host passes
+    // the lease holder's batches on to their viewers.
     public sealed class OnlineTurnCoordinator : ITurnAuthority, IDisposable
     {
         public const int MaxClientFailures = 3;
@@ -113,6 +116,7 @@ namespace Game.Multiplayer
         private readonly IMatchSnapshots snapshots;
         private readonly Action<string> exitToMenu;
         private readonly RemoteDecisionChannel decisions;   // the match's decisions outside one's turn (S13b)
+        private readonly TurnFeedProducer feed;              // the turn played here, for the remote viewers (S14a)
         private GameTurnController turns;
         private bool disposed;
         private long nowMs;                     // the last Tick
@@ -158,9 +162,13 @@ namespace Game.Multiplayer
             this.exitToMenu = exitToMenu ?? ExitToMenu;
             decisions = new RemoteDecisionChannel(host, client, clockMs ?? MultiplayerServices.NowMs, HostDecisionContext,
                 ShowDecisionWait, EndDecisionWait, decisionView);
+            feed = new TurnFeedProducer(SendFeed,
+                () => host != null ? MatchSnapshotService.LastPublished?.CanonSeq ?? 0 : MatchSnapshotService.LastAppliedCanonSeq,
+                () => turns?.CurrentPlayer, clockMs: clockMs ?? MultiplayerServices.NowMs);
             if (host != null)
             {
                 host.Subscribe<CanonRequest>(OnCanonRequest);
+                host.Subscribe<FeedBatch>(OnFeedBatch);
                 host.Subscribe<TurnSubmitted>(AcceptSubmission);
                 host.MemberLost += OnMemberLost;
                 host.MemberReturned += OnMemberReturned;
@@ -184,6 +192,7 @@ namespace Game.Multiplayer
         internal GameTurnController Turns => turns;
         // PlayerDecisionRouter.Remote of the match (NetMatchContext.UseTurnCoordinator sets it).
         internal RemoteDecisionChannel Decisions => decisions;
+        internal TurnFeedProducer Feed => feed;
         internal bool IsDisposed => disposed;
         internal LeaseJournal Journal => journal;
         internal HostRestoreContext HostRestore => hostRestore;
@@ -242,6 +251,7 @@ namespace Game.Multiplayer
             TryReconnect();
             TryAutoSubmit();
             decisions.Tick(nowMs);
+            feed.Tick(nowMs);
         }
 
         // Host: a human's turn starts. Its own human: this world is the canon everyone else shows. A remote human: the
@@ -249,6 +259,7 @@ namespace Game.Multiplayer
         public void OnHumanTurnStarting(PlayerSetupData player)
         {
             if (disposed || host == null || player == null || !player.IsHuman) return;
+            feed.Stop();   // the previous turn's last events go out before the canon that already holds them
             bool remote = player.Control == PlayerControl.RemoteHuman;
             try
             {
@@ -270,6 +281,10 @@ namespace Game.Multiplayer
         {
             if (disposed || host == null) return;
             waitingNoticeFor = null;   // the new turn's own picture replaced the line about a dropped holder
+            // The feed of the turn played here (its own, an AI's, the neutral one); a remote human's turn is fed by its
+            // lease holder.
+            feed.Stop();
+            if (player?.Control != PlayerControl.RemoteHuman && !MatchOver) feed.Start();
             LeaseRecord lease = journal.Active;
             int round = turns != null ? turns.TurnNumber : 0;
             host.Broadcast(new TurnStarted
@@ -334,6 +349,7 @@ namespace Game.Multiplayer
                 reason = "The turn could not be handed in: " + ex.Message;
                 return false;
             }
+            feed.Stop();   // the turn's last events before the turn itself
             pending = new TurnSubmitted
             {
                 LeaseId = myLease.LeaseId, SubmissionId = NewId(), BaseCanonSeq = myLease.BaseCanonSeq, Final = final,
@@ -366,6 +382,8 @@ namespace Game.Multiplayer
             clientFailures = 0;
             if (resultState == ResultState.Waiting) { turns?.CloseCommands(); StartResult(); return; }
             ApplyDeferred();
+            // The lease's world is up: the turn played here is fed to the others.
+            if (!MatchSnapshotService.IsApplying && myLease != null && pending == null) feed.Start();
             if (!MatchSnapshotService.IsApplying && myLease == null) ShowStartedTurn();
             // The connection dropped while this world was loading: its line goes over the new picture.
             if (!MatchSnapshotService.IsApplying) ShowReconnectNotice();
@@ -386,6 +404,7 @@ namespace Game.Multiplayer
                 return Abort(HostRestoreFailedText);
             }
             myLease = null;   // the lease's world did not load
+            feed.Stop();
             if (resultState == ResultState.Applying)
             {
                 // The final map did not load: no commands; the host repeats its result on CanonRequest, within the budget.
@@ -418,6 +437,7 @@ namespace Game.Multiplayer
             }
             disposed = true;
             decisions.Dispose();
+            feed.Stop();
             reconnecting = false;
             endingText = null;
             deferred = null;
@@ -659,6 +679,7 @@ namespace Game.Multiplayer
         public void OnMatchFinished(PlayerSetupData winner)
         {
             if (disposed || host == null || finished != null) return;
+            feed.Stop();
             FinalSnapshotDto map;
             try { map = snapshots.CaptureFinal(NetMatchContext.LocalPlayerId); }
             catch (Exception ex)
@@ -713,6 +734,28 @@ namespace Game.Multiplayer
 
         private static string NewId() => Guid.NewGuid().ToString("N");
 
+        // ---- Turn feed (S14a) ----
+
+        // A batch of the turn played here: a client sends it to the host, the host straight to its viewer.
+        private void SendFeed(FeedBatch batch)
+        {
+            if (disposed) return;
+            if (client != null) { client.Send(batch); return; }
+            NetPeerId peer = NetMatchContext.PeerOf(batch.ViewerPlayerId);
+            if (peer.IsValid) host.SendTo(peer, batch);
+        }
+
+        // Host: the lease holder's batch goes on to its viewer. Only the holder of the active lease feeds; a batch for
+        // the host's own player stays here (its picture comes with S14b), one for the holder itself is dropped.
+        private void OnFeedBatch(FeedBatch msg, NetPeerId from)
+        {
+            LeaseRecord lease = journal.Active;
+            if (disposed || msg == null || lease == null || NetMatchContext.PeerOf(lease.PlayerId) != from) return;
+            if (msg.ViewerPlayerId == NetMatchContext.LocalPlayerId) return;
+            NetPeerId to = NetMatchContext.PeerOf(msg.ViewerPlayerId);
+            if (to.IsValid && to != from) host.SendTo(to, msg);
+        }
+
         // ---- Client ----
 
         private void OnCanonUpdate(CanonUpdate msg, NetPeerId from)
@@ -745,6 +788,7 @@ namespace Game.Multiplayer
         private void Start(Incoming next)
         {
             autoSubmit = autoSubmitFinal = false;   // whatever was to be handed in belongs to the replaced world
+            feed.Stop();                            // ... and so does the turn it was feeding
             if (next.Lease != null)
             {
                 myLease = next.Lease;
@@ -816,6 +860,7 @@ namespace Game.Multiplayer
             resultId = id;
             pending = null;
             myLease = null;
+            feed.Stop();
             deferred = null;
             startedSinceCanon = null;
             autoSubmit = autoSubmitFinal = false;

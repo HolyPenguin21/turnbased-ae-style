@@ -80,6 +80,33 @@ namespace Game.Multiplayer
 }
 ```
 
+### Уточнения при выполнении (код и ответы владельца 2026-12-04)
+- Правило видимости армии — `HexSelectionController.VisibleForLayout` (единственное место решения живого маркера;
+  `ShowArmyDepartingVisibleHex`/`ProjectSightingsOfNewMarker` — память, не живой маркер). `ArmyVisibility.CanSee(viewer, army, hex)`
+  читает `VisionSystem.IsVisible(viewer, hex)`; карта передаёт свой ответ по гексу (`IsVisibleToCurrentViewer`, с отладочным
+  раскрытием) через `internal CanSee(viewer, army, bool hexVisible)`; «нет зрителя» и карта конца матча остаются в карте.
+- `DepartureObservation.Compute` использует `MapObservationSystem.ObservedEnemyArmiesAt` (стал `internal`).
+- Начало/итог боя — существующие `BattleEngine.EncounterStarted` / `EncounterFinalized`; `BattleEncounterCoordinator` не менялся.
+- Удары (ответ владельца): `AviationCombatOperation.StrikeCompleted` — событие экземпляра; добавлено
+  `public static event AnyStrikeCompleted(ArmyData, HexCoord)` — обычная атака авиации, и показанный, и безголовый путь
+  (`AviationCombatPresenter.OperationCompleted` поднимается только на показываемом пути); взрывы — новое
+  `ExplosionAttack.Exploded` (после `Complete`, если поражена хоть одна цель). Удар в коде всегда по одному гексу: from = to.
+  Вид: авиация — `Air`, взрыв с самолёта — `Bomb`, иначе `Missile`.
+- Внешний вид (ответ владельца): `CaptureVisual` принимает только замороженную копию → `AppearanceBytes` делает
+  `CreateFrozenSnapshot()`, снимает, уничтожает копию; больше `FeedEventDto.MaxAppearance` или ошибка → `null`.
+  Класс — `MatchPresentationCodec` (файл `MatchPresentationVisualCodec.cs`).
+- Подключение (ответ владельца): `OnlineTurnCoordinator` владеет `TurnFeedProducer` как `RemoteDecisionChannel`: клиент —
+  `Start` после восстановления мира аренды (`OnRestoreCompleted`), `Stop` при сдаче хода, новом снимке, ошибке, итоге;
+  хост — `Stop` в `OnHumanTurnStarting` (до канона) и `OnTurnStarted`, `Start` в `OnTurnStarted` для любого хода, кроме
+  удалённого человека; `Tick` из `Tick`; `OnFeedBatch` пересылает пакет держателя активной аренды адресату.
+- Формат события: место — `Hexes[0]`; `BattleAt.WinnerPlayerId`: `null` — бой начат, `""` — итог без победителя;
+  `BuildingChanged`: вид — `Text` (`CatalogSource.authoredKey`), `PlayerId == null` — постройки нет. Источник зданий —
+  `BaseFounded` и `BuildingRegistry.VisualStateChanged` (захват/разрушение); фасилити внутри базы в ленту не идут.
+- Сверх плана: `TurnFeedFilter.Removed`/`Building`; продюсер также следит за `ArmyActions.UnitDeployed` и
+  `StealthSystem.StealthChangedAt` (армия появилась/исчезла без шага). Конструктор продюсера принимает отправку, номер
+  канона, текущего игрока, игроков, внешний вид, часы и лог (для тестов). `FeedVisibility` не создан (не используется).
+- Не попадают в ленту (канон покажет): разделение армии без шага, постройка фасилити.
+
 ## 4. Шаги
 1. **`ArmyVisibility.CanSee`:** найти в `ArmyController`/`HexSelectionController.Visuals` место, где армия показывается
    или прячется для `VisionSystem.CurrentViewer` (видимость гекса + скрытность членов). Вынести условие в метод с явным
@@ -135,8 +162,8 @@ namespace Game.Multiplayer
 Во время хода удалённые зрители получают пакеты ленты; на их экране пока ничего не меняется (показ — S14b).
 
 ## 7. Критерии приёмки
-- [ ] Рефакторы шагов 1–2 — отдельный коммит, офлайн-тесты видимости и наблюдения зелёные.
-- [ ] Тесты §5 зелёные. - [ ] Лента не формируется для зрителя, видящего только туман (тест).
+- [x] Рефакторы шагов 1–2 — отдельный коммит, офлайн-тесты видимости и наблюдения зелёные.
+- [x] Тесты §5 зелёные. - [x] Лента не формируется для зрителя, видящего только туман (тест).
 
 ## 8. Ручная проверка
 Лог `[MP] feed → <viewer>: <n> events` в debug-сборке во время хода; события только из видимых зрителю гексов.
@@ -148,4 +175,4 @@ namespace Game.Multiplayer
 Своё правило видимости; отправку событий из тумана; изменение мира зрителя.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] тесты - [x] PROGRESS.md

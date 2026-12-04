@@ -37,6 +37,7 @@ namespace Game.Net
             codec.Register(NetMessageType.DecisionResponse, DecisionResponse.Read);
             codec.Register(NetMessageType.DecisionCancelled, DecisionCancelled.Read);
             codec.Register(NetMessageType.DecisionClosed, DecisionClosed.Read);
+            codec.Register(NetMessageType.FeedBatch, FeedBatch.Read);
             codec.Register(NetMessageType.ChatSend, ChatSend.Read);
             codec.Register(NetMessageType.ChatBroadcast, ChatBroadcast.Read);
             codec.Register(NetMessageType.ChatHistory, ChatHistory.Read);

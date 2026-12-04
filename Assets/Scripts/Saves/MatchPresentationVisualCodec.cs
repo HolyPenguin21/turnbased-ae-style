@@ -9,7 +9,8 @@ namespace Game.Saves
 {
     internal static partial class MatchPresentationCodec
     {
-        private static MatchFrozenVisualData CaptureVisual(MapObjectVisual visual)
+        // Also the turn feed's army appearance (S14a, TurnFeedProducer.AppearanceBytes).
+        internal static MatchFrozenVisualData CaptureVisual(MapObjectVisual visual)
         {
             if (visual == null || !visual.IsFrozenRememberedAppearance) throw new ArgumentException("Expected frozen appearance clone.");
             var data = new MatchFrozenVisualData { IsFrozen = true, ClickRadius = visual.PersistenceClickRadius };
@@ -116,10 +117,10 @@ namespace Game.Saves
             finally
             {
                 foreach (var visual in created)
-                    if (visual != null) DestroyTemporary(visual.gameObject);
+                    if (visual != null) UnityObjectLifetime.Destroy(visual.gameObject);
             }
         }
-        private static MapObjectVisual RestoreVisual(MatchFrozenVisualData data)
+        internal static MapObjectVisual RestoreVisual(MatchFrozenVisualData data)
         {
             ValidateVisual(data);
             GameObject root = null;
@@ -160,12 +161,7 @@ namespace Game.Saves
                 for (int i = nodes.Count - 1; i >= 0; i--) nodes[i].gameObject.SetActive(data.Nodes[i].Active);
                 return result;
             }
-            catch { if (root != null) DestroyTemporary(root); throw; }
-        }
-        private static void DestroyTemporary(GameObject value)
-        {
-            if (Application.isPlaying) UnityEngine.Object.Destroy(value);
-            else UnityEngine.Object.DestroyImmediate(value);
+            catch { if (root != null) UnityObjectLifetime.Destroy(root); throw; }
         }
     }
 }

@@ -16,6 +16,8 @@ namespace Game.Combat
     public sealed class ExplosionAttack
     {
         public const int AttackTokens = 10;
+        // A blast that resolved at least one target, after its effects are applied (the online turn feed, S14a).
+        public static event Action<ExplosionAttack> Exploded;
         public static float AttackPower(float ordinaryAttack, IEnumerable<string> abilities)
             => TargetLimit(abilities) > 0 ? AttackTokens : ordinaryAttack;
         public static int TargetLimit(IEnumerable<string> abilities)
@@ -325,6 +327,7 @@ namespace Game.Combat
             { ArmyActions.DeleteArmyIfEmptied(army); VisionSystem.RecomputeFor(army.Owner); }
             selection?.RestackArmiesOn(Hex, null);
             VisionSystem.NotifyContentChanged(Hex);
+            VisionSystem.PublishAfterMutation(Exploded, this);
             battle?.CompleteExplosionAction(Launcher);
         }
 
