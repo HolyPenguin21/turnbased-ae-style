@@ -53,6 +53,12 @@ namespace Game.Multiplayer
 }
 ```
 
+### От S14a
+- Пакеты приходят: клиенту — `FeedBatch` от хоста (подписки ещё нет); хосту для своего игрока — в
+  `OnlineTurnCoordinator.OnFeedBatch` (сейчас отбрасывается).
+- `BattleAt.WinnerPlayerId`: `null` — начат, `""` — итог без победителя. Место события — `Hexes[0]`.
+- Класс кодека — `MatchPresentationCodec` (`RestoreVisual` в файле `MatchPresentationVisualCodec.cs`).
+
 ## 4. Шаги
 1. **Очередь событий:** `Enqueue` раскладывает события по времени `AtMs`; корутина проигрывает их по очереди.
    Отставание > 3 с → играть со скоростью ×3 (`stepSeconds / 3`).
