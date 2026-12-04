@@ -185,7 +185,7 @@
 | `Setup/IMatchSceneReset` | S12 |
 | `UI/Popups/AaChoiceView`, `Map/IInitiativePurchase` (+ две реализации), `PlayerDecisionRouter.Decide` | S13a |
 | `Map/ArmyVisibility`, `Map/DepartureObservation` | S14a |
-| `GameTurnController.ShowOtherTurnActivity`, `MoveArrowMarker.ShowRoute`, `MatchPresentationCodec.RestoreAppearance` | S14b |
+| `GameTurnController.ShowOtherTurnActivity`, `MoveArrowMarker.ShowRoute`/`Create`/`RoutePoints`, `MatchPresentationCodec.RestoreAppearance`, `Map/MapGround`, `HexShaderHighlight.CreateSelectionMarker`, `HexSelectionController.RememberedArmyMarker` | S14b |
 | `Combat/ChallengeInput`, `Combat/SeededTokenRoller`, `BattleChallengeSession.Execute` | S15a |
 | `Combat/IChallengeInputSource` | S15b |
 | `Combat/BattleInput`, `Combat/IBattleInputSource`, `Combat/BattleFlowDriver`, `BattleEngine.Execute` | S16 |
