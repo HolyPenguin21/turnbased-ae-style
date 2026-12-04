@@ -12,8 +12,13 @@ namespace Game.UI
     // simplified to art+logo rather than the original's full roll-status iconography.
     public class BattleTurnOrderIconUI : MonoBehaviour
     {
-        private const float InactiveBorderAlpha = 50f;
         private const float InactiveContentAlpha = 150f;
+        // An ordinary row's fill (highlightBorder covers the whole row): nearly opaque so the
+        // panel's blueprint does not read through the row body, and the owner's color mixed into
+        // neutral graphite so it stays a muted hint. The current row keeps the full owner color.
+        private const float InactiveRowAlpha = 0.93f;
+        private const float InactiveRowOwnerShare = 0.35f;
+        private static readonly Color RowGraphite = new Color(0.16f, 0.16f, 0.15f);
 
         [SerializeField] private Image factionLogo;
         [SerializeField] private Image artImage;
@@ -45,12 +50,20 @@ namespace Game.UI
             if (factionLogo != null) factionLogo.color = WithAlpha(factionLogo.color, contentAlpha);
             if (artImage != null) artImage.color = WithAlpha(artImage.color, contentAlpha);
             if (titleText != null) titleText.color = WithAlpha(titleText.color, contentAlpha);
-            if (titleBackground != null) titleBackground.color = WithAlpha(titleBackground.color, contentAlpha);
+            // Backgrounds stay opaque on every row; only the content above them dims.
+            if (titleBackground != null) titleBackground.color = WithAlpha(titleBackground.color, 255f);
             if (highlightBorder != null)
             {
-                highlightBorder.color = isCurrent ? ownerColor : WithAlpha(ownerColor, InactiveBorderAlpha);
+                highlightBorder.color = isCurrent ? ownerColor : InactiveRowFill(ownerColor);
                 if (!highlightBorder.gameObject.activeSelf) highlightBorder.gameObject.SetActive(true);
             }
+        }
+
+        private static Color InactiveRowFill(Color ownerColor)
+        {
+            Color fill = Color.Lerp(RowGraphite, ownerColor, InactiveRowOwnerShare);
+            fill.a = InactiveRowAlpha;
+            return fill;
         }
 
         private static Color WithAlpha(Color color, float alpha255)

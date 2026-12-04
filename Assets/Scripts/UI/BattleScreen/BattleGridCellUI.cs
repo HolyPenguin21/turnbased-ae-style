@@ -35,15 +35,18 @@ namespace Game.UI
         // EquipmentArtToggle). Hidden by that component when nothing's attached. Optional.
         [SerializeField] private EquipmentArtToggle equipmentArtToggle;
         [SerializeField] private EquipmentArtToggle mutatorArtToggle;
-        // Same faint tint everywhere — occupied, empty, or the shared neutral row alike (see
-        // the user's own spec: alpha 15/255, no special-casing) — a unit's own art/name/stats
-        // are what actually distinguish an occupied cell, not the background.
+        // The cell's permanent steel plate (Battle_Cell sprite, stretched over the cell) and the
+        // raycast target for the whole cell. Same plate everywhere — a unit's own art/name/stats
+        // are what distinguish an occupied cell. Never recolored by state; without its sprite
+        // (texture not installed) it is an opaque graphite fill instead.
         [SerializeField] private Image background;
-        private static readonly Color CellColor = new Color(1f, 1f, 1f, 15f / 255f);
-        // Legal-target hints for the current human unit's turn (see BattleScreenUI.RefreshGrid)
-        // — a bit more visible than the baseline tint so they read as a hint, not just noise.
-        private static readonly Color LegalMoveColor = new Color(0.25f, 1f, 0.35f, 40f / 255f);
-        private static readonly Color LegalAttackColor = new Color(1f, 0.2f, 0.2f, 40f / 255f);
+        [SerializeField] private Color missingSpriteColor = new Color(0.31f, 0.298f, 0.255f, 1f);
+        // Legal-target hints for the current human unit's turn (see BattleScreenUI.RefreshGrid):
+        // a translucent layer above the plate and below the card art, so the steel texture
+        // still reads through it. Off for an ordinary cell.
+        [SerializeField] private Image stateOverlay;
+        [SerializeField] private Color legalMoveColor = new Color(0.16f, 0.35f, 0.28f, 0.45f);
+        [SerializeField] private Color legalAttackColor = new Color(0.44f, 0.14f, 0.16f, 0.45f);
         // Shown on every enemy cell the current unit could attack right now (see the user's own
         // spec) — on top of the red background tint above, not instead of it.
         [SerializeField] private GameObject attackIcon;
@@ -98,6 +101,8 @@ namespace Game.UI
         {
             if (rectTransform == null)
                 rectTransform = (RectTransform)transform;
+            if (background != null && background.sprite == null)
+                background.color = missingSpriteColor;
         }
 
         public void Setup(BattleScreenUI screen, UnitData unit, int row, int col, bool draggable,
@@ -205,8 +210,13 @@ namespace Game.UI
             _interaction = state;
             if (!draggable) ClearDrag();
             _draggable = draggable;
-            Color color = attack ? LegalAttackColor : move ? LegalMoveColor : CellColor;
-            if (background != null && background.color != color) background.color = color;
+            if (stateOverlay != null)
+            {
+                // Priority: attack target, then move destination, then the plain plate.
+                bool hinted = attack || move;
+                if (hinted) stateOverlay.color = attack ? legalAttackColor : legalMoveColor;
+                if (stateOverlay.enabled != hinted) stateOverlay.enabled = hinted;
+            }
             SetVisible(attackIcon, attack);
             SetVisible(actingHighlight, acting);
         }

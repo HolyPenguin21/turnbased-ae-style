@@ -168,13 +168,11 @@ namespace Game.UI
             }
             if (_currentBuilding == null)
                 return;
-            string levelLine = _currentBuilding.HasTieredUnlock ? $"Level {_currentBuilding.Level}\n" : string.Empty;
             if (detailText1 != null)
-                detailText1.text = $"{_currentBuilding.Name}\n" +
-                    levelLine +
-                    $"Structure Points: {_currentBuilding.StructurePointsCurrent}/{_currentBuilding.StructurePointsMax}\n" +
-                    $"Defense: {_currentBuilding.Defense}\n" +
-                    $"Luck: {_currentBuilding.LuckCurrent}";
+                detailText1.text = DescribeBuilding(_currentBuilding.Name,
+                    _currentBuilding.HasTieredUnlock ? $"Level {_currentBuilding.Level}" : null,
+                    _currentBuilding.Defense, _currentBuilding.StructurePointsCurrent,
+                    _currentBuilding.StructurePointsMax, _currentBuilding.LuckCurrent);
             if (detailText2 != null)
                 detailText2.text = FormatAbilities(_currentBuilding.Abilities);
         }
@@ -195,14 +193,22 @@ namespace Game.UI
                 detailArt.gameObject.SetActive(true);
             }
             if (detailText1 != null)
-                detailText1.text = $"{facility.Name}\n" +
-                    $"Level {facility.Level}\n" +
-                    $"Structure Points: {facility.StructurePointsCurrent}/{facility.StructurePointsMax}\n" +
-                    $"Defense: {facility.Defense}\n" +
-                    $"Luck: {facility.LuckCurrent}";
+                detailText1.text = DescribeBuilding(facility.Name, $"Level {facility.Level}",
+                    facility.Defense, facility.StructurePointsCurrent, facility.StructurePointsMax,
+                    facility.LuckCurrent);
             if (detailText2 != null)
                 detailText2.text = FormatAbilities(facility.Abilities);
         }
+
+        // Title, then the building stats in the card face's slot order (Level, Defense,
+        // Structure Points, Luck); a null level line is skipped (Base without tiers).
+        private static string DescribeBuilding(string name, string levelLine, int defense,
+            int structureCurrent, int structureMax, int luck)
+            => UnitDetailFormatter.Title(name) + "\n" + UnitDetailFormatter.StatList(
+                levelLine,
+                $"Defense: {defense}",
+                $"Structure Points: {structureCurrent}/{structureMax}",
+                $"Luck: {luck}");
 
         private string FormatAbilities(IEnumerable<string> abilities)
         {

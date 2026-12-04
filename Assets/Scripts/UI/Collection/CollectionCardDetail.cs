@@ -55,7 +55,8 @@ namespace Game.UI
 
             string abilities = config.FormatAbilitiesDetailed(card.grantedAbilities);
             if (card.cardType == CardType.Base || card.cardType == CardType.Facility)
-                return $"Level 1\nDefense {card.defenseRating}\nStructure points {card.hitPoints}\nLuck {card.luck}\n" + abilities;
+                return UnitDetailFormatter.StatList("Level 1", $"Defense {card.defenseRating}",
+                    $"Structure points {card.hitPoints}", $"Luck {card.luck}") + "\n" + abilities;
             return abilities ?? string.Empty;
         }
     }

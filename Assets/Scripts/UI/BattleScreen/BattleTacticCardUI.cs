@@ -41,6 +41,16 @@ namespace Game.UI
             var graphic = GetComponent<Image>();
             if (graphic == null) graphic = gameObject.AddComponent<Image>();
             if (button.targetGraphic == null) button.targetGraphic = graphic;
+            // An unavailable card is darkened by the transition's RGB only; the default disabled
+            // alpha (0.5) would let the panel's blueprint show through the card art.
+            ColorBlock colors = button.colors;
+            if (colors.disabledColor.a < 1f)
+            {
+                Color disabled = colors.disabledColor;
+                disabled.a = 1f;
+                colors.disabledColor = disabled;
+                button.colors = colors;
+            }
             graphic.raycastTarget = true;
             _interaction = GetComponent<CardUI>();
             if (_interaction == null) _interaction = gameObject.AddComponent<CardUI>();

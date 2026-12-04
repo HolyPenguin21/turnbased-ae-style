@@ -302,13 +302,14 @@ namespace Game.UI
             string title = selected == null ? LabelFaction(faction) : CollectionCardDetail.Title(selected);
             string type = selected == null ? string.Empty : CollectionCardDetail.Type(selected);
             string description = CollectionCardDetail.Description(selected, config);
-            if (cardTitle != null) cardTitle.text = title;
+            UnitDetailFormatter.ApplyTitle(cardTitle, title, cardDescription);
             if (cardType != null) cardType.text = type;
             if (cardDescription != null) cardDescription.text = description;
             FitDetailsContent();
             // Old single-label layout, until the scene has the three fields.
             if (cardDescription == null && detailsText != null)
-                detailsText.text = (type.Length > 0 ? title + "\n" + type + "\n" : title + "\n") + description;
+                detailsText.text = UnitDetailFormatter.Title(title) + "\n"
+                    + (type.Length > 0 ? type + "\n" : string.Empty) + description;
         }
         private void RefreshDeck()
         {
