@@ -393,7 +393,7 @@ namespace Game.Map
             PlayerSetupData viewer = VisionSystem.CurrentViewer;
             if (army?.Controller?.Visual != null && GameSession.Players != null
                 && viewer != army.Owner && GameSession.Players.Contains(viewer) && HumanVisualMemory.Tracks(viewer)
-                && VisionSystem.IsVisible(viewer, from) && !StealthSystem.ArmyFullyHiddenFrom(army, viewer))
+                && ArmyVisibility.CanSee(viewer, army, from))
                 army.Controller.Visual.SetVisible(true);
         }
 

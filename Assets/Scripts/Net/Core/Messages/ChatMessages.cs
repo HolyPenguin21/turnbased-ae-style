@@ -70,22 +70,10 @@ namespace Game.Net
         public ChatBroadcast[] Messages;
 
         // Elements are written by their own Write, without a frame header; null → -1 (Messages.md §1).
-        public void Write(NetWriter w)
-        {
-            if (Messages == null) { w.WriteInt(-1); return; }
-            w.WriteInt(Messages.Length);
-            for (int i = 0; i < Messages.Length; i++) Messages[i].Write(w);
-        }
+        public void Write(NetWriter w) => w.WriteArray(Messages, (x, m) => m.Write(x));
 
-        public static ChatHistory Read(NetReader r)
-        {
-            int n = r.ReadInt();
-            if (n == -1) return new ChatHistory();
-            if (n < 0 || n > r.Remaining / ChatBroadcast.MinWireSize) throw new NetProtocolException("Bad chat history length: " + n);
-            var messages = new ChatBroadcast[n];
-            for (int i = 0; i < n; i++) messages[i] = ChatBroadcast.Read(r);
-            return new ChatHistory { Messages = messages };
-        }
+        public static ChatHistory Read(NetReader r) =>
+            new ChatHistory { Messages = r.ReadArray(ChatBroadcast.Read, ChatBroadcast.MinWireSize, "chat history") };
     }
 
     internal static class ChatWire

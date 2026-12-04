@@ -97,14 +97,18 @@ namespace Game.Net
 
         public NetPeerId ReadPeer() => new NetPeerId(ReadULong());
 
-        public string[] ReadStringArray()
+        // Every string takes at least its 2-byte length.
+        public string[] ReadStringArray() => ReadArray(r => r.ReadString(), 2, "string array");
+
+        // An array written by NetWriter.WriteArray (null for -1). Every element takes at least minElementBytes, so a count
+        // the rest of the data cannot hold (or above max) is malformed: "Bad <what> length".
+        public T[] ReadArray<T>(Func<NetReader, T> read, int minElementBytes, string what, int max = int.MaxValue)
         {
             int n = ReadInt();
             if (n == -1) return null;
-            // Every string takes at least its 2-byte length, so a larger count cannot be real data.
-            if (n < 0 || n > Remaining / 2) throw new NetProtocolException("Bad string array length: " + n);
-            var result = new string[n];
-            for (int i = 0; i < n; i++) result[i] = ReadString();
+            if (n < 0 || n > max || n > Remaining / minElementBytes) throw new NetProtocolException("Bad " + what + " length: " + n);
+            var result = new T[n];
+            for (int i = 0; i < n; i++) result[i] = read(this);
             return result;
         }
 

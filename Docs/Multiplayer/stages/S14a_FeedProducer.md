@@ -90,11 +90,13 @@ namespace Game.Multiplayer
 - Удары (ответ владельца): `AviationCombatOperation.StrikeCompleted` — событие экземпляра; добавлено
   `public static event AnyStrikeCompleted(ArmyData, HexCoord)` — обычная атака авиации, и показанный, и безголовый путь
   (`AviationCombatPresenter.OperationCompleted` поднимается только на показываемом пути); взрывы — новое
-  `ExplosionAttack.Exploded` (после `Complete`, если поражена хоть одна цель). Удар в коде всегда по одному гексу: from = to.
-  Вид: авиация — `Air`, взрыв с самолёта — `Bomb`, иначе `Missile`.
-- Внешний вид (ответ владельца): `CaptureVisual` принимает только замороженную копию → `AppearanceBytes` делает
-  `CreateFrozenSnapshot()`, снимает, уничтожает копию; больше `FeedEventDto.MaxAppearance` или ошибка → `null`.
-  Класс — `MatchPresentationCodec` (файл `MatchPresentationVisualCodec.cs`).
+  `ExplosionAttack.Exploded` (после `Complete`, если поражена хоть одна цель); оба поднимаются через
+  `VisionSystem.PublishAfterMutation`, бомба с самолёта даёт одно событие (`Bomb`), а не два. Удар авиации — по одному
+  гексу (from = to); взрыв идёт с гекса пусковой армии (`LauncherArmy.Hex`, иначе гекс взрыва): невидимое начало
+  скрыто (`HasFrom = false`). Вид: авиация — `Air`, взрыв с самолёта — `Bomb`, иначе `Missile`.
+- Внешний вид (ответ владельца): `MatchPresentationCodec.CaptureLiveAppearance(live)` (файл
+  `MatchPresentationVisualCodec.cs`) делает `CreateFrozenSnapshot()`, снимает `CaptureVisual` (остался private) в JSON,
+  уничтожает копию; продюсер: больше `FeedEventDto.MaxAppearance` или ошибка → `null`. Обратное — `internal RestoreVisual`.
 - Подключение (ответ владельца): `OnlineTurnCoordinator` владеет `TurnFeedProducer` как `RemoteDecisionChannel`: клиент —
   `Start` после восстановления мира аренды (`OnRestoreCompleted`), `Stop` при сдаче хода, новом снимке, ошибке, итоге;
   хост — `Stop` в `OnHumanTurnStarting` (до канона) и `OnTurnStarted`, `Start` в `OnTurnStarted` для любого хода, кроме
@@ -105,7 +107,12 @@ namespace Game.Multiplayer
 - Сверх плана: `TurnFeedFilter.Removed`/`Building`; продюсер также следит за `ArmyActions.UnitDeployed` и
   `StealthSystem.StealthChangedAt` (армия появилась/исчезла без шага). Конструктор продюсера принимает отправку, номер
   канона, текущего игрока, игроков, внешний вид, часы и лог (для тестов). `FeedVisibility` не создан (не используется).
-- Не попадают в ленту (канон покажет): разделение армии без шага, постройка фасилити.
+- Лента следит только за армиями с собственным маркером (`ArmyVisibility.HasMarker`: не пустые, не тюрьма, не аэродром и
+  не палуба) — то же правило, что у карты и `ObservedEnemyArmiesAt`. Потеря/возврат обзора зрителя без шага армии
+  (`VisionSystem.VisibilityChanged`) сверяет все армии: `ArmyGone(LeftView)` / `ArmyAppeared`.
+- Перепроверка (refactor без смены поведения): общие `NetWriter.WriteArray` / `NetReader.ReadArray` для всех массивов
+  сообщений (строки, ростер, чат, гексы, лобби, лента); `NetHex` (`HexCoord` ↔ `HexDto`); тестовый `ArmyTestKit`.
+- Не попадают в ленту (канон покажет): разделение армии без шага, постройка фасилити; причина `Merged` пока не выдаётся.
 
 ## 4. Шаги
 1. **`ArmyVisibility.CanSee`:** найти в `ArmyController`/`HexSelectionController.Visuals` место, где армия показывается

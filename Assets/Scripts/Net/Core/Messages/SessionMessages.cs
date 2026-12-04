@@ -92,22 +92,8 @@ namespace Game.Net
         };
 
         // null → -1, as every array (Messages.md §1).
-        internal static void WriteArray(NetWriter w, RosterEntry[] entries)
-        {
-            if (entries == null) { w.WriteInt(-1); return; }
-            w.WriteInt(entries.Length);
-            for (int i = 0; i < entries.Length; i++) entries[i].Write(w);
-        }
-
-        internal static RosterEntry[] ReadArray(NetReader r)
-        {
-            int n = r.ReadInt();
-            if (n == -1) return null;
-            if (n < 0 || n > r.Remaining / MinWireSize) throw new NetProtocolException("Bad roster length: " + n);
-            var result = new RosterEntry[n];
-            for (int i = 0; i < n; i++) result[i] = Read(r);
-            return result;
-        }
+        internal static void WriteArray(NetWriter w, RosterEntry[] entries) => w.WriteArray(entries, (x, e) => e.Write(x));
+        internal static RosterEntry[] ReadArray(NetReader r) => r.ReadArray(Read, MinWireSize, "roster");
     }
 
     public sealed class Welcome : INetMessage

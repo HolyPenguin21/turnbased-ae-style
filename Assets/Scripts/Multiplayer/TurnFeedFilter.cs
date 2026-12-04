@@ -17,11 +17,11 @@ namespace Game.Multiplayer
             if (!sawBefore) return new FeedEventDto
             {
                 Kind = FeedEventKind.ArmyAppeared, ArmyId = armyId, PlayerId = ownerId, Appearance = appearanceIfNew,
-                Hexes = new[] { Hex(to) },
+                Hexes = new[] { to.ToDto() },
             };
             if (seesAfter) return new FeedEventDto
             {
-                Kind = FeedEventKind.ArmyPath, ArmyId = armyId, PlayerId = ownerId, Hexes = new[] { Hex(to) },
+                Kind = FeedEventKind.ArmyPath, ArmyId = armyId, PlayerId = ownerId, Hexes = new[] { to.ToDto() },
             };
             return Gone(armyId, ArmyGoneReason.LeftView, to);
         }
@@ -30,8 +30,8 @@ namespace Game.Multiplayer
         {
             if (!seesFrom && !seesTo) return null;
             var hexes = new List<HexDto>(2);
-            if (seesFrom) hexes.Add(Hex(from));
-            if (seesTo) hexes.Add(Hex(to));
+            if (seesFrom) hexes.Add(from.ToDto());
+            if (seesTo) hexes.Add(to.ToDto());
             return new FeedEventDto
             {
                 Kind = FeedEventKind.Strike, HasFrom = seesFrom, HasTo = seesTo, Hexes = hexes.ToArray(), Subkind = kind,
@@ -44,7 +44,7 @@ namespace Game.Multiplayer
             if (!seesHex) return null;
             return new FeedEventDto
             {
-                Kind = FeedEventKind.BattleAt, Hexes = new[] { Hex(hex) }, PlayerId = attacker, OtherPlayerId = defender,
+                Kind = FeedEventKind.BattleAt, Hexes = new[] { hex.ToDto() }, PlayerId = attacker, OtherPlayerId = defender,
                 WinnerPlayerId = winnerOrNull,
             };
         }
@@ -57,14 +57,12 @@ namespace Game.Multiplayer
         public static FeedEventDto? Building(bool seesHex, HexCoord hex, string ownerId, string kindKey)
         {
             if (!seesHex) return null;
-            return new FeedEventDto { Kind = FeedEventKind.BuildingChanged, Hexes = new[] { Hex(hex) }, PlayerId = ownerId, Text = kindKey };
+            return new FeedEventDto { Kind = FeedEventKind.BuildingChanged, Hexes = new[] { hex.ToDto() }, PlayerId = ownerId, Text = kindKey };
         }
 
         private static FeedEventDto Gone(int armyId, ArmyGoneReason reason, HexCoord hex) => new FeedEventDto
         {
-            Kind = FeedEventKind.ArmyGone, ArmyId = armyId, Subkind = (byte)reason, Hexes = new[] { Hex(hex) },
+            Kind = FeedEventKind.ArmyGone, ArmyId = armyId, Subkind = (byte)reason, Hexes = new[] { hex.ToDto() },
         };
-
-        internal static HexDto Hex(HexCoord hex) => new HexDto(hex.Q, hex.R);
     }
 }

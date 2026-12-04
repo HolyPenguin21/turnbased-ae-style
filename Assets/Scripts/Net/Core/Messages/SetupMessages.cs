@@ -78,23 +78,11 @@ namespace Game.Net
 
         public static HexDto Read(NetReader r) => new HexDto { Q = r.ReadInt(), R = r.ReadInt() };
 
-        internal const int MaxArray = 64;   // a placement region is the candidate and its neighbours
+        // A placement region (the candidate and its neighbours); a feed path of one batch (S14a).
+        public const int MaxArray = 64;
+        private const int WireSize = 8;
 
-        internal static void WriteArray(NetWriter w, HexDto[] hexes)
-        {
-            if (hexes == null) { w.WriteInt(-1); return; }
-            w.WriteInt(hexes.Length);
-            for (int i = 0; i < hexes.Length; i++) hexes[i].Write(w);
-        }
-
-        internal static HexDto[] ReadArray(NetReader r)
-        {
-            int n = r.ReadInt();
-            if (n == -1) return null;
-            if (n < 0 || n > MaxArray) throw new NetProtocolException("Bad hex list length: " + n);
-            var result = new HexDto[n];
-            for (int i = 0; i < n; i++) result[i] = Read(r);
-            return result;
-        }
+        internal static void WriteArray(NetWriter w, HexDto[] hexes) => w.WriteArray(hexes, (x, h) => h.Write(x));
+        internal static HexDto[] ReadArray(NetReader r) => r.ReadArray(Read, WireSize, "hex list", MaxArray);
     }
 }

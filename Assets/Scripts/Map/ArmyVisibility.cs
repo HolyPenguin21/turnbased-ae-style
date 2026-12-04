@@ -9,6 +9,11 @@ namespace Game.Map
     // viewer. Presentation-wide reveals (no viewer yet, the finished-match map, the debug reveal) stay with the map.
     public static class ArmyVisibility
     {
+        // An army with a marker of its own on the map: not empty, not a container shown through another army
+        // (a base's airfield, a carrier's deck) and not a prison (ArmyData.IsPrison).
+        public static bool HasMarker(ArmyData army) =>
+            army.Members.Count > 0 && !army.IsPrison && !army.IsAirfield && !army.IsCarrierContainer;
+
         public static bool CanSee(PlayerSetupData viewer, ArmyData army, HexCoord hex) =>
             CanSee(viewer, army, VisionSystem.IsVisible(viewer, hex));
 

@@ -160,9 +160,9 @@ struct FeedEventDto
     HexDto[] Hexes;           // ArmyPath: видимые шаги; Strike: [from?, to?] — см. HasFrom/HasTo
     bool HasFrom; bool HasTo; // Strike
     byte Subkind;             // ArmyGoneReason / StrikeKind / AiActivity
-    string Text;              // Notice, TurnActivity phrase
+    string Text;              // Notice, TurnActivity phrase; BuildingChanged: вид постройки (authoredKey)
     string OtherPlayerId;     // BattleAt: defender; winner — в Text не кладём: WinnerPlayerId ниже
-    string WinnerPlayerId;    // BattleAt (итог); null = бой начат
+    string WinnerPlayerId;    // BattleAt: null = бой начат, "" = итог без победителя
 }
 ```
 

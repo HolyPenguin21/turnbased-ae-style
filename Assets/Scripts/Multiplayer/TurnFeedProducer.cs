@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using Game.Ai;
 using Game.Aviation;
 using Game.Combat;
@@ -9,7 +8,6 @@ using Game.HexGrid;
 using Game.Map;
 using Game.Net;
 using Game.Players;
-using Game.Saves;
 using Game.Units;
 using UnityEngine;
 
@@ -86,6 +84,7 @@ namespace Game.Multiplayer
             InfrastructureActions.BaseFounded += OnBaseFounded;
             BuildingRegistry.VisualStateChanged += OnBuildingChanged;
             AiActivityFeed.Reported += OnActivity;
+            VisionSystem.VisibilityChanged += OnVisibilityChanged;
         }
 
         // The turn ends here: what is buffered goes out, nothing more is collected.
@@ -103,6 +102,7 @@ namespace Game.Multiplayer
             InfrastructureActions.BaseFounded -= OnBaseFounded;
             BuildingRegistry.VisualStateChanged -= OnBuildingChanged;
             AiActivityFeed.Reported -= OnActivity;
+            VisionSystem.VisibilityChanged -= OnVisibilityChanged;
             Flush();
             running = false;
             viewers.Clear();
@@ -135,10 +135,8 @@ namespace Game.Multiplayer
 
         private static bool Quiet => Game.Setup.MatchRestoreScope.IsRestoring;
 
-        // Containers without a marker of their own (a base's airfield, a carrier's deck) and prisons are not armies on
-        // the map; their content shows through the army that carries them.
-        private static bool Watched(ArmyData army) =>
-            army != null && !army.IsAirfield && !army.IsCarrierContainer && !army.IsPrison;
+        // Only armies with a marker of their own, as the map draws them (empty shells, containers and prisons are not).
+        private static bool Watched(ArmyData army) => army != null && ArmyVisibility.HasMarker(army);
 
         private void OnRelocated(ArmyData army, HexCoord from, HexCoord to)
         {
@@ -159,17 +157,28 @@ namespace Game.Multiplayer
         private void Reconcile(ArmyData army)
         {
             if (!Watched(army)) return;
-            foreach (PlayerSetupData viewer in viewers)
-            {
-                HashSet<int> visible = seen[viewer];
-                bool saw = visible.Contains(army.Id);
-                bool sees = ArmyRegistry.IsRegistered(army) && ArmyVisibility.CanSee(viewer, army, army.Hex);
-                if (saw == sees) continue;
-                byte[] bytes = sees ? appearance(army) : null;
-                FeedEventDto? e = TurnFeedFilter.Step(army.Id, army.Owner?.PlayerId, saw, sees, army.Hex, army.Hex, bytes);
-                Track(visible, army.Id, sees);
-                if (e.HasValue) Add(viewer, e.Value);
-            }
+            foreach (PlayerSetupData viewer in viewers) Reconcile(viewer, army);
+        }
+
+        private void Reconcile(PlayerSetupData viewer, ArmyData army)
+        {
+            HashSet<int> visible = seen[viewer];
+            bool saw = visible.Contains(army.Id);
+            bool sees = ArmyRegistry.IsRegistered(army) && ArmyVisibility.CanSee(viewer, army, army.Hex);
+            if (saw == sees) return;
+            byte[] bytes = sees ? appearance(army) : null;
+            FeedEventDto? e = TurnFeedFilter.Step(army.Id, army.Owner?.PlayerId, saw, sees, army.Hex, army.Hex, bytes);
+            Track(visible, army.Id, sees);
+            if (e.HasValue) Add(viewer, e.Value);
+        }
+
+        // The viewer's own sight changed (an army or a building of theirs was lost, or the turn's player gave or took
+        // vision): every army they now see or no longer see.
+        private void OnVisibilityChanged(PlayerSetupData player)
+        {
+            if (Quiet || player == null || !seen.ContainsKey(player)) return;
+            foreach (ArmyData army in ArmyRegistry.AllArmies())
+                if (Watched(army)) Reconcile(player, army);
         }
 
         private void OnDeployed(ArmyData army, UnitData unit)
@@ -198,8 +207,10 @@ namespace Game.Multiplayer
 
         private void OnAirStrike(ArmyData airArmy, HexCoord hex) => Strike(hex, hex, StrikeKind.Air);
 
+        // From where the launcher stands (an anti-air blast comes from the AA's hex) to the blast's hex.
         private void OnExplosion(ExplosionAttack blast) =>
-            Strike(blast.Hex, blast.Hex, blast.Launcher != null && blast.Launcher.IsAviation ? StrikeKind.Bomb : StrikeKind.Missile);
+            Strike(blast.LauncherArmy != null ? blast.LauncherArmy.Hex : blast.Hex, blast.Hex,
+                blast.Launcher != null && blast.Launcher.IsAviation ? StrikeKind.Bomb : StrikeKind.Missile);
 
         private void Strike(HexCoord from, HexCoord to, StrikeKind kind)
         {
@@ -271,14 +282,14 @@ namespace Game.Multiplayer
             buffers[viewer].Add(e);
         }
 
-        // Consecutive steps of one army the viewer watches become one path (up to the wire's hex list limit).
+        // Consecutive steps of one army the viewer watches become one path (up to the wire's hex list limit, HexDto.MaxArray).
         private void AddStep(PlayerSetupData viewer, FeedEventDto e)
         {
             List<FeedEventDto> buffer = buffers[viewer];
             if (e.Kind == FeedEventKind.ArmyPath && buffer.Count > 0)
             {
                 FeedEventDto last = buffer[buffer.Count - 1];
-                if (last.Kind == FeedEventKind.ArmyPath && last.ArmyId == e.ArmyId && last.Hexes.Length < MaxPathHexes)
+                if (last.Kind == FeedEventKind.ArmyPath && last.ArmyId == e.ArmyId && last.Hexes.Length < HexDto.MaxArray)
                 {
                     var hexes = new HexDto[last.Hexes.Length + e.Hexes.Length];
                     last.Hexes.CopyTo(hexes, 0);
@@ -291,21 +302,17 @@ namespace Game.Multiplayer
             Add(viewer, e);
         }
 
-        internal const int MaxPathHexes = 64;   // HexDto's wire list limit
-
         // ---- Appearance ----
 
-        // The army's marker as the viewer will draw it: a frozen copy of the live marker in the save's visual form
-        // (MatchPresentationCodec.CaptureVisual takes only frozen copies). null: no marker, or it cannot be written —
-        // the viewer then draws the owner's default marker (S14b).
+        // The army's marker as the viewer will draw it (Game.Saves.MatchPresentationCodec.CaptureLiveAppearance). null: no
+        // marker, or it cannot be written — the viewer then draws the owner's default marker (S14b).
         internal static byte[] AppearanceBytes(ArmyData army)
         {
             MapObjectVisual live = army?.Controller != null ? army.Controller.Visual : null;
             if (live == null) return null;
-            MapObjectVisual frozen = live.CreateFrozenSnapshot();
             try
             {
-                byte[] bytes = Encoding.UTF8.GetBytes(MatchSaveJson.Serialize(MatchPresentationCodec.CaptureVisual(frozen)));
+                byte[] bytes = Game.Saves.MatchPresentationCodec.CaptureLiveAppearance(live);
                 return bytes.Length <= FeedEventDto.MaxAppearance ? bytes : null;
             }
             catch (Exception e)
@@ -313,7 +320,6 @@ namespace Game.Multiplayer
                 Debug.LogWarning("[MP] feed: no appearance for army " + army.Id + ": " + e.Message);
                 return null;
             }
-            finally { UnityObjectLifetime.Destroy(frozen.gameObject); }
         }
     }
 }
