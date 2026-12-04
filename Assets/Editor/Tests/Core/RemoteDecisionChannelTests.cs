@@ -167,7 +167,9 @@ namespace Game.EditorTests
             IEnumerator ask = Ask(hostChannel, clientPlayer,
                 new DecisionContext { Round = 3, Phase = StrategicTurnPhase.Ready, LeaseId = null }, result);
             kit.Net.DropConnection(ClientPeer);   // the owner's connection drops
+            kit.Now += NetSession.SilenceTimeoutMs + 1;
             kit.Pump();
+            Assert.That(kit.Host.Roster.Find(ClientPeer).State, Is.EqualTo(MemberState.Lost));
             Assert.That(ask.MoveNext(), Is.False, "nobody to ask: closed at once");
             Assert.That(result.Outcome, Is.EqualTo(RemoteDecisionOutcome.TimedOut), "until S18b: the AI policy at once");
 
@@ -182,7 +184,9 @@ namespace Game.EditorTests
                 new DecisionContext { Round = 3, Phase = StrategicTurnPhase.Ready, LeaseId = null }, second);
             Assert.That(again.MoveNext(), Is.True);
             kit.Net.DropConnection(new NetPeerId(4));
+            kit.Now += NetSession.SilenceTimeoutMs + 1;   // the host hears the silence: the owner is Lost
             kit.Pump();
+            Assert.That(kit.Host.Roster.Find(new NetPeerId(4)).State, Is.EqualTo(MemberState.Lost));
             Assert.That(again.MoveNext(), Is.False);
             Assert.That(second.Outcome, Is.EqualTo(RemoteDecisionOutcome.TimedOut));
         }

@@ -46,11 +46,14 @@ namespace Game.Multiplayer
         public static NetPeerId PeerOf(string playerId) =>
             playerId != null && peersByPlayer.TryGetValue(playerId, out NetPeerId peer) ? peer : NetPeerId.None;
 
-        public static PlayerSetupData PlayerOf(NetPeerId peer)
+        public static PlayerSetupData PlayerOf(NetPeerId peer) => FindPlayer(PlayerIdOf(peer));
+
+        // The player a connection drives, by id only (no player object of the world needed).
+        public static string PlayerIdOf(NetPeerId peer)
         {
             if (!peer.IsValid) return null;
             foreach (KeyValuePair<string, NetPeerId> pair in peersByPlayer)
-                if (pair.Value == peer) return FindPlayer(pair.Key);
+                if (pair.Value == peer) return pair.Key;
             return null;
         }
 

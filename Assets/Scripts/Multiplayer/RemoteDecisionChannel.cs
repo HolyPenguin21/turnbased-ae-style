@@ -232,7 +232,7 @@ namespace Game.Multiplayer
         private void OnMemberLost(NetPeerId peer)
         {
             if (disposed) return;
-            string playerId = NetMatchContext.PlayerOf(peer)?.PlayerId;
+            string playerId = NetMatchContext.PlayerIdOf(peer);
             if (playerId != null) arbiter.CloseAllFor(playerId, DecisionOutcome.TimedOut);
         }
 
