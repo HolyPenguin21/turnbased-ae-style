@@ -19,9 +19,13 @@ namespace Game.EditorTests
             bool lost = false, left = false; client.ConnectionLost += () => lost = true; client.HostLeft += () => left = true;
             client.Connect("host", "C", null, null, default);
             for (int i = 0; i < 5; i++) { host.Tick(now); client.Tick(now); }
+            Assert.That(host.IsConnected(new NetPeerId(2)), Is.True);
             net.DropConnection(new NetPeerId(2));
             now += 10_001; host.Tick(now); client.Tick(now);
             Assert.That(host.Roster.Find(new NetPeerId(2)).State, Is.EqualTo(MemberState.Lost));
+            Assert.That(host.IsConnected(new NetPeerId(2)), Is.False);
+            Assert.That(host.IsConnected(new NetPeerId(1)), Is.True, "the host itself");
+            Assert.That(host.IsConnected(new NetPeerId(9)), Is.False, "not a member");
             Assert.That(lost, Is.True); Assert.That(left, Is.False);
             Assert.That(client.State, Is.EqualTo(ClientState.Lost));
         }

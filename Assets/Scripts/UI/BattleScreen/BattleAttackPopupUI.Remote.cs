@@ -47,7 +47,7 @@ namespace Game.UI
                 if (Cancelled()) yield break;
                 if (!got) break;
                 if (input.Kind == ChallengeInputKind.EndDecisionTurn) yield break;   // RunDuel closes the turn
-                CardData card = input.Kind == ChallengeInputKind.PlayTactic ? HandCard(isDefenderTurn, input.CardRuntimeId) : null;
+                CardData card = input.Kind == ChallengeInputKind.PlayTactic ? _challengeSession.FindTactic(isDefenderTurn, input.CardRuntimeId) : null;
                 ChallengeInputResult result = _challengeSession.Execute(input);
                 if (!result.Accepted) continue;
                 if (input.Kind == ChallengeInputKind.SpendLuck)
@@ -69,15 +69,6 @@ namespace Game.UI
                 yield break;
             }
             yield return RunAiTurn(isDefenderTurn);
-        }
-
-        private CardData HandCard(bool defenderSide, long runtimeId)
-        {
-            var hand = (defenderSide ? _defender : _attacker)?.Owner?.Tactics;
-            if (hand == null) return null;
-            foreach (CardData card in hand.Cards)
-                if (card != null && card.RuntimeId == runtimeId) return card;
-            return null;
         }
 
         // ---- Mirror ----

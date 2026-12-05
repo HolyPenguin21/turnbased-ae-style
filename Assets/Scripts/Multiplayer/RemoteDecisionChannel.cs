@@ -222,8 +222,7 @@ namespace Game.Multiplayer
         private void Forward(DecisionRequest r, NetPeerId requester, NetPeerId owner)
         {
             if (owner == LocalPeer) { OnOwnerRequest(r); return; }
-            SessionMember member = host.Roster.Find(owner);
-            if (member != null && member.State == MemberState.Connected && member.Connection.IsValid) host.SendTo(owner, r);
+            if (host.IsConnected(owner)) host.SendTo(owner, r);
             else arbiter.CloseAllFor(r.OwnerPlayerId, DecisionOutcome.TimedOut);   // until S18b: the AI decides at once
         }
 

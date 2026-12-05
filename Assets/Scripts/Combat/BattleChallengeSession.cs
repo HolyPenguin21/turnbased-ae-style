@@ -130,7 +130,8 @@ namespace Game.Combat
             return result;
         }
 
-        private CardData FindTactic(bool defenderSide, long runtimeId)
+        // The card of this side's tactic hand with that runtime id (null when it is not there).
+        public CardData FindTactic(bool defenderSide, long runtimeId)
         {
             var hand = HandOf(defenderSide);
             if (hand == null) return null;
@@ -170,14 +171,19 @@ namespace Game.Combat
         {
             while (Execute(new ChallengeInput(ChallengeInputKind.BeginDecisionTurn)) is var turn && turn.Accepted)
             {
-                bool defenderTurn = turn.DefenderTurn;
-                while (ShouldAiSpend(defenderTurn)
-                    && Execute(new ChallengeInput(ChallengeInputKind.SpendLuck, defenderTurn)) is var spend && spend.Accepted)
-                    if (!AiLuckSpendPolicy.ContinuesAfterReroll(defenderTurn, spend.RerolledHit)) break;
-                var tactic = ChooseAiTactic(defenderTurn, interceptor);
-                if (tactic != null) Execute(new ChallengeInput(ChallengeInputKind.PlayTactic, defenderTurn, tactic.RuntimeId));
-                Execute(new ChallengeInput(ChallengeInputKind.EndDecisionTurn, defenderTurn));
+                PlayAiTurn(turn.DefenderTurn, interceptor);
+                Execute(new ChallengeInput(ChallengeInputKind.EndDecisionTurn, turn.DefenderTurn));
             }
+        }
+
+        // The AI's Luck spends and tactic inside one open decision turn of that side (the turn is not ended here).
+        public void PlayAiTurn(bool defenderTurn, UnitData interceptor = null)
+        {
+            while (ShouldAiSpend(defenderTurn)
+                && Execute(new ChallengeInput(ChallengeInputKind.SpendLuck, defenderTurn)) is var spend && spend.Accepted)
+                if (!AiLuckSpendPolicy.ContinuesAfterReroll(defenderTurn, spend.RerolledHit)) break;
+            var tactic = ChooseAiTactic(defenderTurn, interceptor);
+            if (tactic != null) Execute(new ChallengeInput(ChallengeInputKind.PlayTactic, defenderTurn, tactic.RuntimeId));
         }
 
         // The whole challenge without a popup (off-screen fights, explosions, aviation): roll,

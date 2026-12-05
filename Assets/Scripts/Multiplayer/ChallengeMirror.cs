@@ -413,7 +413,7 @@ namespace Game.Multiplayer
                     ChallengeInput input;
                     try { input = EncounterSetupCodec.DecodeInput(m.Input); }
                     catch (Exception) { RequestResync(m.StepSeq, Session.Digest()); return; }
-                    CardData card = input.Kind == ChallengeInputKind.PlayTactic ? HandCard(input) : null;
+                    CardData card = input.Kind == ChallengeInputKind.PlayTactic ? Session.FindTactic(input.DefenderSide, input.CardRuntimeId) : null;
                     ChallengeInputResult result = Apply(input);
                     applied = m.StepSeq;
                     ulong digest = Session.Digest();
@@ -431,15 +431,6 @@ namespace Game.Multiplayer
                     events.Add(new Event(EventKind.Closed));
                     return;
             }
-        }
-
-        private CardData HandCard(ChallengeInput input)
-        {
-            UnitData side = input.DefenderSide ? built.Defender : built.Attacker;
-            if (side?.Owner == null) return null;
-            foreach (CardData card in side.Owner.Tactics.Cards)
-                if (card != null && card.RuntimeId == input.CardRuntimeId) return card;
-            return null;
         }
 
         // Execute and follow the open decision turn.
