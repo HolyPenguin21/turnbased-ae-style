@@ -133,8 +133,14 @@ namespace Game.Combat
   `BattlePostActionResolution`; `BattleAttackApplication.PostAction` — итог после попадания.
 - `BattleEngine.PreviewAttack` (проекция результата для попапа), `Abandon` (снять призванных при уходе из незавершённого боя),
   свойства `Map`/`Selection` (коллабораторы карты для отступления, захвата, завершения), `ConfigureSummons` (карта и фабрика
-  `RaiseTheRots`; ничья армия не призывает), `ActingUnit`, `IsDeployed`, `CaptureKillStep`, `ActiveChallenge`.
+  `RaiseTheRots`; ничья армия не призывает), `IsDeployed`, `CaptureKillStep`, `ActiveChallenge`; `CurrentActor` — только в
+  фазе действия.
 - `ExplosionAttackPresenter.Run` → `PlayTarget` (попап одной цели); `BattleAttackPopupUI.BeginCaptureKill` принимает сессию движка.
+- Перепроверка: мутаторы движка, которые не зовёт игровой код (`StartRound`, `AdvanceTurn`, `TryMoveUnit`, `TryPass`,
+  `TryBeginAttack`, `TrySwapDeployment`, `CommitRetreat`, `CompleteRetreat`, `CompleteBattle`, `SpawnBattleSummons`,
+  `CreateExplosionAttack`, `PrepareGroundAttack`, `ApplyAttackPlan`, …), — `internal` (тесты видят через `InternalsVisibleTo`);
+  снаружи бой меняется только через `Execute`. Не вводы (настройка до первого ввода): `ConfigureSummons`, `Map`/`Selection`,
+  `BattleEngine.CreateTargetOnlyCaptureKillSequence` (охота), `Abandon` (локальная уборка) — повторяющая сторона делает то же.
 - Ход человека: клик → `RequestLocalAction`, анимация хода карты идёт в источнике перед `MoveUnit` (тот же кадр); перестановка
   при развёртывании — `Execute(SwapDeployment)` сразу (без драйвера, ответ немедленный).
 
