@@ -21,8 +21,8 @@ namespace Game.UI
 {
     // Battle-grid rendering and click/drag handling half of BattleScreenUI — split out purely
     // for file size, same reasoning as HexSelectionController's own multi-file split. Shares
-    // this class's fields (_grid/_cells/_arranging/etc.) and the state-machine methods in the
-    // main file (EndTurn) and BattleScreenUI.Combat.cs (BeginAttack) automatically via `partial`.
+    // this class's fields (_grid/_cells/_arranging/etc.) automatically via `partial`. A click
+    // becomes an input of the person's side (BattleScreenUI.Flow.cs), executed by the driver.
     public partial class BattleScreenUI
     {
         private bool IsLocalRow(int row) => _localArmy != null && (row == _localFrontRow || row == _localBackRow);
@@ -36,7 +36,6 @@ namespace Game.UI
         private bool _gridLayoutSizeCaptured;
         private bool _turnQueueLayoutDirty;
         private static readonly ProfilerMarker GridRefreshMarker = new ProfilerMarker("BattleUI.RefreshGrid");
-        private Coroutine _moveRoutine;
         private BattleGridCellUI _movingCell;
         private bool _moveLayoutWasEnabled;
 
@@ -175,8 +174,8 @@ namespace Game.UI
         }
 
         // Any modal on top of the battle grid that OnCellClicked must not act underneath — chiefly
-        // outcomePopup: EndTurn calls ResolveRetreat() directly once the grace round's last unit
-        // finishes, without ever clearing _currentActingUnit first (that only happens later, via
+        // outcomePopup: the retreat completes once the grace round's last unit finishes, without
+        // ever clearing _currentActingUnit first (that only happens later, via
         // ResetBattlePanel), so "The enemy retreats." can be showing while _currentActingUnit
         // still points at the unit that just acted and the grid still highlights its legal
         // targets — see the user's own report: still able to attack with that unit while the
@@ -209,12 +208,14 @@ namespace Game.UI
             if (cell.Unit == null)
             {
                 if (_battleEngine.CanMoveUnit(_currentActingUnit, cell.Row, cell.Col))
-                    PerformMove(actorRow, actorCol, cell.Row, cell.Col);
+                    RequestLocalAction(new BattleInput(BattleInputKind.MoveUnit)
+                        { ActorUnitId = _currentActingUnit.RuntimeId, Row = cell.Row, Col = cell.Col });
                 return;
             }
 
             if (_battleEngine.CanGroundAttack(_currentActingUnit, cell.Unit))
-                BeginAttack(_currentActingUnit, cell.Unit);
+                RequestLocalAction(new BattleInput(BattleInputKind.Attack)
+                    { ActorUnitId = _currentActingUnit.RuntimeId, TargetUnitId = cell.Unit.RuntimeId });
         }
 
         private BattleGridCellUI FindCell(int row, int col)
@@ -224,17 +225,16 @@ namespace Game.UI
             return index < _cells.Count ? _cells[index] : null;
         }
 
-        private void PerformMove(int fromRow, int fromCol, int toRow, int toCol)
+        // Slides the actor's card to its destination on a screen a person watches; the MoveUnit
+        // input is executed right after, in the same frame (the source runs this inside the driver).
+        private IEnumerator AnimateMove(int fromRow, int fromCol, int toRow, int toCol)
         {
-            if (_isAnimatingMove) return;
+            if (_isAnimatingMove) yield break;
             BattleGridCellUI fromCell = FindCell(fromRow, fromCol);
             BattleGridCellUI toCell = FindCell(toRow, toCol);
             if (!HasInteractiveParticipant || _presentationSuppressed || moveAnimDuration <= 0f
                 || fromCell == null || toCell == null)
-            {
-                CompleteMove(fromRow, fromCol, toRow, toCol);
-                return;
-            }
+                yield break;
 
             _isAnimatingMove = true;
             _movingCell = fromCell;
@@ -243,37 +243,16 @@ namespace Game.UI
                 _moveLayoutWasEnabled = _responsiveGridLayout.enabled;
                 _responsiveGridLayout.enabled = false;
             }
-            _moveRoutine = StartBattleRoutine(AnimateThenMove(fromCell, toCell));
-        }
-
-        private IEnumerator AnimateThenMove(BattleGridCellUI from, BattleGridCellUI to)
-        {
-            yield return from.AnimateMoveTo(to.RectTransform, moveAnimDuration);
-            RestoreMoveLayout();
-            CompleteMove(from.Row, from.Col, to.Row, to.Col);
-        }
-
-        private void CompleteMove(int fromRow, int fromCol, int toRow, int toCol)
-        {
-            if (_battleEngine == null
-                || !_battleEngine.TryMoveUnit(_currentActingUnit, fromRow, fromCol, toRow, toCol))
-            {
-                RefreshGrid();
-                return;
-            }
-            EndTurn();
-        }
-
-        private void CancelMovePresentation()
-        {
-            StopBattleRoutine(_moveRoutine);
+            yield return fromCell.AnimateMoveTo(toCell.RectTransform, moveAnimDuration);
             RestoreMoveLayout();
         }
+
+        // The animation runs inside the battle's flow routine, stopped with it (CancelFlow).
+        private void CancelMovePresentation() => RestoreMoveLayout();
 
         private void RestoreMoveLayout()
         {
             if (!_isAnimatingMove) return;
-            _moveRoutine = null;
             if (_movingCell != null) _movingCell.RestoreMovePose();
             _movingCell = null;
             if (_responsiveGridLayout != null) _responsiveGridLayout.enabled = _moveLayoutWasEnabled;
@@ -299,9 +278,12 @@ namespace Game.UI
                     continue;
                 if (!RectTransformUtility.RectangleContainsScreenPoint(cell.RectTransform, screenPosition, cam))
                     continue;
-                if (_battleEngine == null
-                    || !_battleEngine.TrySwapDeployment(dragged.Row, dragged.Col, cell.Row, cell.Col,
-                        _localFrontRow, _localBackRow))
+                if (_battleEngine == null || dragged.Unit == null
+                    || !_battleEngine.Execute(new BattleInput(BattleInputKind.SwapDeployment)
+                    {
+                        DefenderSide = _localArmy == _defender, ActorUnitId = dragged.Unit.RuntimeId,
+                        Row = cell.Row, Col = cell.Col,
+                    }).Accepted)
                     continue;
                 RefreshGrid();
                 return;
@@ -327,7 +309,7 @@ namespace Game.UI
                 return;
             }
 
-            // Defense includes the same terrain/Base-building bonus BeginAttack actually rolls
+            // Defense includes the same terrain/Base-building bonus an attack actually rolls
             // with (only ever nonzero for the battle's original _defender — see
             // GetDisplayedDefenseBonus's own comment), so this always matches the real tokens pool.
             detailText.text = UnitDetailFormatter.Format(unit, gameConfig, GetDisplayedDefenseBonus(unit),

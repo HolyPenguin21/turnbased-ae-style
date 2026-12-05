@@ -38,16 +38,20 @@ namespace Game.UI
     //              initial Arrangement placement, not round movement — see BattleScreenUI.Grid.cs's
     //              IsAdjacentMoveTarget), or an enemy in range to open the Ground Combat popup
     //              (see OnCellClicked/BattleAttackPopupUI) — either ends
-    //              its turn (EndTurn), same as Pass. An AI-owned unit's turn still just
-    //              auto-passes (no AI decision-making yet).
+    //              its turn, same as Pass. An AI-owned unit acts through BattleAiInputSource.
+    //
+    // The order of the battle (summons, deployment, round starts, actions, attacks, the end) is
+    // BattleFlowDriver's; every change goes through BattleEngine.Execute. This screen is the
+    // driver's presenter and the input source of the sides played here (BattleScreenUI.Flow.cs).
     //
     // No close/quit here — the user decided that belongs to a future main-menu feature, not this
     // screen (see Hide's own comment).
     //
-    // Split across 4 files by concern, purely for size — all share this same field block and the
-    // state-machine methods below (EndTurn, Show/Hide, BeginRound, ShowAiThought), which live
-    // here since every part uses them:
-    //   - BattleScreenUI.cs (this file): fields, lifecycle, round/turn state machine.
+    // Split across files by concern, purely for size — all share this same field block and the
+    // methods below (Show/Hide, RefreshTurnOrder, ShowAiThought), which live here since every
+    // part uses them:
+    //   - BattleScreenUI.cs (this file): fields, lifecycle, turn-order presentation.
+    //   - BattleScreenUI.Flow.cs: the sides' input sources and the presentation of each input.
     //   - BattleScreenUI.Combat.cs: attack resolution, battle-end/chain-battle handling.
     //   - BattleScreenUI.Retreat.cs: retreat-destination resolution.
     //   - BattleScreenUI.Grid.cs: grid rendering, cell click/drag handling.
@@ -110,7 +114,7 @@ namespace Game.UI
         [SerializeField] private Transform gridContainer;
         [SerializeField] private BattleGridCellUI gridCellPrefab;
 
-        // Beat before an AI-owned unit chooses Move, Attack, or Pass (see AutoActAfterDelay) —
+        // Beat before an AI-owned unit chooses Move, Attack, or Pass (see AutomatedInput) —
         // purely a pacing/readability delay, same idea as GameTurnController.PassAfterDelay for the
         // strategic-map turn loop.
         [SerializeField] private float aiActionDelay = 0.5f;
@@ -187,8 +191,8 @@ namespace Game.UI
         private ArmyData _localArmy;
         private int _localFrontRow;
         private int _localBackRow;
-        // Set by OnRetreatClicked, cleared once ResolveRetreat runs — while set, the retreating
-        // side's units are excluded from the acting turn order (see OnStartRoundClicked) for one
+        // Set by a Retreat input, cleared once the retreat completes — while set, the retreating
+        // side's units are excluded from the acting turn order (BattleEngine.StartRound) for one
         // final "grace round" that lets the OTHER side get a last hit in before the army actually
         // leaves, per the user's own spec.
         private ArmyData _retreatingArmy
@@ -238,10 +242,8 @@ namespace Game.UI
         // Whoever's currently up in the turn order (see RefreshTurnOrder) — null during
         // Arrangement/Round-start, before any round has actually begun.
         private UnitData _currentActingUnit;
-        private Coroutine _aiAutoPassRoutine;
-        private Coroutine _aiArrangementRoutine;
         // A battle with no human participant resolves its actions back to back with no pacing beat,
-        // and each action re-enters AutoActAfterDelay synchronously — without this the whole fight
+        // and each action follows the previous one synchronously — without this the whole fight
         // (every action's grid/queue rebuild) landed in ONE frame (~230 ms profiled). Same
         // wall-clock budget idea as the AI turn loop: keep acting until the budget is spent, then
         // hand one frame back to the engine.
@@ -249,18 +251,6 @@ namespace Game.UI
         private float _unpacedBattleFrameStart = -1f;
         private bool _isAnimatingMove;
         private Canvas _canvas;
-        // Anti-stalling counter for BattleAi.ChooseAction — how many turns in a row a given AI
-        // unit has waited instead of advancing (see BattleAi's own MaxWaitStreak).
-        private readonly Dictionary<UnitData, int> _aiWaitStreak = new Dictionary<UnitData, int>();
-        // Previous origin cell for each AI unit's last move. BattleAi uses this to reject an
-        // immediate A->B->A reversal when a genuine closing step is available.
-        private readonly Dictionary<UnitData, Vector2Int> _aiPreviousPositions = new Dictionary<UnitData, Vector2Int>();
-        // This round's own BattleAi.RetreatAssessment.FavorableForAdvance for whichever AI army
-        // ConsiderAiRetreat actually assessed (see TryAssessSideRetreat) — read by
-        // AutoActAfterDelay so ChooseAction knows the SAME projection that cleared this army to
-        // keep fighting also already found the numbers clearly in its favor, instead of each
-        // unit re-deciding "is exposure worth it" from zero context every single turn.
-        private readonly Dictionary<ArmyData, bool> _aiFavorableThisRound = new Dictionary<ArmyData, bool>();
         // Seconds since the human's last action on their own turn — past aiIdleThreshold, the AI
         // offers a small idle nudge (see Update). Negative while it isn't the human's turn at all.
         private float _idleTimer = -1f;
@@ -428,7 +418,7 @@ namespace Game.UI
 
         public void Show(HexCoord hex, List<ArmyData> participants, Action onClosed, bool fastResolve = false)
         {
-            CancelAiArrangement();
+            CancelFlow();
             CancelMovePresentation();
             ArmyData attacker = participants != null && participants.Count > 0 ? participants[0] : null;
             ArmyData defender = participants != null && participants.Count > 1 ? participants[1] : null;
@@ -473,7 +463,7 @@ namespace Game.UI
             }
 
             BattleGrid grid = BattleGrid.FromArmies(attacker, defender);
-            _battleState = new BattleState(hex, attacker, defender, grid, battleSeed);
+            _battleState = new BattleState(hex, attacker, defender, grid, battleSeed, _tacticsCritical);
             AbilityMagnitudes battleMagnitudes = attackPopup != null
                 ? attackPopup.Magnitudes : AbilityMagnitudes.Default;
             if (_battleEngine != null)
@@ -484,7 +474,7 @@ namespace Game.UI
             _healEffectStarts.Clear();
             _drillEffectStarts.Clear();
             _battleEngine = new BattleEngine(_battleState, battleMagnitudes,
-                new System.Random(battleSeed), map);
+                new System.Random(battleSeed), map) { Selection = hexSelectionController };
             if (!_presentationSuppressed)
             {
                 _battleEngine.UnitHealed += OnUnitHealed;
@@ -509,13 +499,11 @@ namespace Game.UI
             Game.Map.StealthSystem.RevealArmy(_defender);
 
 
-            // UnitAbilities.RaiseTheRots — conjure each side's summoner-granted extra units onto
-            // the grid now, BEFORE either the AI's own arrangement pass below or the human's
-            // Arrangement phase, so both see the full board. A chained fight on the same hex runs
-            // Show() again and re-conjures a fresh set; StripSummonedUnits removes them as the
-            // battle tears down (and before a retreat relocates the army).
-            SpawnRaiseTheRotsFor(_attacker, BattleGrid.AttackerFrontRow, BattleGrid.AttackerBackRow);
-            SpawnRaiseTheRotsFor(_defender, BattleGrid.DefenderFrontRow, BattleGrid.DefenderBackRow);
+            // UnitAbilities.RaiseTheRots — each side's summoner-granted extra units are conjured by
+            // the battle's first inputs (BattleFlowDriver), BEFORE either side's arrangement, so both
+            // see the full board. A chained fight on the same hex re-conjures a fresh set; the engine
+            // removes them as the battle ends (and before a retreat relocates the army).
+            ConfigureRaiseTheRots();
 
             BattleDebugLog.BeginBattle(_attacker?.Name ?? "?", _defender?.Name ?? "?", hex.ToString());
 
@@ -529,16 +517,14 @@ namespace Game.UI
             // for that fight (see OnBattleOutcomeAcknowledged) without ever going through Hide()
             // in between — Hide() is the only other place this gets cleared, so without this a
             // retreat already resolved (or still pending) against the FIRST army leaked into the
-            // second battle: it suppressed ConsiderAiRetreat's own fresh decision every round
-            // (its guard is just "_retreatingArmy != null") and, worse, made EndTurn fire
+            // second battle: it suppressed the AI's own fresh retreat decision every round
+            // (its guard is just "_retreatingArmy != null") and, worse, made the turn advance fire
             // ResolveRetreat on that stale/already-gone army the moment the new battle's first
             // round ended — a bogus "the enemy retreats" for an army that wasn't even part of
             // this fight, while the actual current opponent's own retreat never got a chance to
             // engage the mechanic at all (see the user's own report: retreat announced again and
-            // again, never actually taking effect).
-            _aiWaitStreak.Clear();
-            _aiPreviousPositions.Clear();
-            _aiFavorableThisRound.Clear();
+            // again, never actually taking effect). The AI's per-battle memory lives in this
+            // battle's BattleAiInputSource (StartFlow).
 
             _localArmy = null;
             _secondLocalArmy = null;
@@ -559,10 +545,7 @@ namespace Game.UI
             }
 
             // The player can arrange while the AI plans from roster stats only. Ready and
-            // automatic round start wait for the complete, atomically committed AI layout.
-            if (IsAutomatedSide(_attacker) || IsAutomatedSide(_defender))
-                _aiArrangementRoutine = StartBattleRoutine(ArrangeAiAndContinue(_battleEngine));
-
+            // automatic round start wait for the complete AI layout (BattleFlowDriver deployment).
             if (HasInteractiveParticipant && arrangePopup != null)
             {
                 // The grid itself (the local player's own cards + the opponent's still-empty
@@ -595,8 +578,8 @@ namespace Game.UI
                     readyButton.gameObject.SetActive(false);
                 if (passButton != null)
                     passButton.gameObject.SetActive(true);
-                if (_aiArrangementRoutine == null) BeginRound();
             }
+            StartFlow();
         }
 
         private void SetLocalSide(ArmyData army)
@@ -607,261 +590,30 @@ namespace Game.UI
             _localBackRow = attacker ? BattleGrid.AttackerBackRow : BattleGrid.DefenderBackRow;
         }
 
-        private IEnumerator ArrangeAiAndContinue(BattleEngine engine)
-        {
-            // Let the screen/popup render before the first projection; also ensures the
-            // Coroutine handle is assigned before any completion path can clear it.
-            yield return null;
-            if (engine != _battleEngine) yield break;
-            if (IsAutomatedSide(_attacker))
-                yield return engine.ArrangeAiArmyRoutine(_attacker, _defender,
-                    BattleGrid.AttackerFrontRow, BattleGrid.AttackerBackRow, map);
-            if (engine != _battleEngine) yield break;
-            if (IsAutomatedSide(_defender))
-                yield return engine.ArrangeAiArmyRoutine(_defender, _attacker,
-                    BattleGrid.DefenderFrontRow, BattleGrid.DefenderBackRow, map);
-            if (engine != _battleEngine) yield break;
-            _aiArrangementRoutine = null;
-            if (HasInteractiveParticipant && arrangePopup != null)
-            {
-                // The opponent is hidden until Ready. Leave the player's drag in progress.
-                if (readyButton != null) readyButton.interactable = _arrangeInteractive;
-            }
-            else
-            {
-                BeginRound(refreshBeforePrompt: true);
-            }
-        }
-
-        private void CancelAiArrangement()
-        {
-            if (_aiArrangementRoutine == null) return;
-            StopBattleRoutine(_aiArrangementRoutine);
-            _aiArrangementRoutine = null;
-        }
-
         // Only reached once the "Arrange your units" popup's Ok has been clicked — the grid
         // was already showing (see Show), this just unlocks actually dragging things on it.
         private void BeginArrangement()
         {
             _arrangeInteractive = true;
             if (readyButton != null)
-                readyButton.interactable = _aiArrangementRoutine == null;
+                readyButton.interactable = !AiArrangementPending;
             RefreshGrid();
         }
 
-        // Captures the local player's final layout for next time (see ArmyData.
-        // SavedArrangement), then leaves Arrangement and starts the round loop proper.
+        // Ready: the local side's layout is final (BattleEngine remembers it in ArmyData.
+        // SavedArrangement for next time); a human-vs-human fight then arranges the second side.
         private void OnReadyClicked()
         {
-            if (!_arranging || !_arrangeInteractive || _localArmy == null || _aiArrangementRoutine != null)
+            if (!_arranging || !_arrangeInteractive || _localArmy == null || AiArrangementPending
+                || _confirmRequested != null || _battleEngine == null || _battleEngine.IsDeployed(_localArmy))
                 return;
-
-            _localArmy.SavedArrangement.Clear();
-            foreach (UnitData member in _localArmy.Members)
-                // RaiseTheRots-summoned units are gone the moment this battle ends and are fresh
-                // instances next time — never persist their placement into the saved layout.
-                if (!member.IsSummoned && _grid.TryFindPosition(member, out int row, out int col))
-                    _localArmy.SavedArrangement[member] = (row, col);
-
-            // Human-vs-human: the second side arranges now, on the same screen (D3).
-            if (IsHumanVsHuman && !_secondSideArranged)
-            {
-                _secondSideArranged = true;
-                SetLocalSide(_secondLocalArmy);
-                _arrangeInteractive = false;
-                if (readyButton != null) readyButton.interactable = false;
-                ShowUnitDetail(null);
-                RefreshGrid();
-                arrangePopup.Show(BeginArrangement);
-                return;
-            }
-
-            _arranging = false;
-            if (readyButton != null)
-                readyButton.gameObject.SetActive(false);
-            if (passButton != null)
-                passButton.gameObject.SetActive(true);
-            BeginRound();
-        }
-
-        // A fresh turn order every round — nothing yet changes a unit's Initiative mid-battle,
-        // so today this just recomputes the exact same order each time, but the recompute stays
-        // here (rather than caching once) since it'll matter the moment anything CAN change it
-        // (a unit dying, a buff/debuff, etc.). Shown behind the Round-start preview popup every
-        // round (not just the first) — see the class comment.
-        private void BeginRound(bool refreshBeforePrompt = false)
-        {
-            BattleDebugLog.BeginRound(_round);
-            ConsiderAiRetreat();
-            // Human-vs-human: each side gets its own round-start prompt (and Retreat button),
-            // attacker first; only one side retreats per round.
-            if (IsHumanVsHuman) SetLocalSide(_attacker);
-            ShowRoundStartForLocalSide(refreshBeforePrompt);
-        }
-
-        private void ShowRoundStartForLocalSide(bool refreshBeforePrompt = false)
-        {
-            // Garrisons can never retreat (per the manual); a battle with no local human side
-            // has nobody to click the button anyway — canRetreat covers both. Also off once the
-            // AI side has already committed to its own retreat this round — only one side
-            // retreats per round in this design.
-            bool canRetreat = HasInteractiveParticipant && !_localArmy.IsGarrison && _retreatingArmy == null
-                && (_localArmy.Owner == null || !_localArmy.Owner.IsEliminated);
-
-            // With no local human in this fight at all (see ConsiderAiRetreat's own comment on
-            // how that's reachable now — a retreat-into-contact or old-hex chain can pair up two
-            // non-human armies), there's nobody to click Начать раунд either — per the user's own
-            // spec, the human just watches it play out, same as every individual unit's turn
-            // already auto-acts via AutoActAfterDelay. Skipping straight to OnStartRoundClicked
-            // instead of showing the popup at all (rather than showing it with both buttons
-            // effectively inert) — nothing in it (roster preview, retreat warning) is actionable
-            // by anyone if no one here is human.
-            if (roundStartPopup != null && HasInteractiveParticipant)
-            {
-                if (refreshBeforePrompt) RefreshGrid();
-                roundStartPopup.Show(_round, _grid, _attacker, _defender,
-                    ResolveCatalog(_attacker?.Owner)?.logo, ResolveCatalog(_defender?.Owner)?.logo,
-                    canRetreat, OnRoundStartAcknowledged, OnRetreatClicked,
-                    _retreatingArmy != _localArmy ? _retreatingArmy?.Name : null,
-                    unchecked(_battleSeed * 31 + _round));
-            }
-            else
-                OnStartRoundClicked();
-        }
-
-        // The AI's own strategic fight/retreat call, made once per round exactly like the
-        // human's own Retreat button (see BattleAi.AssessRetreat's own projection model).
-        // Skipped entirely once someone's already retreating this round, or in round 1 (same
-        // restriction the human has).
-        //
-        // With a local human side, only ITS opponent is ever assessed — the human's own side
-        // decides for itself via the Retreat button (OnRetreatClicked), same as always. With NO
-        // human in this fight at all — reachable now that a retreat-into-contact
-        // (BattleScreenUI.Retreat.cs's PerformRetreat) or an old-hex chain
-        // (OnBattleOutcomeAcknowledged) can pair up two non-human armies without any human ever
-        // choosing to fight either one — per the user's own spec, both sides get the exact same
-        // strength-based assessment; a human simply not being party to the fight has no bearing
-        // on whether either army is worth preserving. Attacker checked first purely as an
-        // arbitrary tie-break for "only one side retreats per round" (see canRetreat's own
-        // comment) — the manual doesn't say which side "wins" the choice if both would bail, and
-        // TryAssessSideRetreat has no severity ranking to break the tie on more meaningfully.
-        private void ConsiderAiRetreat()
-        {
-            if (_retreatingArmy != null || _round <= 1)
-                return;
-            if (HasInteractiveParticipant)
-            {
-                ArmyData aiArmy = _localArmy == _attacker ? _defender : (_localArmy == _defender ? _attacker : null);
-                TryAssessSideRetreat(aiArmy, aiArmy == _attacker ? _defender : _attacker);
-            }
-            else if (!TryAssessSideRetreat(_attacker, _defender))
-            {
-                TryAssessSideRetreat(_defender, _attacker);
-            }
-        }
-
-        // Runs BattleAi.AssessRetreat for `army` against `enemy` and narrates/commits whatever it
-        // decides — shared by ConsiderAiRetreat's human-opponent and no-human-in-this-fight
-        // cases. Returns true only if `army` actually committed to retreating this round (sets
-        // _retreatingArmy), so the no-human caller knows whether it still needs to try the other
-        // side. False for every other reason too — not AI-controlled, a garrison, the Neutral
-        // faction (per the user's own "neutrals never retreat" rule — a neutral army fights to
-        // the death or wins, it never assesses the numbers at all), citadel defense, or a
-        // fight-it-out verdict — the caller doesn't need to tell those apart.
-        private bool TryAssessSideRetreat(ArmyData army, ArmyData enemy)
-        {
-            // A defeated player's army never gives ground: retreating would MOVE it, and those
-            // armies stay exactly where they were (attackable, never moving) - like a neutral it
-            // fights to the end.
-            if (!IsAutomatedSide(army) || army.IsGarrison || army.Owner.IsNeutral
-                || army.Owner.IsEliminated)
-                return false;
-
-            BattleAi.RetreatAssessment assessment = _battleEngine != null
-                ? _battleEngine.AssessAiRetreat(army, enemy, map)
-                : default;
-            _aiFavorableThisRound[army] = assessment.FavorableForAdvance;
-            if (assessment.IsCitadelDefense)
-            {
-                ShowArmyThought(army, AiThoughtCategory.CitadelDefense);
-                return false;
-            }
-            if (assessment.ShouldRetreat)
-            {
-                if (_battleEngine != null)
-                {
-                    _battleEngine.CommitRetreat(army);
-                }
-                ShowArmyThought(army, AiThoughtCategory.RetreatDecision);
-                return true;
-            }
-            ShowArmyThought(army, AiThoughtCategory.FightDecision);
-            return false;
-        }
-
-        private void OnRoundStartAcknowledged()
-        {
-            if (IsHumanVsHuman && _localArmy == _attacker && _retreatingArmy == null)
-            {
-                SetLocalSide(_secondLocalArmy);
-                ShowRoundStartForLocalSide();
-                return;
-            }
-            OnStartRoundClicked();
-        }
-
-        private void OnStartRoundClicked()
-        {
-            if (_battleEngine == null)
-                return;
-            _battleEngine.StartRound();
-            RefreshTurnOrder();
-        }
-
-        // Starts the "grace round" — closes the Round-start popup itself (see
-        // BattleRoundStartPopupUI.OnRetreatClicked) and proceeds straight into a round exactly
-        // like Начать раунд would, just with _retreatingArmy set so OnStartRoundClicked excludes
-        // the retreating side from the turn order.
-        private void OnRetreatClicked()
-        {
-            if (!HasInteractiveParticipant || _localArmy.IsGarrison)
-                return;
-            if (_battleEngine != null)
-            {
-                _battleEngine.CommitRetreat(_localArmy);
-            }
-            OnStartRoundClicked();
+            _confirmRequested = _localArmy;
         }
 
         private void OnPassClicked()
         {
-            if (_isPresentingAttack || _isAnimatingMove) return;
-            if (_battleEngine?.TryPass(_currentActingUnit) == true) EndTurn();
-        }
-
-        // Advances past the current unit's turn — shared by Pass, a successful Move, and a
-        // resolved Attack (see OnCellClicked/OnAttackResolved), so all three funnel through the
-        // same round-rollover logic instead of Pass being the only thing that ever called it.
-        private void EndTurn()
-        {
-            BattleTurnAdvance advance = _battleEngine?.AdvanceTurn() ?? BattleTurnAdvance.NoTurn;
-            switch (advance)
-            {
-                case BattleTurnAdvance.ResolveRetreat:
-                    RefreshGrid();
-                    ResolveRetreat();
-                    break;
-                case BattleTurnAdvance.NextRound:
-                    BeginRound(refreshBeforePrompt: true);
-                    break;
-                case BattleTurnAdvance.NextUnit:
-                    RefreshTurnOrder();
-                    break;
-                case BattleTurnAdvance.NoTurn:
-                    RefreshGrid();
-                    break;
-            }
+            if (_isPresentingAttack || _isAnimatingMove || _currentActingUnit == null) return;
+            RequestLocalAction(new BattleInput(BattleInputKind.Pass) { ActorUnitId = _currentActingUnit.RuntimeId });
         }
 
         private void RefreshTurnOrder()
@@ -894,20 +646,11 @@ namespace Game.UI
             RefreshGrid();
 
             // Pass only ever acts for the CURRENT unit — an AI-owned unit's turn isn't the
-            // player's to skip by hand. There's no real AI decision-making here yet, so instead
-            // its turn chooses and performs an action after a beat rather than stalling the round.
+            // player's to skip by hand; the AI's own source acts for it (BattleFlowDriver).
             bool isHumanTurn = IsHumanAction(current);
             if (passButton != null)
                 passButton.interactable = isHumanTurn;
             ResetIdleTimer();
-
-            if (_aiAutoPassRoutine != null)
-            {
-                StopBattleRoutine(_aiAutoPassRoutine);
-                _aiAutoPassRoutine = null;
-            }
-            if (current != null && !isHumanTurn)
-                _aiAutoPassRoutine = StartBattleRoutine(AutoActAfterDelay(current));
         }
 
         private bool UpdateTurnOrderIcons(IReadOnlyList<UnitData> order, int turnIndex)
@@ -960,59 +703,6 @@ namespace Game.UI
             return layoutChanged;
         }
 
-        // Replaces the old auto-pass stub — after the same pacing beat, asks BattleAi what this
-        // unit should do and dispatches into the exact same PerformMove/BeginAttack/OnPassClicked
-        // methods the human's own clicks already use (see BattleAi.ChooseAction's own comment).
-        private IEnumerator AutoActAfterDelay(UnitData actor)
-        {
-            // No pacing beat at all when this whole battle has no human participant (_localArmy
-            // == null — AI vs. AI or AI vs. neutral, see the class comment's own Show() note) —
-            // per the user's own request (2026-08-24) to stop stalling a purely AI/neutral fight
-            // for spectator readability. A human-vs-AI battle keeps the beat unchanged: it's still
-            // that human's own opponent "thinking" on-screen. Since 2026-10-17 a no-human fight is
-            // spread over frames (unpacedActionInterval) to avoid a hitch; a human's own Fast
-            // Resolve keeps the budget-packed pacing.
-            if (HasInteractiveParticipant && aiActionDelay > 0f)
-                yield return new WaitForSeconds(aiActionDelay);
-            else if (_localArmy == null && !_presentationSuppressed && unpacedActionInterval > 0f)
-                yield return new WaitForSeconds(unpacedActionInterval);
-            else if (_unpacedBattleFrameStart < 0f
-                || Time.realtimeSinceStartup - _unpacedBattleFrameStart >= UnpacedBattleFrameBudgetSeconds)
-            {
-                if (_unpacedBattleFrameStart >= 0f)
-                    yield return null;
-                _unpacedBattleFrameStart = Time.realtimeSinceStartup;
-            }
-            _aiAutoPassRoutine = null;
-            if (_grid == null || actor == null || actor != _currentActingUnit)
-                yield break;
-
-            ArmyData ownArmy = _attacker != null && _attacker.Owner == actor.Owner ? _attacker : _defender;
-            ArmyData enemyArmy = ownArmy == _attacker ? _defender : _attacker;
-            bool favorableFight = ownArmy != null && _aiFavorableThisRound.TryGetValue(ownArmy, out bool favorable) && favorable;
-            BattleAi.AiAction action = _battleEngine != null
-                ? _battleEngine.ChooseAiAction(actor, _aiWaitStreak, ownArmy, enemyArmy,
-                    _battleState?.TurnOrder?.ToList(), _turnIndex, favorableFight, map, _aiPreviousPositions)
-                : default;
-            ShowAiThought(actor, action.Reason, action.Target?.Name);
-
-            switch (action.Kind)
-            {
-                case BattleAi.AiActionKind.Attack:
-                    BeginAttack(actor, action.Target);
-                    break;
-                case BattleAi.AiActionKind.Move:
-                    if (_grid.TryFindPosition(actor, out int fromRow, out int fromCol))
-                        PerformMove(fromRow, fromCol, action.Row, action.Col);
-                    else
-                        OnPassClicked();
-                    break;
-                default:
-                    OnPassClicked();
-                    break;
-            }
-        }
-
         // Looks up whichever side `actor` belongs to and fires that side's own hero as the
         // narrating voice (see BattleAiThoughtsUI.Show) — never the acting unit itself.
         // targetName (optional) drops a specific OTHER unit's name into the phrase, if the
@@ -1056,28 +746,19 @@ namespace Game.UI
         // Show() is about to run again immediately after.
         private void ResetBattlePanel()
         {
-            CancelAiArrangement();
+            CancelFlow();
             CancelMovePresentation();
             CancelAttackPresentation();
             ShowUnitDetail(null);
-            // RaiseTheRots-summoned units exist only for the battle that's now tearing down — pull
-            // them out of both armies while the grid and turn order are still valid, so nothing summoned
-            // ever survives back onto the strategic map (the retreat path strips the retreating
-            // army earlier, in PerformRetreat, before it relocates).
-            if (_battleState != null && !_battleState.FinalizationApplied)
-            {
-                BattleEngine.StripSummonedUnits(_battleState, _attacker);
-                BattleEngine.StripSummonedUnits(_battleState, _defender);
-            }
+            // RaiseTheRots-summoned units exist only for the battle that's now tearing down — the
+            // engine pulls them out of both armies while the grid and turn order are still valid, so
+            // nothing summoned ever survives back onto the strategic map (a finished battle and the
+            // retreat path already removed them).
+            _battleEngine?.Abandon();
 
             if (panelRoot != null)
                 panelRoot.SetActive(false);
             UIFocusUtility.SetModal(this, null);
-            if (_aiAutoPassRoutine != null)
-            {
-                StopBattleRoutine(_aiAutoPassRoutine);
-                _aiAutoPassRoutine = null;
-            }
             arrangePopup?.Hide();
             roundStartPopup?.Hide();
             attackPopup?.Hide();
@@ -1105,9 +786,6 @@ namespace Game.UI
             _unpacedBattleFrameStart = -1f;
             _arranging = false;
             _arrangeInteractive = false;
-            _aiWaitStreak.Clear();
-            _aiPreviousPositions.Clear();
-            _aiFavorableThisRound.Clear();
             _idleTimer = -1f;
             _idleNudgeShown = false;
             aiThoughts?.Clear();

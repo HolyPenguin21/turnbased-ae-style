@@ -107,6 +107,8 @@ namespace Game.Combat
         public UnitData Counterattacker;
         public readonly List<BattleSecondaryHit> SecondaryHits = new List<BattleSecondaryHit>();
         public readonly List<BattleUnitRemoval> Removals = new List<BattleUnitRemoval>();
+        // Execute(ApplyAttack): whether the battle ended with this hit (and the capture queue then).
+        public BattlePostActionResolution PostAction;
     }
 
     public readonly struct BattleEndStatus
@@ -326,6 +328,7 @@ namespace Game.Combat
             _rules = BattleRulesSnapshot.Capture(state, magnitudes, map);
             if (state.Grid != null) state.Grid.Environment = _rules.Environment;
             _random = random ?? new System.Random(state.BattleSeed);
+            Map = map;
             string disruption = DescribeDisruption(state);
             BattleDebugLog.Write($"[Encounter] seed={state.BattleSeed} hex=({state.BattleHex.Q},{state.BattleHex.R}) "
                 + $"attacker={state.Attacker?.Id} defender={state.Defender?.Id} "
@@ -368,9 +371,10 @@ namespace Game.Combat
                   + (carrier.Members.Any(m => m != null && m.IsHidden) ? " hidden" : "");
         }
 
-        public void StartRound()
+        // False when no round can start now (nothing happens).
+        public bool StartRound()
         {
-            if (_state.FinalizationApplied || (Phase != BattleCommandPhase.Deployment && Phase != BattleCommandPhase.RoundReady) || _startedRound == _state.Round) return;
+            if (_state.FinalizationApplied || (Phase != BattleCommandPhase.Deployment && Phase != BattleCommandPhase.RoundReady) || _startedRound == _state.Round) return false;
             _startedRound = _state.Round;
             _plannedSecondaryTargets = null;
             _plannedSecondaryAttacker = _plannedSecondaryVictim = null;
@@ -390,6 +394,7 @@ namespace Game.Combat
             _state.TurnIndex = 0;
             Phase = BattleCommandPhase.Acting;
             BeginCurrentUnitTurn();
+            return true;
         }
 
         // UnitAbilities.Drill — every living carrier on the grid buffs one ground combatant of its
@@ -489,10 +494,21 @@ namespace Game.Combat
             CardDefinition template, int perSummoner,
             Func<CardDefinition, PlayerSetupData, UnitData> spawn)
         {
+            TrySpawnBattleSummons(army, frontRow, backRow, template, perSummoner, spawn, out var result);
+            return result;
+        }
+
+        // False when this side cannot summon now (already summoned, not in deployment, no card,
+        // an ownerless side — neutrals never summon).
+        private bool TrySpawnBattleSummons(ArmyData army, int frontRow, int backRow,
+            CardDefinition template, int perSummoner,
+            Func<CardDefinition, PlayerSetupData, UnitData> spawn, out BattleSummonApplication result)
+        {
+            result = default;
             if (_state.FinalizationApplied || Phase != BattleCommandPhase.Deployment
-                || (army != _state.Attacker && army != _state.Defender) || army == null
+                || (army != _state.Attacker && army != _state.Defender) || army == null || army.Owner == null
                 || template == null || spawn == null || _state.Grid == null || !_summonedArmies.Add(army))
-                return default;
+                return false;
             using var mutation = VisionSystem.BeginMutation();
 
             int summoners = army.Members.Count(m => !m.IsSummoned
@@ -513,7 +529,8 @@ namespace Game.Combat
                 spawned++;
             }
 
-            return new BattleSummonApplication(summoners, requested, spawned);
+            result = new BattleSummonApplication(summoners, requested, spawned);
+            return true;
         }
 
         public int GetDefenderHexDefenseBonus(HexMap map)
@@ -521,23 +538,15 @@ namespace Game.Combat
             return _rules.TerrainDefenseBonus + _rules.BuildingDefenseBonus;
         }
 
-        public void ArrangeAiArmy(ArmyData army, ArmyData enemyArmy, int frontRow, int backRow,
-            HexMap map)
-        {
-            if (_state.FinalizationApplied || Phase != BattleCommandPhase.Deployment
-                || (army != _state.Attacker && army != _state.Defender) || army == null)
-                return;
-            BattleAi.ArrangeArmy(_state.Grid, army, frontRow, backRow, enemyArmy,
-                _magnitudes, _state.Defender, GetDefenderHexDefenseBonus(map));
-        }
-
+        // The AI's layout for `army` as an ArrangeAi input (`got`, not called when the deployment ended
+        // meanwhile). BattleAi searches on a copy of the grid; Execute applies the result.
         public IEnumerator ArrangeAiArmyRoutine(ArmyData army, ArmyData enemyArmy, int frontRow, int backRow,
-            HexMap map)
+            HexMap map, Action<BattleInput> got)
         {
             bool CanCommit() => !_state.FinalizationApplied && Phase == BattleCommandPhase.Deployment
                 && army != null && (army == _state.Attacker || army == _state.Defender);
-            return BattleAi.ArrangeArmyRoutine(_state.Grid, army, frontRow, backRow, enemyArmy,
-                _magnitudes, _state.Defender, GetDefenderHexDefenseBonus(map), CanCommit);
+            return BattleAi.ArrangeArmyInputRoutine(_state.Grid, army, frontRow, backRow, enemyArmy,
+                _magnitudes, _state.Defender, GetDefenderHexDefenseBonus(map), army == _state.Defender, CanCommit, got);
         }
 
         public BattleAi.RetreatAssessment AssessAiRetreat(ArmyData army, ArmyData enemyArmy,
@@ -632,12 +641,14 @@ namespace Game.Combat
             return true;
         }
 
-        public void CommitRetreat(ArmyData army)
+        // False when the army cannot retreat now (nothing happens).
+        public bool CommitRetreat(ArmyData army)
         {
             if (_state.FinalizationApplied || (Phase != BattleCommandPhase.Deployment && Phase != BattleCommandPhase.RoundReady)
                 || _state.RetreatingArmy != null || army == null || army.IsGarrison
-                || army.Owner?.IsEliminated == true || (army != _state.Attacker && army != _state.Defender)) return;
+                || army.Owner?.IsEliminated == true || (army != _state.Attacker && army != _state.Defender)) return false;
             _state.RetreatingArmy = army;
+            return true;
         }
 
         // `creditedAttacker`: the live body credited in its UnitCombatRecord when `attacker` is a

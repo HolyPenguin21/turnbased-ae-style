@@ -15,7 +15,6 @@ namespace Game.UI
 
         // Locks result acknowledgements and the sequence of Explosion challenges, never playback.
         private bool _isPresentingAttack;
-        private Coroutine _explosionAttackRoutine;
         private int _attackPresentationGeneration;
         private readonly List<(RectTransform Layer, float ExpiresAt)> _attackEffectLayers =
             new List<(RectTransform Layer, float ExpiresAt)>();
@@ -274,8 +273,6 @@ namespace Game.UI
         private void CancelAttackPresentation()
         {
             _attackPresentationGeneration++;
-            if (_explosionAttackRoutine != null) StopBattleRoutine(_explosionAttackRoutine);
-            _explosionAttackRoutine = null;
             _isPresentingAttack = false;
             foreach (var flash in _damageFlashes)
                 FindUnitCell(flash.Unit)?.SetDamageFlash(0f);
@@ -291,7 +288,7 @@ namespace Game.UI
         private void OnDisable()
         {
             UIFocusUtility.SetModal(this, null);
-            CancelAiArrangement();
+            CancelFlow();
             CancelMovePresentation();
             CancelAttackPresentation();
         }

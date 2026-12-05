@@ -127,8 +127,17 @@ namespace Game.EditorTests
             var rules = new AbilityMagnitudes(3f, 2, 1, 2, 4, 1);
             var e = new BattleEngine(new BattleState(default, initial.State.Attacker, initial.State.Defender, initial.State.Grid, 17), rules, new HitRandom());
             e.StartRound(); Assert.That(e.TryBeginAttack(actor, foe), Is.True);
-            var run = ExplosionAttackPresenter.Run(e.CreateExplosionAttack(actor), null, battle: e);
-            try { while (run.MoveNext()) { } } finally { (run as IDisposable)?.Dispose(); }
+            var begun = e.Execute(new BattleInput(BattleInputKind.ExplosionBegin) { ActorUnitId = actor.RuntimeId });
+            Assert.That(begun.Accepted, Is.True);
+            var blast = (ExplosionAttack)begun.Payload;
+            for (int i = 0; i < blast.Targets.Count; i++)
+            {
+                if (!blast.Targets[i].IsAlive) continue;
+                var opened = e.Execute(new BattleInput(BattleInputKind.ExplosionResolve) { Index = i });
+                ((BattleExplosionChallenge)opened.Payload).Session.ResolveHeadless();
+                Assert.That(e.Execute(new BattleInput(BattleInputKind.ApplyAttack)).Accepted, Is.True);
+            }
+            Assert.That(e.Execute(new BattleInput(BattleInputKind.ExplosionComplete)).Accepted, Is.True);
             Assert.That(foe.HitPointsCurrent, Is.EqualTo(70));
             Assert.That(foe.Attack, Is.EqualTo(6));
             e.CompleteBattle(false, true, null);

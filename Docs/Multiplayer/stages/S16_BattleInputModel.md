@@ -34,7 +34,7 @@
 | `EvaluatePostAction` | BattleScreenUI.Combat.cs | вызывается внутри `Execute` после действий (не отдельный ввод) |
 | `CommitRetreat`, `CompleteRetreat`, `PerformRetreat` | BattleScreenUI.cs, .Retreat.cs | `Retreat(side)`, `CompleteRetreat` |
 | `CompleteBattle` | BattleScreenUI.Combat.cs | `CompleteBattle` (системный) |
-| capture/kill: `CreateCaptureKillSequence`, `ResolveCurrent` | Combat.cs, BattleEncounterCoordinator | `CaptureKillChoice(stepIndex, kill)` |
+| capture/kill: `CreateCaptureKillSequence`, `ResolveCurrent` | Combat.cs, BattleEncounterCoordinator | `CaptureKill(stepIndex)` + `Challenge`… + `ApplyCaptureKill` (ответ владельца 2026-12-05: исход решает испытание, выбора «kill» в коде нет) |
 | `StripSummonedUnits` | BattleScreenUI.cs | внутри `CompleteBattle` |
 Запросы (`CanMoveUnit`, `CanGroundAttack`, `GetDefenseBreakdown`, `PreviewGroundHitEffects`, `FindInterceptingBodyguard`,
 `ChooseAiAction`, `AssessAiRetreat`, `Rules`, `Magnitudes`) остаются прямыми вызовами.
@@ -53,6 +53,9 @@
 | `Combat/BattleEngine.cs`, `BattleEngine.Commands.cs` | `Execute`, `InputExecuted`, `Digest` |
 | `Combat/BattleAi.cs` | возвращает `BattleInput` (вместо прямых вызовов движка, если такие есть) |
 | `UI/BattleScreen/BattleScreenUI*.cs`, `ExplosionAttackPresenter.cs`, `BattleAttackPopupUI*.cs` | все изменения боя — через `Execute`; порядок системных шагов — через `BattleFlowDriver` |
+| `Combat/BattleState.cs` | `FindUnit(id)`, признак критического боя для тактик (ответ владельца 2026-12-05) |
+| `Combat/ExplosionAttack.cs` | сессия испытания цели — у движка, правила не меняются (ответ владельца 2026-12-05) |
+| `UI/BattleScreen/BattleAttackPopupUI.cs` | `CreateCaptureKillSession` → в Combat (сессию открывает движок) (ответ владельца 2026-12-05) |
 ### Запрещено трогать
 Правила боя, баланс, анимации, раскладку UI, сеть (S17b), финализацию в мир (S17a).
 
@@ -64,7 +67,7 @@ namespace Game.Combat
     {
         StartRound, AdvanceTurn, SpawnSummons, ArrangeAi, SwapDeployment, MoveUnit, ConfirmArrangement,
         Pass, Attack, ApplyAttack, ExplosionBegin, ExplosionResolve, ExplosionComplete,
-        Challenge, Retreat, CompleteRetreat, CaptureKillChoice, CompleteBattle,
+        Challenge, Retreat, CompleteRetreat, CaptureKill, ApplyCaptureKill, CompleteBattle,
     }
     public sealed class BattleInput
     {
@@ -100,6 +103,40 @@ namespace Game.Combat
     }
 }
 ```
+
+### Уточнения по ответам владельца (2026-12-05)
+- **Жетоны испытаний боя** — из `_random` движка (`BattleEngine.RollChallengeTokens`, как у взрыва): испытание наземной атаки и
+  захвата/убийства раньше бросали `ChallengeResolver.RollTokens` (`UnityEngine.Random`) — стоп-условие §9. Вероятности те же,
+  конкретные броски офлайн другие (правила и баланс не меняются).
+- **Сессия испытания — у движка:** `Attack`, `ExplosionResolve`, `CaptureKill` открывают сессию (пулы, бонусы защиты, удача
+  героев, критичность тактик — в движке); попап и `ChallengeMirror` по-прежнему зовут `session.Execute` (единая точка S15a), а
+  движок публикует каждое `session.InputExecuted` как `BattleInput{Challenge}` в своём `InputExecuted`. Повтор:
+  `Execute(Challenge)` → `session.Execute` активной сессии.
+- **Захват/убийство:** `CaptureKillChoice(stepIndex, kill)` заменён на `CaptureKill(Index = шаг)` (открыть сессию текущего героя)
+  + `Challenge`… + `ApplyCaptureKill` (принятый бросок → `TryResolveCurrent`).
+- §2 расширен: `BattleState.cs`, `ExplosionAttack.cs`, `BattleAttackPopupUI.cs` (см. таблицу).
+- Шаг 1: `BattleScreenUI.cs:727` `unchecked(_battleSeed * 31 + _round)` — tie-break превью инициативы в попапе начала раунда
+  (то же значение, что `StartRound` передаёт `BattleTurnOrder.BuildOrder`); не `Random` AI, презентация — оставлен.
+
+### Сделано сверх контракта §3 (2026-12-05, по ходу переноса)
+- `IBattleFlowPresenter` (`BattleFlowDriver.cs`): `BeforeRound`, `PlayChallenge` (играет открытое движком испытание; без
+  презентера — `ResolveHeadless`), `Present` (показ принятого ввода по `Payload`). Его реализует `BattleScreenUI`
+  (`BattleScreenUI.Flow.cs`); драйвер «плоский»: вложенные корутины идут в том же кадре, хосту отдаются только реальные ожидания.
+- `BattleFlowDriver.RunCaptureKills` — шаги захвата/убийства без боя (охота героя, `BeginCaptureKillEncounter`).
+- Развёртывание и решения начала раунда опрашивают обе стороны вместе (атакующий первым), как раньше UI: ход AI атакующего,
+  затем защитника; решения AI раньше людей; в H-H защитник не спрашивается, если атакующий отступил.
+- `BattleAiInputSource` (`BattleAi.cs`): расстановка (`ArrangeAi` + `ConfirmArrangement`), решение отступить, действие юнита;
+  его память (серии ожидания, прошлые клетки, «выгодный бой» раунда) — на бой. `BattleEngine.ArrangeAiArmyRoutine` только ищет
+  расстановку на копии сетки и отдаёт ввод (синхронный `ArrangeAiArmy` удалён).
+- `ConfirmArrangement.Flag` — запомнить расстановку в `ArmyData.SavedArrangement` (кнопка «Готов» человека).
+- `ApplyAttack` применяет и попадание по цели взрыва (принятый бросок открытой цели), `ExplosionComplete` возвращает
+  `BattlePostActionResolution`; `BattleAttackApplication.PostAction` — итог после попадания.
+- `BattleEngine.PreviewAttack` (проекция результата для попапа), `Abandon` (снять призванных при уходе из незавершённого боя),
+  свойства `Map`/`Selection` (коллабораторы карты для отступления, захвата, завершения), `ConfigureSummons` (карта и фабрика
+  `RaiseTheRots`; ничья армия не призывает), `ActingUnit`, `IsDeployed`, `CaptureKillStep`, `ActiveChallenge`.
+- `ExplosionAttackPresenter.Run` → `PlayTarget` (попап одной цели); `BattleAttackPopupUI.BeginCaptureKill` принимает сессию движка.
+- Ход человека: клик → `RequestLocalAction`, анимация хода карты идёт в источнике перед `MoveUnit` (тот же кадр); перестановка
+  при развёртывании — `Execute(SwapDeployment)` сразу (без драйвера, ответ немедленный).
 
 ## 4. Шаги
 1. **Выяснить `BattleScreenUI.cs:726`** (`_battleSeed * 31 + _round`): если это `System.Random` для решений AI в бою —
@@ -168,8 +205,8 @@ namespace Game.Combat
 Бой выглядит и работает как раньше; поток вводов воспроизводим.
 
 ## 7. Критерии приёмки
-- [ ] Вне `BattleEngine` нет вызовов методов из таблицы §1 (поиск по `UI/BattleScreen/`, `Combat/BattleAi.cs`).
-- [ ] Тест повтора зелёный на 30 случаях. - [ ] Все существующие тесты боя зелёные.
+- [x] Вне `BattleEngine` нет вызовов методов из таблицы §1 (поиск по `UI/BattleScreen/`, `Combat/BattleAi.cs`).
+- [x] Тест повтора зелёный на 30 случаях. - [x] Все существующие тесты боя зелёные.
 
 ## 8. Ручная проверка (владелец)
 Офлайн: 5 боёв (обычный, дуэль героев, взрыв, отступление, быстрый бой) и охота — как раньше; хотсит H-H бой — как раньше.
@@ -182,4 +219,4 @@ namespace Game.Combat
 Сеть; изменение мира из боя (S17a разделит); правки баланса и анимаций.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] тесты - [x] PROGRESS.md

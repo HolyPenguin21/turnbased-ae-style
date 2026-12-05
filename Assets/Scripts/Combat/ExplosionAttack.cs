@@ -288,6 +288,7 @@ namespace Game.Combat
             return application;
         }
         private readonly HashSet<Target> _resolved = new HashSet<Target>();
+        internal bool HasResolved(Target target) => _resolved.Contains(target);
 
         public void Complete(BattleEngine battle = null, HexSelectionController selection = null)
         {
