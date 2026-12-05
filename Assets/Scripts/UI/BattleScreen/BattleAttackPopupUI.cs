@@ -481,36 +481,22 @@ namespace Game.UI
         //     hunting alone requires a skill (e.g. the manual's own "Hunter") this project doesn't
         //     have yet either; see the user's own note to add that as a future task once such
         //     hero skills exist.
+        // session: the challenge BattleEngine opened for this capture step (CaptureKill input) — its
+        // pools (BattleEngine.CreateCaptureKillSession), tokens and tactics rule.
         public void BeginCaptureKill(ArmyData hunterArmy, UnitData targetHero, Sprite hunterLogo, Sprite targetLogo,
-            Action<BattleChallengeRollResult> onResolved, Action<UnitData, AiThoughtCategory, string> onAiThought = null,
-            bool automateHumanSides = false, bool tacticsCritical = false, AbilityMagnitudes? magnitudes = null)
+            Action<BattleChallengeRollResult> onResolved, Action<UnitData, AiThoughtCategory, string> onAiThought,
+            bool automateHumanSides, BattleChallengeSession session)
         {
             UnitData hunterHero = hunterArmy?.Members.Find(m => m.IsHero);
             UnitData hunterFace = hunterHero ?? hunterArmy?.Members.Find(m => !m.IsHero);
-            var captureSession = CreateCaptureKillSession(hunterArmy, targetHero, magnitudes ?? Magnitudes, tacticsCritical);
-            int hunterTokenPool = captureSession.AttackerPoolSize;
 
             // The manual: "the target hero receives a tokens pool equal to his luck" — his FULL
             // Luck stat, not whatever he happens to have left after spending some earlier this
-            // same battle (see the user's own correction; RunRollAndDuel below reads the same
-            // LuckMax for the actual roll).
+            // same battle (see the user's own correction; the session's defender pool is LuckMax).
             Begin(hunterFace, hunterHero, targetHero, targetHero, hunterLogo, targetLogo, onResolved, onAiThought,
-                attackerPoolSize: hunterTokenPool, defenderPoolSize: targetHero?.LuckMax ?? 0,
-                automateHumanSides: automateHumanSides, tacticsCritical: tacticsCritical,
-                challengeTitle: "CAPTURE/KILL CHALLENGE", session: captureSession);
-        }
-
-        // The Capture Kill session BeginCaptureKill presents; BattleScreenUI resolves the same
-        // session off-screen for a fight it does not show (see its _presentationSuppressed).
-        internal static BattleChallengeSession CreateCaptureKillSession(ArmyData hunterArmy, UnitData targetHero,
-            AbilityMagnitudes magnitudes, bool tacticsCritical)
-        {
-            UnitData hunterHero = hunterArmy?.Members.Find(m => m.IsHero);
-            UnitData hunterFace = hunterHero ?? hunterArmy?.Members.Find(m => !m.IsHero);
-            int hunterUnits = hunterArmy?.Members.FindAll(m => !m.IsHero).Count ?? 0;
-            return new BattleChallengeSession(BattleChallengeMode.CaptureKill, hunterFace,
-                targetHero, BattleRules.CaptureKillHunterPool(hunterUnits), targetHero?.LuckMax ?? 0,
-                hunterHero?.LuckCurrent ?? 0, targetHero?.LuckCurrent ?? 0, magnitudes, tacticsCritical: tacticsCritical);
+                attackerPoolSize: session.AttackerPoolSize, defenderPoolSize: session.DefenderPoolSize,
+                automateHumanSides: automateHumanSides, tacticsCritical: session.TacticsCritical,
+                challengeTitle: "CAPTURE/KILL CHALLENGE", session: session);
         }
 
         public void Hide()

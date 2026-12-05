@@ -46,6 +46,27 @@ namespace Game.Combat
                 if (routine.Current is IEnumerator nested) CompleteDeploymentSearch(nested);
         }
 
+        // The same deployment search run on a copy of the live grid, handed over as an ArrangeAi input
+        // (the side's complete layout) so the battle changes only through BattleEngine.Execute and a
+        // replay never calls the AI. `got` is not called when canCommit turns false meanwhile.
+        public static IEnumerator ArrangeArmyInputRoutine(BattleGrid grid, ArmyData army, int frontRow, int backRow,
+            ArmyData enemyArmy, AbilityMagnitudes magnitudes, ArmyData battleDefender, int battleDefenderDefenseBonus,
+            bool defenderSide, System.Func<bool> canCommit, System.Action<BattleInput> got)
+        {
+            if (grid == null || army == null || (canCommit != null && !canCommit()))
+                yield break;
+            BattleGrid copy = CloneGrid(grid);
+            yield return ArrangeArmyRoutine(copy, army, frontRow, backRow, enemyArmy, magnitudes,
+                battleDefender, battleDefenderDefenseBonus, canCommit);
+            if (canCommit != null && !canCommit())
+                yield break;
+            var layout = new List<(int unitId, int row, int col)>();
+            foreach (UnitData member in army.Members)
+                if (copy.TryFindPosition(member, out int row, out int col))
+                    layout.Add((member.RuntimeId, row, col));
+            got?.Invoke(new BattleInput(BattleInputKind.ArrangeAi) { DefenderSide = defenderSide, Arrangement = layout.ToArray() });
+        }
+
         public static IEnumerator ArrangeArmyRoutine(BattleGrid grid, ArmyData army, int frontRow, int backRow,
             ArmyData enemyArmy, AbilityMagnitudes magnitudes, ArmyData battleDefender = null,
             int battleDefenderDefenseBonus = 0, System.Func<bool> canCommit = null)
@@ -1310,6 +1331,21 @@ namespace Game.Combat
             public int Col;
             public UnitData Target;
             public AiThoughtCategory Reason;
+
+            // The decision as the input BattleEngine.Execute takes for `actor`.
+            public BattleInput ToInput(UnitData actor)
+            {
+                int id = actor?.RuntimeId ?? 0;
+                switch (Kind)
+                {
+                    case AiActionKind.Attack when Target != null:
+                        return new BattleInput(BattleInputKind.Attack) { ActorUnitId = id, TargetUnitId = Target.RuntimeId };
+                    case AiActionKind.Move:
+                        return new BattleInput(BattleInputKind.MoveUnit) { ActorUnitId = id, Row = Row, Col = Col };
+                    default:
+                        return new BattleInput(BattleInputKind.Pass) { ActorUnitId = id };
+                }
+            }
         }
 
         // Retreat is an army-level decision. A combatant with no attack follows a free
@@ -1590,5 +1626,87 @@ namespace Game.Combat
         // Luck spend decisions live in AiLuckSpendPolicy (through BattleChallengeSession.ShouldAiSpend);
         // this file keeps arrangement/retreat/tactical-move logic only.
     }
-}
 
+    // The AI side of a ground battle as an input source (the battle screen's automated sides and the
+    // replay tests): deployment search, the once-per-round fight/retreat call and each unit's action,
+    // with the anti-stalling memory BattleAi.ChooseAction keeps per battle. Thought reports the
+    // narration of a decision (army whose voice speaks, category, named unit).
+    public sealed class BattleAiInputSource : IBattleInputSource
+    {
+        private readonly BattleEngine _engine;
+        private readonly HexMap _map;
+        private readonly System.Func<ArmyData, bool> _owns;
+        private readonly Dictionary<UnitData, int> _waitStreak = new Dictionary<UnitData, int>();
+        private readonly Dictionary<UnitData, Vector2Int> _previousPositions = new Dictionary<UnitData, Vector2Int>();
+        // This round's RetreatAssessment.FavorableForAdvance of an assessed army: the same projection
+        // that cleared it to keep fighting tells ChooseAction the numbers are in its favour.
+        private readonly Dictionary<ArmyData, bool> _favorable = new Dictionary<ArmyData, bool>();
+        private readonly HashSet<ArmyData> _arranged = new HashSet<ArmyData>();
+
+        public event System.Action<ArmyData, AiThoughtCategory, string> Thought;
+
+        public BattleAiInputSource(BattleEngine engine, HexMap map, System.Func<ArmyData, bool> owns = null)
+        {
+            _engine = engine ?? throw new System.ArgumentNullException(nameof(engine));
+            _map = map;
+            _owns = owns ?? (_ => true);
+        }
+
+        public bool Owns(ArmyData side) => side != null && _owns(side);
+
+        public IEnumerator NextInput(ArmyData side, System.Action<BattleInput> got, System.Func<bool> cancelled)
+        {
+            BattleState state = _engine.State;
+            bool defenderSide = side == state.Defender;
+            if (_engine.Phase == BattleCommandPhase.Deployment && !_engine.IsDeployed(side))
+            {
+                // A side with no owner is never arranged by the AI; it keeps the layout it came with.
+                if (side.Owner != null && _arranged.Add(side))
+                {
+                    BattleInput arranged = null;
+                    yield return _engine.ArrangeAiArmyRoutine(side, state.OpposingArmy(side),
+                        defenderSide ? BattleGrid.DefenderFrontRow : BattleGrid.AttackerFrontRow,
+                        defenderSide ? BattleGrid.DefenderBackRow : BattleGrid.AttackerBackRow, _map, i => arranged = i);
+                    if (cancelled()) yield break;
+                    if (arranged != null) { got(arranged); yield break; }
+                }
+                got(new BattleInput(BattleInputKind.ConfirmArrangement) { DefenderSide = defenderSide });
+                yield break;
+            }
+            if (_engine.Phase == BattleCommandPhase.Deployment || _engine.Phase == BattleCommandPhase.RoundReady)
+            {
+                if (TryRetreat(side)) got(new BattleInput(BattleInputKind.Retreat) { DefenderSide = defenderSide });
+                yield break;
+            }
+            UnitData actor = _engine.ActingUnit;
+            if (_engine.Phase != BattleCommandPhase.Acting || actor == null || state.OwningArmy(actor) != side)
+                yield break;
+            bool favorableFight = _favorable.TryGetValue(side, out bool favorable) && favorable;
+            BattleAi.AiAction action = _engine.ChooseAiAction(actor, _waitStreak, side, state.OpposingArmy(side),
+                state.TurnOrder.ToList(), state.TurnIndex, favorableFight, _map, _previousPositions);
+            Thought?.Invoke(side, action.Reason, action.Target?.Name);
+            got(action.Kind == BattleAi.AiActionKind.Move && (state.Grid == null || !state.Grid.TryFindPosition(actor, out _, out _))
+                ? new BattleInput(BattleInputKind.Pass) { ActorUnitId = actor.RuntimeId }
+                : action.ToInput(actor));
+        }
+
+        // The army-level fight/retreat call, once per round from round 2 while nobody retreats.
+        // A garrison, a neutral army and a defeated player's army never give ground.
+        private bool TryRetreat(ArmyData army)
+        {
+            BattleState state = _engine.State;
+            if (state.RetreatingArmy != null || state.Round <= 1 || army.Owner == null || army.IsGarrison
+                || army.Owner.IsNeutral || army.Owner.IsEliminated)
+                return false;
+            BattleAi.RetreatAssessment assessment = _engine.AssessAiRetreat(army, state.OpposingArmy(army), _map);
+            _favorable[army] = assessment.FavorableForAdvance;
+            if (assessment.IsCitadelDefense)
+            {
+                Thought?.Invoke(army, AiThoughtCategory.CitadelDefense, null);
+                return false;
+            }
+            Thought?.Invoke(army, assessment.ShouldRetreat ? AiThoughtCategory.RetreatDecision : AiThoughtCategory.FightDecision, null);
+            return assessment.ShouldRetreat;
+        }
+    }
+}

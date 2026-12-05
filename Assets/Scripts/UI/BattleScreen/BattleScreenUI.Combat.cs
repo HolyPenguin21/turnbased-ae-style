@@ -22,15 +22,15 @@ namespace Game.UI
 {
     // Attack resolution and battle-end handling half of BattleScreenUI — split out purely for
     // file size, same reasoning as HexSelectionController's own multi-file split. Shares this
-    // class's fields (_grid/_attacker/_defender/etc.) and the state-machine methods in the main
-    // file (EndTurn, Show/Hide, ShowAiThought) automatically via `partial`.
+    // class's fields (_grid/_attacker/_defender/etc.) and the methods in the main file
+    // (Show/Hide, ShowAiThought) automatically via `partial`. The attacks themselves run through
+    // BattleFlowDriver (BattleScreenUI.Flow.cs presents them).
     public partial class BattleScreenUI
     {
-        // Same terrain + Base-building defense bonus BeginAttack folds into the real tokens roll,
-        // exposed for card/detail display so a unit's shown Defense always matches what it would
-        // actually roll with right now. Only ever the original battle _defender's own hex — see
-        // BeginAttack's own comment for why the attacker (or a mid-exchange role reversal) never
-        // gets this.
+        // Same terrain + Base-building defense bonus an attack folds into the real tokens roll
+        // (BattleEngine.Execute(Attack)), exposed for card/detail display so a unit's shown Defense
+        // always matches what it would actually roll with right now. Only ever the original battle
+        // _defender's own hex — the attacker (or a mid-exchange role reversal) never gets this.
         public int GetDisplayedDefenseBonus(UnitData unit)
         {
             return _battleEngine != null
@@ -44,178 +44,6 @@ namespace Game.UI
         {
             BattleGrid grid = _battleEngine?.State?.Grid;
             return grid != null ? grid.AttackRange(unit) : unit?.Range ?? 0;
-        }
-
-        // isCounterattack: a UnitAbilities.Counterattack answer started by OnAttackResolved — it
-        // commits no strategic movement, is never intercepted and is never answered itself.
-        private void BeginAttack(UnitData attacker, UnitData defender, bool isCounterattack = false)
-        {
-            if (attackPopup == null || attacker == null || defender == null)
-                return;
-
-            if (_battleEngine == null || !_battleEngine.TryBeginAttack(attacker, defender, out var request, isCounterattack)) return;
-            BattleEngine engine = _battleEngine;
-            if (request.IsExplosion)
-            {
-                _explosionAttackRoutine = StartBattleRoutine(RunExplosionAttack(attacker));
-                return;
-            }
-
-            // Identity (whose hero, whose Luck, whose movement gets zeroed) must come from actual
-            // army membership, NOT from which grid row the attacker currently stands in — a unit
-            // can advance into the opposing side's own rows to reach melee range, at which point
-            // "row group" and "owning army" disagree. See OwningArmy's own comment and
-            // project_battle_ai_bugs_open memory.
-            ArmyData attackerArmy = engine.State.OwningArmy(attacker);
-            ArmyData defenderArmy = engine.State.OwningArmy(defender);
-            UnitData attackerHero = attackerArmy?.Commander;
-            UnitData defenderHero = defenderArmy?.Commander;
-            bool defenderIsRetreating = _retreatingArmy != null && defenderArmy == _retreatingArmy;
-
-            BattleDefenseBreakdown defense = _battleEngine != null
-                ? _battleEngine.GetDefenseBreakdown(defender, map)
-                : default;
-
-            // The Bodyguard that would take this hit — the same engine query the resolution
-            // makes, asked before the roll so the Result screen shows the real victim.
-            UnitData interceptor = !isCounterattack
-                ? _battleEngine?.FindInterceptingBodyguard(attacker, defender) : null;
-
-            var session = new BattleChallengeSession(BattleChallengeMode.GroundCombat, attacker, defender,
-                attacker.Attack, (defender.IsHero ? defender.LuckMax : defender.Defense) + defense.TotalBonus,
-                attackerHero?.LuckCurrent ?? 0, defenderHero?.LuckCurrent ?? 0, engine.Magnitudes,
-                defenderIsRetreating, tacticsCritical: _tacticsCritical);
-            if (_presentationSuppressed)
-            {
-                // Off-screen fight: the popup's own headless equivalent (roll, AI Luck/tactic
-                // decisions, accept), then the exact callback the popup's Ok would fire.
-                BattleChallengeRollResult roll;
-                using (session)
-                    roll = session.ResolveHeadless(interceptor);
-                BattleAttackPlan offscreenPlan = engine.PrepareGroundAttack(request, roll, attackerHero, defenderHero);
-                BattleDebugLog.Write($"[ResolveDiag] offscreen {attacker.Name} -> {defender.Name}: " +
-                    $"attacker={BattleDebugLog.TokenString(session.AttackerTokens)} " +
-                    $"defender={BattleDebugLog.TokenString(session.DefenderTokens)} " +
-                    $"victim={offscreenPlan?.Victim?.Name} damage={offscreenPlan?.Damage}");
-                OnAttackResolved(attacker, defender, attackerHero, defenderHero, roll, isCounterattack, offscreenPlan);
-                return;
-            }
-
-            // Heroes on the tactical grid are ordinary attack targets. Their base defense pool
-            // is LuckMax (resolved by BattleAttackPopupUI/BattleCombatOdds); Capture/Kill remains
-            // a separate post-combat/hero-only encounter mechanic.
-            attackPopup.Begin(attacker, attackerHero, defender, defenderHero,
-                ResolveCatalog(attacker.Owner)?.logo, ResolveCatalog(defender.Owner)?.logo,
-                roll =>
-                {
-                    if (_battleEngine != engine) return;
-                    var plan = engine.PrepareGroundAttack(request, roll, attackerHero, defenderHero);
-                    OnAttackResolved(attacker, defender, attackerHero, defenderHero, roll, isCounterattack, plan);
-                },
-                ShowAiThought, defenderIsRetreating,
-                defense.TerrainBonus, defense.ConstructionBonus,
-                automateHumanSides: _fastResolve,
-                interceptor: interceptor, isCounterattack: isCounterattack, tacticsCritical: _tacticsCritical,
-                groundHitEffects: (victim, damage) =>
-                    engine.PreviewGroundHitEffects(attacker, victim, damage, isCounterattack),
-                groundAttackPlan: roll => engine.PrepareGroundAttack(request, roll, attackerHero, defenderHero),
-                session: session);
-        }
-
-        private IEnumerator RunExplosionAttack(UnitData attacker)
-        {
-            var explosion = _battleEngine?.CreateExplosionAttack(attacker);
-            if (explosion == null) yield break;
-            int generation = _attackPresentationGeneration;
-            _isPresentingAttack = true;
-            if (passButton != null) passButton.interactable = false;
-            try
-            {
-                yield return ExplosionAttackPresenter.Run(explosion,
-                    _presentationSuppressed ? null : attackPopup, hexSelectionController,
-                    _battleEngine, _fastResolve, _tacticsCritical, (target, application) =>
-                    {
-                        foreach (var removal in application.Removals) ShowUnitRemovalThought(removal);
-                    }, map, (target, application) => PresentExplosionHit(application));
-            }
-            finally
-            {
-                if (generation == _attackPresentationGeneration)
-                { _isPresentingAttack = false; _explosionAttackRoutine = null; }
-            }
-            if (generation != _attackPresentationGeneration || GameSession.FinalResult.HasValue) yield break;
-            // Complete() can remove the spent single-use launcher after the last hit.
-            PlayDestroyedCardEffects();
-            if (!CheckBattleEnd()) EndTurn();
-        }
-
-        private void OnAttackResolved(UnitData attacker, UnitData defender,
-            UnitData attackerHero, UnitData defenderHero, BattleChallengeRollResult roll,
-            bool isCounterattack = false, BattleAttackPlan plan = null)
-        {
-            if (_battleEngine == null)
-                return;
-            BattleAttackApplication application = plan != null
-                ? _battleEngine.ApplyAttackPlan(plan) : new BattleAttackApplication();
-            if (!application.Applied) return;
-            UnitData victim = application.Victim ?? defender;
-
-            foreach (BattleUnitRemoval removal in application.Removals)
-                ShowUnitRemovalThought(removal);
-
-            // A surviving AI-controlled target reacts after the engine has applied the hit, so
-            // severity reads the authoritative post-hit HP rather than the popup's projection.
-            if (!application.DefenderDied && application.Damage > 0
-                && victim.Owner != null && !victim.Owner.IsHuman)
-            {
-                bool major = victim.HitPointsMax > 0
-                    && victim.HitPointsCurrent <= victim.HitPointsMax / 3f;
-                ShowArmyThought(_battleState?.OwningArmy(victim),
-                    major ? AiThoughtCategory.DamageTakenMajor : AiThoughtCategory.DamageTakenMinor,
-                    attacker?.Name);
-            }
-
-            var secondary = application.SecondaryHits;
-            foreach (BattleSecondaryHit hit in secondary)
-            {
-                BattleDebugLog.Write($"[SplashDiag] {hit.Skill}: {attacker?.Name} -> {hit.Victim?.Name} " +
-                    $"dealt={hit.Damage} hpAfter={hit.Victim?.HitPointsCurrent}/{hit.Victim?.HitPointsMax} died={hit.Died}");
-            }
-
-            // A surviving Counterattack carrier answers before the acting unit's turn ends; the
-            // answer resolves through this same method and then ends that same turn.
-            bool continued = false;
-            void Continue()
-            {
-                if (continued) return;
-                continued = true;
-                if (CheckBattleEnd())
-                    return;
-                if (application.Counterattacker != null)
-                {
-                    RefreshGrid();
-                    BattleDebugLog.Write($"[Counterattack] {application.Counterattacker.Name} -> {attacker?.Name}");
-                    BeginAttack(application.Counterattacker, attacker, isCounterattack: true);
-                    return;
-                }
-                EndTurn();
-            }
-
-            int generation = _attackPresentationGeneration;
-            _isPresentingAttack = true;
-            if (passButton != null) passButton.interactable = false;
-            void FinishResults()
-            {
-                if (generation != _attackPresentationGeneration) return;
-                _isPresentingAttack = false;
-                StartAttackPresentation(application);
-                Continue();
-            }
-            // Acknowledge every result first, then start effects and advance synchronously.
-            // Keep the original cells until their effect rectangles have been captured.
-            if (secondary.Count > 0)
-                ShowSecondaryResultsThen(attacker, secondary, FinishResults);
-            else FinishResults();
         }
 
         private void ShowUnitRemovalThought(BattleUnitRemoval removal)
@@ -253,62 +81,33 @@ namespace Game.UI
 
         // ---- UnitAbilities.RaiseTheRots — battle-only summoned units ----
 
-        // Called from BattleScreenUI.Show for each side, before arrangement. Every non-summoned
-        // member carrying UnitAbilities.RaiseTheRots conjures UnitAbilityCatalog.
-        // raiseTheRotsUnitsPerSummoner copies of the configured card into that side's own free
-        // grid cells; it simply stops early once the side of the grid is full ("если на поле есть
-        // место"). The units are added to the real ArmyData for the battle and flagged
+        // Configured from BattleScreenUI.Show; the driver's SpawnSummons inputs run it for each side
+        // before arrangement. Every non-summoned member carrying UnitAbilities.RaiseTheRots conjures
+        // UnitAbilityCatalog.raiseTheRotsUnitsPerSummoner copies of the configured card into that
+        // side's own free grid cells; it simply stops early once the side of the grid is full ("если
+        // на поле есть место"). The units are added to the real ArmyData for the battle and flagged
         // UnitData.IsSummoned so StripSummonedUnits can pull them back out afterward.
-        private void SpawnRaiseTheRotsFor(ArmyData army, int frontRow, int backRow)
+        private void ConfigureRaiseTheRots()
         {
-            if (army == null || army.Owner == null || _battleEngine == null
-                || hexSelectionController == null || attackPopup == null)
+            if (_battleEngine == null || hexSelectionController == null || attackPopup == null)
                 return;
 
             CardDefinition template = attackPopup.RaiseTheRotsCard;
             if (template == null)
             {
-                if (army.Members.Exists(m => !m.IsSummoned && m.HasAbility(UnitAbilities.RaiseTheRots)))
-                    BattleDebugLog.Write("[RaiseTheRots] a carrier is present but UnitAbilityCatalog resolved no summon card - skipped");
+                foreach (ArmyData army in new[] { _attacker, _defender })
+                    if (army?.Owner != null && army.Members.Exists(m => !m.IsSummoned && m.HasAbility(UnitAbilities.RaiseTheRots)))
+                        BattleDebugLog.Write("[RaiseTheRots] a carrier is present but UnitAbilityCatalog resolved no summon card - skipped");
                 return;
             }
 
-            int perSummoner = Mathf.Max(0, attackPopup.RaiseTheRotsUnitsPerSummoner);
-            BattleSummonApplication result = _battleEngine.SpawnBattleSummons(
-                army, frontRow, backRow, template, perSummoner,
+            _battleEngine.ConfigureSummons(template, Mathf.Max(0, attackPopup.RaiseTheRotsUnitsPerSummoner),
                 (card, owner) => hexSelectionController.SpawnUnit(
                     card.displayName, owner, card.moveMax, card.activationApCost, false,
                     card.commandRating, card.art, card.grantedAbilities, card.attack, card.range,
                     card.hitPoints, card.initiative, card.luck, card.defenseRating,
                     card.unitTypeTags, card.detailArt,
                     card.apCost, card.resourceCost, catalogDefinition: card));
-
-            if (result.Summoners > 0)
-                BattleDebugLog.Write($"[RaiseTheRots] {army.Name}: {result.Summoners} summoner(s) x{perSummoner} " +
-                    $"-> {result.Spawned}/{result.Requested} \"{template.displayName}\" conjured");
-        }
-
-        // Manual's "Battle Results": ends the instant either side has no more combat-capable
-        // units (BattleInitiator.IsCombatCapable's own "at least one non-hero unit" rule) — true
-        // if the battle just ended (caller should NOT also EndTurn in that case).
-        private bool CheckBattleEnd()
-        {
-            if (_battleEngine == null)
-                return false;
-
-            BattlePostActionResolution resolution = _battleEngine.EvaluatePostAction();
-            if (!resolution.Ended)
-                return false;
-
-            RefreshGrid();
-            BattleEndStatus status = resolution.EndStatus;
-            BattleCaptureKillSequence sequence = resolution.CaptureKillSequence;
-            if (sequence != null && sequence.HasPending && attackPopup != null)
-                RunCaptureKillSequence(sequence,
-                    () => FinishBattleEnd(status.AttackerAlive, status.DefenderAlive));
-            else
-                FinishBattleEnd(status.AttackerAlive, status.DefenderAlive);
-            return true;
         }
 
         // A hero-only army (see BattleInitiator.IsEngageable vs IsCombatCapable) is a poor fit
@@ -319,12 +118,13 @@ namespace Game.UI
         // delayed-battle branch) comes straight here instead — no grid, no Arrangement/Round-
         // start, this popup (attackPopup) IS the entire encounter. `hunterArmy` needing its own
         // non-hero units is the caller's responsibility to have already checked (same rule
-        // CheckBattleEnd's own trigger enforces) — this doesn't re-check it.
+        // the battle end's own trigger enforces) — this doesn't re-check it.
         // No Fast Resolve here (BattleContactPopupUI hides it for a hero-only target): its result
         // popup lives under panelRoot, which this encounter never activates, so a human hunter
         // waited forever on an invisible "Capture/Kill resolved." popup (playtest 2026-10-15).
         public void BeginCaptureKillEncounter(ArmyData hunterArmy, ArmyData targetArmy, Action onClosed)
         {
+            CancelFlow();
             CancelAttackPresentation();
             if (attackPopup == null || hunterArmy == null || targetArmy == null)
             {
@@ -387,13 +187,13 @@ namespace Game.UI
                 seed = seed * 31 + hunterArmy.Id;
                 seed = seed * 31 + targetArmy.Id;
                 _battleState = new BattleState(hunterArmy.Hex, hunterArmy, targetArmy,
-                    new BattleGrid(), seed);
+                    new BattleGrid(), seed, _tacticsCritical);
             }
             _battleEngine = new BattleEngine(_battleState,
                 attackPopup != null ? attackPopup.Magnitudes : AbilityMagnitudes.Default,
-                new System.Random(_battleState.BattleSeed));
-            BattleCaptureKillSequence sequence = BattleEngine.CreateTargetOnlyCaptureKillSequence(
-                _battleState, hunterArmy, targetArmy);
+                new System.Random(_battleState.BattleSeed), map) { Selection = hexSelectionController };
+            BattleEngine.CreateTargetOnlyCaptureKillSequence(_battleState, hunterArmy, targetArmy);
+            _huntEncounter = true;
 
             // Reuses this exact same class's own Hide() for cleanup (restores cardHand/camera
             // panning, resets _localArmy, invokes _onClosed, and fires VisibilityChanged itself
@@ -408,8 +208,8 @@ namespace Game.UI
             // deliberately never activates (see this method's own comment above), so its
             // AiЕhoughts_Text is still inactive here; routing a thought through it threw
             // "Coroutine couldn't be started because the game object ... is inactive" (see the
-            // user's own report). CheckBattleEnd's own RunNextCaptureKillChallenge call runs
-            // while a real battle's panelRoot IS already showing, so that one still narrates.
+            // user's own report). A real battle's capture/kill steps run while its panelRoot IS
+            // already showing, so those still narrate.
             BattleState targetOnlyState = _battleState;
             Action finishEncounter = () =>
             {
@@ -436,66 +236,27 @@ namespace Game.UI
                 // has already handled Luck, roster cleanup, building transfer, vision and restack.
                 ResolveHexAfterVictory(hunterHex, finalization.Survivor);
             };
-            RunCaptureKillSequence(sequence, finishEncounter, suppressAiThoughts: true);
+            var driver = new BattleFlowDriver(_battleEngine, null) { Presenter = this };
+            _flow = driver;
+            _flowRoutine = StartBattleRoutine(RunHunt(driver, finishEncounter));
             VisibilityChanged?.Invoke(); // opening edge — attackPopup is showing as of this call
         }
 
-        private void RunCaptureKillSequence(BattleCaptureKillSequence sequence,
-            Action onAllResolved, bool suppressAiThoughts = false)
+        // The hunt's capture/kill steps (BattleFlowDriver), then its end. The first step's popup
+        // opens before this method's caller gets control back, as before the driver.
+        private IEnumerator RunHunt(BattleFlowDriver driver, Action finishEncounter)
         {
-            if (sequence == null || !sequence.TryGetCurrent(out BattleCaptureKillTarget next))
-            {
-                onAllResolved?.Invoke();
-                return;
-            }
-
-            BattleState expectedState = _battleState;
-            int generation = _attackPresentationGeneration;
-            void OnRolled(BattleChallengeRollResult roll)
-            {
-                if (_battleState != expectedState || generation != _attackPresentationGeneration) return;
-                if (!sequence.TryResolveCurrent(next, roll, map, hexSelectionController, out var step)) return;
-                if (step.Application.EffectiveOutcome == CaptureKillOutcome.Killed)
-                    PlayDestroyedCardEffects(next.Hero);
-                RefreshGrid();
-
-                if (step.Retreat.ContactParticipants != null)
-                    _pendingRetreatContacts.Enqueue((
-                        step.Retreat.Destination, step.Retreat.ContactParticipants));
-
-                RunCaptureKillSequence(sequence, onAllResolved, suppressAiThoughts);
-            }
-            if (_presentationSuppressed)
-            {
-                StartBattleRoutine(ResolveCaptureKillOffscreen(next, OnRolled));
-                return;
-            }
-            attackPopup.BeginCaptureKill(next.HunterArmy, next.Hero,
-                ResolveCatalog(next.HunterArmy?.Owner)?.logo, ResolveCatalog(next.Hero?.Owner)?.logo,
-                OnRolled,
-                suppressAiThoughts ? null : ShowAiThought, automateHumanSides: _fastResolve,
-                tacticsCritical: _tacticsCritical, magnitudes: _battleEngine?.Magnitudes);
+            BattleEngine engine = _battleEngine;
+            IEnumerator steps = driver.RunCaptureKills(() => _battleEngine != engine);
+            while (steps.MoveNext()) yield return steps.Current;
+            if (_battleEngine != engine) yield break;
+            _flowRoutine = null;
+            finishEncounter();
         }
 
-        // Headless counterpart of the popup's Capture Kill challenge. One frame first, so an
-        // off-screen hero-only encounter still completes after ShowEncounter returns, like the
-        // presented one.
-        private IEnumerator ResolveCaptureKillOffscreen(BattleCaptureKillTarget next,
-            Action<BattleChallengeRollResult> onRolled)
-        {
-            yield return null;
-            BattleChallengeRollResult roll;
-            using (BattleChallengeSession session = BattleAttackPopupUI.CreateCaptureKillSession(
-                next.HunterArmy, next.Hero,
-                _battleEngine != null ? _battleEngine.Magnitudes : AbilityMagnitudes.Default, _tacticsCritical))
-                roll = session.ResolveHeadless();
-            onRolled(roll);
-        }
-
+        // The battle was completed by the driver's CompleteBattle input; this shows its outcome.
         private void FinishBattleEnd(bool attackerAlive, bool defenderAlive)
         {
-            _battleEngine?.CompleteBattle(attackerAlive, defenderAlive, hexSelectionController);
-
             FireBattleEndThought(_attacker, attackerAlive);
             FireBattleEndThought(_defender, defenderAlive);
 

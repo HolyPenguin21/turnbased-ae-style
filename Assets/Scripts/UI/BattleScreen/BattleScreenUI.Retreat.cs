@@ -19,12 +19,11 @@ namespace Game.UI
 {
     // Retreat-destination resolution half of BattleScreenUI — split out purely for file size,
     // same reasoning as HexSelectionController's own multi-file split. Shares this class's
-    // fields and the state-machine methods in the main file (BeginRound, EndTurn) automatically
-    // via `partial`.
+    // fields and the methods in the main file automatically via `partial`.
     public partial class BattleScreenUI
     {
-        // The grace round is over — actually relocate (or destroy) the retreating army now, per
-        // the user's own confirmed algorithm:
+        // The grace round is over — the driver's CompleteRetreat input has relocated (or destroyed)
+        // the retreating army (BattleEngine.CompleteRetreat), per the user's own confirmed algorithm:
         //   - Battle hex isn't the retreating owner's own Barracks hex: aim for the nearest
         //     own-Barracks hex anywhere on the map, step one cell toward it.
         //   - Battle hex IS the retreating owner's own Barracks hex: aim for the nearest OTHER
@@ -34,27 +33,18 @@ namespace Game.UI
         //     neighbor is off the map entirely, the manual's own "no valid retreat hex" rule
         //     applies: the army is destroyed outright, every card it contains discarded. Landing
         //     on a hex held by someone hostile is no longer a blocker (per the user's own later
-        //     spec): PerformRetreat below handles the consequences — an undefended enemy facility
+        //     spec): BattleEngine.PerformRetreat handles the consequences — an undefended enemy facility
         //     is destroyed/captured on arrival, and an engageable enemy army/garrison triggers a
         //     fresh Battle/Capture Kill Challenge exactly like an ordinary strategic move would
         //     (see PerformRetreat's own comments).
-        private void ResolveRetreat()
+        // This shows the result and queues the contact it caused.
+        private void PresentRetreat(ArmyData army, BattleRetreatApplication retreat)
         {
-            ArmyData army = _retreatingArmy;
-            if (army == null)
-            {
-                BeginRound();
-                return;
-            }
-
             // The OTHER side (not the one that just retreated) is who's still standing on the
             // battle hex — PerformRetreat has already relocated or cleared `army` by this point,
             // so it can never be the survivor for DescribeNextAction's own purposes.
             ArmyData survivingArmy = army == _attacker ? _defender : _attacker;
 
-            BattleRetreatApplication retreat = _battleEngine != null
-                ? _battleEngine.CompleteRetreat(army, survivingArmy, map, hexSelectionController)
-                : BattleEngine.PerformRetreat(_battleState, army, survivingArmy, map, hexSelectionController);
             bool destroyed = retreat.Destroyed;
             if (retreat.ContactParticipants != null)
                 _pendingRetreatContacts.Enqueue((retreat.Destination, retreat.ContactParticipants));

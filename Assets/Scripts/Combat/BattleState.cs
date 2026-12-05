@@ -16,6 +16,9 @@ namespace Game.Combat
         public int BattleSeed { get; }
         // One encounter snapshot shared by damage, tactical AI and defence presentation.
         public int DefenderBuildingDefenseBonus { get; }
+        // Scarce tactical cards are in play (TacticBattleContext.IsCritical, decided by the caller when
+        // the encounter is committed); every challenge of this battle opens with it.
+        public bool TacticsCritical { get; }
 
         internal BattleEngine Engine;
         internal AbilityMagnitudes EncounterMagnitudes = AbilityMagnitudes.Default;
@@ -31,8 +34,10 @@ namespace Game.Combat
         public int TurnIndex { get; internal set; }
         public ArmyData RetreatingArmy { get; internal set; }
 
-        public BattleState(HexCoord battleHex, ArmyData attacker, ArmyData defender, BattleGrid grid, int battleSeed)
+        public BattleState(HexCoord battleHex, ArmyData attacker, ArmyData defender, BattleGrid grid, int battleSeed,
+            bool tacticsCritical = false)
         {
+            TacticsCritical = tacticsCritical;
             BattleHex = battleHex;
             Attacker = attacker;
             Defender = defender;
@@ -51,6 +56,16 @@ namespace Game.Combat
                 return Attacker;
             if (Defender != null && Defender.Members.Contains(unit))
                 return Defender;
+            return null;
+        }
+
+        // A member of either side by UnitData.RuntimeId (null: not in this battle any more).
+        public UnitData FindUnit(int runtimeId)
+        {
+            foreach (ArmyData army in new[] { Attacker, Defender })
+                if (army != null)
+                    foreach (UnitData unit in army.Members)
+                        if (unit != null && unit.RuntimeId == runtimeId) return unit;
             return null;
         }
 
