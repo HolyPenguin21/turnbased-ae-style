@@ -60,6 +60,7 @@ namespace Game.Multiplayer
         private readonly Func<string> localPlayerId;
         private readonly IEncounterView view;
         private readonly Func<ChallengeSetup, BuiltChallenge> build;
+        private readonly Func<NetPeerId, bool> mayOpen;
         private readonly Link link;
         private readonly bool debugDesync;
         private readonly Dictionary<string, ChallengeMirror> ends = new Dictionary<string, ChallengeMirror>(StringComparer.Ordinal);
@@ -69,10 +70,11 @@ namespace Game.Multiplayer
         private bool disposed;
 
         // config: this match's GameConfig (the coordinator's scene); peerOf / localPlayerId: NetMatchContext's by default;
-        // build: how a mirror rebuilds a challenge (EncounterSetupCodec.Build on this match's config and players by default).
+        // build: how a mirror rebuilds a challenge (EncounterSetupCodec.Build on this match's config and players by default);
+        // mayOpen (host): whether a machine may author an encounter now — the turn coordinator's lease (everyone when null).
         internal EncounterChannel(HostSession host, ClientSession client, Func<GameConfig> config,
             Func<string, NetPeerId> peerOf = null, Func<string> localPlayerId = null, IEncounterView view = null,
-            bool? debugDesync = null, Func<ChallengeSetup, BuiltChallenge> build = null)
+            bool? debugDesync = null, Func<ChallengeSetup, BuiltChallenge> build = null, Func<NetPeerId, bool> mayOpen = null)
         {
             if ((host == null) == (client == null)) throw new ArgumentException("Exactly one session is required.");
             this.host = host;
@@ -82,6 +84,7 @@ namespace Game.Multiplayer
             this.localPlayerId = localPlayerId ?? (() => NetMatchContext.LocalPlayerId);
             this.view = view ?? new SceneEncounterView();
             this.build = build ?? BuildHere;
+            this.mayOpen = mayOpen ?? (_ => true);
             this.debugDesync = debugDesync ?? Array.IndexOf(Environment.GetCommandLineArgs(), DesyncArgument) >= 0;
             link = new Link(this);
             Subscribe<EncounterOpen>();
@@ -196,10 +199,7 @@ namespace Game.Multiplayer
         private bool IsConnected(string playerId)
         {
             if (client != null) return client.State == ClientState.Connected;
-            NetPeerId peer = peerOf(playerId);
-            if (peer == host.HostPeer) return true;
-            SessionMember member = host.Roster.Find(peer);
-            return member != null && member.State == MemberState.Connected;
+            return host.IsConnected(peerOf(playerId));
         }
 
         // ---- Host: passing messages on ----
@@ -210,7 +210,7 @@ namespace Game.Multiplayer
             if (id == null) return;
             if (message is EncounterOpen open)
             {
-                if (routes.TryGetValue(id, out Route known) && known.Authority != from) { Ignored(message, from); return; }
+                if (!mayOpen(from) || routes.TryGetValue(id, out Route known) && known.Authority != from) { Ignored(message, from); return; }
                 var route = new Route { Authority = from };
                 foreach (string playerId in open.ParticipantPlayerIds ?? Array.Empty<string>())
                 {
@@ -237,9 +237,8 @@ namespace Game.Multiplayer
 
         private void Forward(NetPeerId peer, INetMessage message)
         {
-            if (peer == host.HostPeer) { Deliver(message); return; }
-            SessionMember member = host.Roster.Find(peer);
-            if (member != null && member.State == MemberState.Connected && member.Connection.IsValid) host.SendTo(peer, message);
+            if (peer == host.HostPeer) Deliver(message);
+            else if (host.IsConnected(peer)) host.SendTo(peer, message);
         }
 
         private static void Ignored(INetMessage message, NetPeerId from) =>

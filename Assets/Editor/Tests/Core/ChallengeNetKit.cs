@@ -49,7 +49,8 @@ namespace Game.EditorTests
         private int actedAt = -1;
         private ChallengeMirror actedOn;
 
-        public ChallengeNetKit(bool authorityIsHost = true, bool guestDesync = false)
+        // hostMayOpen: the host's lease check for an EncounterOpen (everyone may open when null).
+        public ChallengeNetKit(bool authorityIsHost = true, bool guestDesync = false, Func<NetPeerId, bool> hostMayOpen = null)
         {
             AuthorityIsHost = authorityIsHost;
             NetMatchContext.End();
@@ -59,7 +60,7 @@ namespace Game.EditorTests
                 { { "a", SessionTestKit.HostPeer }, { "b", new NetPeerId(2) }, { "c", new NetPeerId(3) } }, isHost: true);
             Build = s => Parts(s.Seed, s.DefenderPool);
             Host = new EncounterChannel(Net.Host, null, () => null, localPlayerId: () => "a", view: HostView,
-                debugDesync: false, build: s => Build(s));
+                debugDesync: false, build: s => Build(s), mayOpen: hostMayOpen);
             Guest = NewGuest(guestDesync);
         }
 
@@ -114,19 +115,10 @@ namespace Game.EditorTests
                     if (input.Kind == ChallengeInputKind.EndDecisionTurn) ended = true;
                     else s.Execute(input);
                 }
-                if (!ended && !source.Owns(side)) AiTurn(s, side);
+                if (!ended && !source.Owns(side)) s.PlayAiTurn(side);
                 s.Execute(new ChallengeInput(ChallengeInputKind.EndDecisionTurn, side));
             }
             s.Execute(new ChallengeInput(ChallengeInputKind.Accept));
-        }
-
-        // The AI's part of one decision turn, as BattleChallengeSession.ResolveAiDecisions plays it.
-        private static void AiTurn(BattleChallengeSession s, bool side)
-        {
-            while (s.ShouldAiSpend(side) && s.Execute(new ChallengeInput(ChallengeInputKind.SpendLuck, side)) is var spend && spend.Accepted)
-                if (!AiLuckSpendPolicy.ContinuesAfterReroll(side, spend.RerolledHit)) break;
-            CardData tactic = s.ChooseAiTactic(side);
-            if (tactic != null) s.Execute(new ChallengeInput(ChallengeInputKind.PlayTactic, side, tactic.RuntimeId));
         }
 
         // The person at the mirror, once per step: a Luck spend on a miss (once), then the first playable tactic with the

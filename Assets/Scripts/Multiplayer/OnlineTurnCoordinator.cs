@@ -168,7 +168,8 @@ namespace Game.Multiplayer
                 ShowDecisionWait, EndDecisionWait, decisionView);
             feed = new TurnFeedProducer(SendFeed, () => CanonSeqHere, () => turns?.CurrentPlayer,
                 clockMs: clockMs ?? MultiplayerServices.NowMs);
-            encounters = new EncounterChannel(host, client, () => turns != null ? turns.SaveConfiguration : null);
+            encounters = new EncounterChannel(host, client, () => turns != null ? turns.SaveConfiguration : null,
+                mayOpen: host != null ? MayAuthorEncounter : (Func<NetPeerId, bool>)null);
             if (host != null)
             {
                 host.Subscribe<CanonRequest>(OnCanonRequest);
@@ -761,12 +762,22 @@ namespace Game.Multiplayer
         // the host's own player is shown here, one for the holder itself is dropped.
         private void OnFeedBatch(FeedBatch msg, NetPeerId from)
         {
-            LeaseRecord lease = journal.Active;
-            if (disposed || msg == null || lease == null || NetMatchContext.PeerOf(lease.PlayerId) != from) return;
+            if (disposed || msg == null || !IsActiveHolder(from)) return;
             if (msg.ViewerPlayerId == NetMatchContext.LocalPlayerId) { ShowFeed(msg); return; }
             NetPeerId to = NetMatchContext.PeerOf(msg.ViewerPlayerId);
             if (to.IsValid && to != from) host.SendTo(to, msg);
         }
+
+        // Host: the machine of the active lease's holder.
+        private bool IsActiveHolder(NetPeerId peer)
+        {
+            LeaseRecord lease = journal.Active;
+            return lease != null && NetMatchContext.PeerOf(lease.PlayerId) == peer;
+        }
+
+        // Host: the machine playing the turn now authors its encounters (Protocol.md §3.7) — the lease holder's, or the
+        // host itself when no lease is out.
+        private bool MayAuthorEncounter(NetPeerId peer) => journal.Active != null ? IsActiveHolder(peer) : peer == host.HostPeer;
 
         // The scene's picture of the others' turns (TurnFeedPresenter.Enqueue, S14b); the last bound scene's wins.
         public void ShowFeedIn(Action<FeedBatch> view) => feedView = view;

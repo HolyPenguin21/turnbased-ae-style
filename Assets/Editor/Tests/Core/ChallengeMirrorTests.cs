@@ -224,6 +224,16 @@ namespace Game.EditorTests
             Assert.That(kit.Authority.AiPlaysRemote, Is.False);
         }
 
+        [Test] public void OpenFromAMachineNotPlayingTheTurnIgnored()
+        {
+            // The host's own turn (no lease out): a client's EncounterOpen is not passed on.
+            kit = new ChallengeNetKit(authorityIsHost: false, hostMayOpen: peer => peer == SessionTestKit.HostPeer);
+            kit.Start();
+            for (int i = 0; i < 10; i++) kit.Frame();
+            Assert.That(kit.HostView.Shown, Is.Empty);
+            Assert.That(kit.Host.Find(kit.Authority.EncounterId), Is.Null);
+        }
+
         [Test] public void MirrorThatCannotBeShownGoesToTheAi()
         {
             kit = new ChallengeNetKit();
