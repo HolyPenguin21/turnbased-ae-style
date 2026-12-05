@@ -118,6 +118,26 @@ namespace Game.Combat
 - Шаг 1: `BattleScreenUI.cs:727` `unchecked(_battleSeed * 31 + _round)` — tie-break превью инициативы в попапе начала раунда
   (то же значение, что `StartRound` передаёт `BattleTurnOrder.BuildOrder`); не `Random` AI, презентация — оставлен.
 
+### Сделано сверх контракта §3 (2026-12-05, по ходу переноса)
+- `IBattleFlowPresenter` (`BattleFlowDriver.cs`): `BeforeRound`, `PlayChallenge` (играет открытое движком испытание; без
+  презентера — `ResolveHeadless`), `Present` (показ принятого ввода по `Payload`). Его реализует `BattleScreenUI`
+  (`BattleScreenUI.Flow.cs`); драйвер «плоский»: вложенные корутины идут в том же кадре, хосту отдаются только реальные ожидания.
+- `BattleFlowDriver.RunCaptureKills` — шаги захвата/убийства без боя (охота героя, `BeginCaptureKillEncounter`).
+- Развёртывание и решения начала раунда опрашивают обе стороны вместе (атакующий первым), как раньше UI: ход AI атакующего,
+  затем защитника; решения AI раньше людей; в H-H защитник не спрашивается, если атакующий отступил.
+- `BattleAiInputSource` (`BattleAi.cs`): расстановка (`ArrangeAi` + `ConfirmArrangement`), решение отступить, действие юнита;
+  его память (серии ожидания, прошлые клетки, «выгодный бой» раунда) — на бой. `BattleEngine.ArrangeAiArmyRoutine` только ищет
+  расстановку на копии сетки и отдаёт ввод (синхронный `ArrangeAiArmy` удалён).
+- `ConfirmArrangement.Flag` — запомнить расстановку в `ArmyData.SavedArrangement` (кнопка «Готов» человека).
+- `ApplyAttack` применяет и попадание по цели взрыва (принятый бросок открытой цели), `ExplosionComplete` возвращает
+  `BattlePostActionResolution`; `BattleAttackApplication.PostAction` — итог после попадания.
+- `BattleEngine.PreviewAttack` (проекция результата для попапа), `Abandon` (снять призванных при уходе из незавершённого боя),
+  свойства `Map`/`Selection` (коллабораторы карты для отступления, захвата, завершения), `ConfigureSummons` (карта и фабрика
+  `RaiseTheRots`; ничья армия не призывает), `ActingUnit`, `IsDeployed`, `CaptureKillStep`, `ActiveChallenge`.
+- `ExplosionAttackPresenter.Run` → `PlayTarget` (попап одной цели); `BattleAttackPopupUI.BeginCaptureKill` принимает сессию движка.
+- Ход человека: клик → `RequestLocalAction`, анимация хода карты идёт в источнике перед `MoveUnit` (тот же кадр); перестановка
+  при развёртывании — `Execute(SwapDeployment)` сразу (без драйвера, ответ немедленный).
+
 ## 4. Шаги
 1. **Выяснить `BattleScreenUI.cs:726`** (`_battleSeed * 31 + _round`): если это `System.Random` для решений AI в бою —
    AI-решение должно попадать в поток как ввод (тогда зеркалу seed AI не нужен); если для презентации — оставить как есть.
@@ -185,8 +205,8 @@ namespace Game.Combat
 Бой выглядит и работает как раньше; поток вводов воспроизводим.
 
 ## 7. Критерии приёмки
-- [ ] Вне `BattleEngine` нет вызовов методов из таблицы §1 (поиск по `UI/BattleScreen/`, `Combat/BattleAi.cs`).
-- [ ] Тест повтора зелёный на 30 случаях. - [ ] Все существующие тесты боя зелёные.
+- [x] Вне `BattleEngine` нет вызовов методов из таблицы §1 (поиск по `UI/BattleScreen/`, `Combat/BattleAi.cs`).
+- [x] Тест повтора зелёный на 30 случаях. - [x] Все существующие тесты боя зелёные.
 
 ## 8. Ручная проверка (владелец)
 Офлайн: 5 боёв (обычный, дуэль героев, взрыв, отступление, быстрый бой) и охота — как раньше; хотсит H-H бой — как раньше.
@@ -199,4 +219,4 @@ namespace Game.Combat
 Сеть; изменение мира из боя (S17a разделит); правки баланса и анимаций.
 
 ## 11. Чек-лист прогресса
-- [ ] 1 - [ ] 2 - [ ] 3 - [ ] 4 - [ ] 5 - [ ] 6 - [ ] 7 - [ ] тесты - [ ] PROGRESS.md
+- [x] 1 - [x] 2 - [x] 3 - [x] 4 - [x] 5 - [x] 6 - [x] 7 - [x] тесты - [x] PROGRESS.md
