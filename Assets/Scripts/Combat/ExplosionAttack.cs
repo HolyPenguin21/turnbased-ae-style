@@ -54,7 +54,7 @@ namespace Game.Combat
             foreach (UnitData victim in pool)
             {
                 int hp = Mathf.Max(1, Mathf.CeilToInt(hitPoints?.Invoke(victim) ?? victim.HitPointsCurrent));
-                int defense = (victim.IsHero ? victim.LuckMax : victim.Defense) + (defenseBonus?.Invoke(victim) ?? 0);
+                int defense = BattleRules.BaseDefensePool(victim) + (defenseBonus?.Invoke(victim) ?? 0);
                 float bodyValue = WorthIt.CombatValue(victim.Attack, victim.Defense,
                     victim.HitPointsMax, victim.Initiative);
                 value += (victim.Owner == actor.Owner ? -1f : 1f) * ExpectedDamageValue(actor.Abilities,

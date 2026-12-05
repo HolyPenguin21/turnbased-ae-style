@@ -59,6 +59,21 @@ namespace Game.Combat
             return null;
         }
 
+        // The encounter's seed: the battle hex and both armies' ids (the same pair on the same hex
+        // replays the same battle).
+        public static int SeedFor(HexCoord battleHex, ArmyData attacker, ArmyData defender)
+        {
+            unchecked
+            {
+                int seed = 17;
+                seed = seed * 31 + battleHex.Q;
+                seed = seed * 31 + battleHex.R;
+                seed = seed * 31 + (attacker?.Id ?? 0);
+                seed = seed * 31 + (defender?.Id ?? 0);
+                return seed;
+            }
+        }
+
         // A member of either side by UnitData.RuntimeId (null: not in this battle any more).
         public UnitData FindUnit(int runtimeId)
         {

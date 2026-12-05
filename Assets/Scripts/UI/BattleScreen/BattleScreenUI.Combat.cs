@@ -156,7 +156,8 @@ namespace Game.UI
             SelectRoutineHost();
             if (_presentationSuppressed)
                 AiActivityFeed.Report(AiActivity.HuntingHero);
-            _tacticsCritical = TacticBattleContext.IsCritical(hunterArmy.Hex, hunterArmy, targetArmy);
+            // Before the reveal below, as every caller has always decided it.
+            bool tacticsCritical = TacticBattleContext.IsCritical(hunterArmy.Hex, hunterArmy, targetArmy);
             hexSelectionController?.Deselect();
             if (!_presentationSuppressed)
                 TakeMapChrome(hideCardHand: false);
@@ -179,19 +180,12 @@ namespace Game.UI
             Game.Map.StealthSystem.RevealArmy(targetArmy);
             Game.Map.StealthSystem.RevealArmy(hunterArmy);
 
-            unchecked
-            {
-                int seed = 17;
-                seed = seed * 31 + hunterArmy.Hex.Q;
-                seed = seed * 31 + hunterArmy.Hex.R;
-                seed = seed * 31 + hunterArmy.Id;
-                seed = seed * 31 + targetArmy.Id;
-                _battleState = new BattleState(hunterArmy.Hex, hunterArmy, targetArmy,
-                    new BattleGrid(), seed, _tacticsCritical);
-            }
+            _battleState = new BattleState(hunterArmy.Hex, hunterArmy, targetArmy, new BattleGrid(),
+                BattleState.SeedFor(hunterArmy.Hex, hunterArmy, targetArmy),
+                tacticsCritical);
             _battleEngine = new BattleEngine(_battleState,
                 attackPopup != null ? attackPopup.Magnitudes : AbilityMagnitudes.Default,
-                new System.Random(_battleState.BattleSeed), map) { Selection = hexSelectionController };
+                new System.Random(_battleState.BattleSeed)) { Map = map, Selection = hexSelectionController };
             BattleEngine.CreateTargetOnlyCaptureKillSequence(_battleState, hunterArmy, targetArmy);
             _huntEncounter = true;
 

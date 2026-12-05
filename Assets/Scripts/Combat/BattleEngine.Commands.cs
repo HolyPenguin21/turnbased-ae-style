@@ -76,7 +76,8 @@ namespace Game.Combat
     public sealed partial class BattleEngine
     {
         public BattleCommandPhase Phase { get; private set; } = BattleCommandPhase.Deployment;
-        public UnitData CurrentActor => _actingUnit;
+        // The unit whose turn it is while it may act (null between turns, during its attack and out of the round).
+        public UnitData CurrentActor => Phase == BattleCommandPhase.Acting ? _actingUnit : null;
         public AbilityMagnitudes Magnitudes => _rules.Magnitudes;
         public BattleRulesSnapshot Rules => _rules;
         internal bool[] RollChallengeTokens(int count) => BattleSimulationKernel.RollTokens(count, _random);
@@ -109,16 +110,6 @@ namespace Game.Combat
         // that changed the open challenge counts as accepted — see BattleChallengeSession.InputExecuted).
         public event Action<BattleInput, BattleInputResult> InputExecuted;
         public BattleChallengeSession ActiveChallenge => _activeChallenge;
-        // The unit whose turn it is while the round runs (null between turns and out of the order).
-        public UnitData ActingUnit
-        {
-            get
-            {
-                var order = _state.MutableTurnOrder;
-                return Phase == BattleCommandPhase.Acting && (uint)_state.TurnIndex < (uint)order.Count
-                    ? order[_state.TurnIndex] : null;
-            }
-        }
         public bool IsDeployed(ArmyData side) => side != null && (side == _state.Attacker ? _attackerDeployed
             : side == _state.Defender && _defenderDeployed);
         internal BattleCaptureKillSequence CaptureSequence => _captureSequence;
@@ -307,7 +298,7 @@ namespace Game.Combat
             request.Defense = GetDefenseBreakdown(defender, Map);
             request.Interceptor = !request.IsCounterattack ? FindInterceptingBodyguard(attacker, defender) : null;
             request.Session = new BattleChallengeSession(BattleChallengeMode.GroundCombat, attacker, defender,
-                attacker.Attack, (defender.IsHero ? defender.LuckMax : defender.Defense) + request.Defense.TotalBonus,
+                attacker.Attack, BattleRules.BaseDefensePool(defender) + request.Defense.TotalBonus,
                 request.AttackerHero?.LuckCurrent ?? 0, request.DefenderHero?.LuckCurrent ?? 0, Magnitudes,
                 request.DefenderIsRetreating, RollChallengeTokens, _state.TacticsCritical);
             OpenChallenge(request.Session);
@@ -349,7 +340,7 @@ namespace Game.Combat
             UnitData attackerHero = defender.Owner == attack.Actor.Owner ? null
                 : attack.LauncherArmy?.Members.Find(u => u.IsHero && u.HitPointsCurrent > 0);
             BattleDefenseBreakdown defense = target.Unit != null ? GetDefenseBreakdown(target.Unit, Map) : default;
-            int defensePool = (defender.IsHero ? defender.LuckMax : defender.Defense) + defense.TotalBonus;
+            int defensePool = BattleRules.BaseDefensePool(defender) + defense.TotalBonus;
             var session = new BattleChallengeSession(BattleChallengeMode.GroundCombat, attack.Actor, defender,
                 ExplosionAttack.AttackTokens, defensePool, attackerHero?.LuckCurrent ?? 0, defenderHero?.LuckCurrent ?? 0,
                 Magnitudes, rollTokens: RollChallengeTokens, tacticsCritical: _state.TacticsCritical);
@@ -500,17 +491,17 @@ namespace Game.Combat
             && unit != null && unit == _actingUnit && unit.HitPointsCurrent > 0 && unit.IsGroundCombatant
             && !unit.IsPrisoner && _state.OwningArmy(unit) != null && _state.OwningArmy(unit) != _state.RetreatingArmy;
 
-        public bool TryPass(UnitData actor)
+        internal bool TryPass(UnitData actor)
         {
             if (!CanAct(actor)) return false;
             Phase = BattleCommandPhase.AwaitingAdvance;
             return true;
         }
 
-        public bool TryBeginAttack(UnitData actor, UnitData target, bool isCounterattack = false)
+        internal bool TryBeginAttack(UnitData actor, UnitData target, bool isCounterattack = false)
             => TryBeginAttack(actor, target, out _, isCounterattack);
 
-        public bool TryBeginAttack(UnitData actor, UnitData target, out BattleAttackRequest request, bool isCounterattack = false)
+        internal bool TryBeginAttack(UnitData actor, UnitData target, out BattleAttackRequest request, bool isCounterattack = false)
         {
             request = null;
             if (_state.FinalizationApplied) return false;
@@ -531,7 +522,7 @@ namespace Game.Combat
             return true;
         }
 
-        public ExplosionAttack CreateExplosionAttack(UnitData actor)
+        internal ExplosionAttack CreateExplosionAttack(UnitData actor)
         {
             if (Phase != BattleCommandPhase.AwaitingAttack || _attackRequest?.Attacker != actor
                 || !_attackRequest.IsExplosion || _activeAttackPlan != null) return null;
@@ -547,11 +538,11 @@ namespace Game.Combat
             return true;
         }
 
-        public BattleAttackPlan PrepareGroundAttack(BattleAttackRequest request, BattleChallengeRollResult roll,
+        internal BattleAttackPlan PrepareGroundAttack(BattleAttackRequest request, BattleChallengeRollResult roll,
             UnitData attackerHero = null, UnitData defenderHero = null)
             => PrepareGroundAttackCore(request, roll, attackerHero, defenderHero, null);
 
-        public BattleAttackPlan PrepareGroundAttack(UnitData attacker, UnitData defender, BattleChallengeRollResult roll,
+        internal BattleAttackPlan PrepareGroundAttack(UnitData attacker, UnitData defender, BattleChallengeRollResult roll,
             UnitData attackerHero = null, UnitData defenderHero = null, bool isCounterattack = false)
         {
             BattleAttackRequest request = AdmitOrGetAttack(attacker, defender, isCounterattack);
@@ -602,7 +593,7 @@ namespace Game.Combat
                 ? PrepareGroundAttack(request, request.Session.ToRollResult(), request.AttackerHero, request.DefenderHero)
                 : null;
 
-        public BattleAttackApplication ApplyAttackPlan(BattleAttackPlan plan)
+        internal BattleAttackApplication ApplyAttackPlan(BattleAttackPlan plan)
         {
             if (plan == null || plan != _activeAttackPlan || plan.Request != _attackRequest || plan.Applied
                 || _state.FinalizationApplied || Phase != BattleCommandPhase.AwaitingAttack) return new BattleAttackApplication();

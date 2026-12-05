@@ -73,7 +73,7 @@ namespace Game.Combat
                     }
                     case BattleCommandPhase.Acting:
                     {
-                        UnitData actor = _engine.ActingUnit;
+                        UnitData actor = _engine.CurrentActor;
                         ArmyData side = state.OwningArmy(actor);
                         IBattleInputSource source = side != null ? _sourceOf(side) : null;
                         if (source == null) yield break;

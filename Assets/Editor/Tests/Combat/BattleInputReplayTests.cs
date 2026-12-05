@@ -87,7 +87,7 @@ namespace Game.EditorTests
                     got(new BattleInput(BattleInputKind.Retreat) { DefenderSide = true });
                     return Empty();
                 }
-                UnitData actor = _engine.ActingUnit;
+                UnitData actor = _engine.CurrentActor;
                 if (actor != null && state.OwningArmy(actor) == side && actor.HasAbility(UnitAbilities.Explosion3))
                     foreach (UnitData foe in state.OpposingArmy(side).Members)
                         if (_engine.CanGroundAttack(actor, foe))
