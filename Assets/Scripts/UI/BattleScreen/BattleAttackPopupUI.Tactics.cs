@@ -39,6 +39,7 @@ namespace Game.UI
         private void OnDisable()
         {
             _awaitingHumanDecision = false;
+            ReleaseMirror();
             _challengeSession?.Dispose();
             try { CloseTacticPresentation(); }
             finally { FinalizeResearchProduction(false); }
@@ -348,6 +349,13 @@ namespace Game.UI
             if (reason != null) { ShowTacticError(reason); return false; }
             // Clear the preview before Consume publishes the inventory change, avoiding double effects.
             _pendingTactic = null;
+            if (_mirror != null && _kind != ChallengeKind.ResearchProduction)
+            {
+                // A live challenge's own side: the authority plays the card; it shows when its step comes back.
+                _mirror.Submit(new ChallengeInput(ChallengeInputKind.PlayTactic, _defenderTurnActive, card.RuntimeId));
+                RefreshSlottedTactic();
+                return true;
+            }
             bool applied;
             var production = _rpTactics;
             try

@@ -90,6 +90,7 @@ namespace Game.Multiplayer
     // (from its world being up to the hand-in), the host's own, AI and neutral turns — and is ticked here; the host passes
     // the lease holder's batches on to their viewers. A batch for this machine's player goes to the scene's
     // TurnFeedPresenter (S14b; OnlineMatchLauncher binds it in every loaded Game scene).
+    // Live challenges (S15b): the match's EncounterChannel lives, is ticked and ends with the coordinator.
     public sealed class OnlineTurnCoordinator : ITurnAuthority, IDisposable
     {
         public const int MaxClientFailures = 3;
@@ -118,6 +119,7 @@ namespace Game.Multiplayer
         private readonly Action<string> exitToMenu;
         private readonly RemoteDecisionChannel decisions;   // the match's decisions outside one's turn (S13b)
         private readonly TurnFeedProducer feed;              // the turn played here, for the remote viewers (S14a)
+        private readonly EncounterChannel encounters;        // live challenges with a person on another machine (S15b)
         private Action<FeedBatch> feedView;                  // the scene's picture of the others' turns (S14b)
         private GameTurnController turns;
         private bool disposed;
@@ -166,6 +168,8 @@ namespace Game.Multiplayer
                 ShowDecisionWait, EndDecisionWait, decisionView);
             feed = new TurnFeedProducer(SendFeed, () => CanonSeqHere, () => turns?.CurrentPlayer,
                 clockMs: clockMs ?? MultiplayerServices.NowMs);
+            encounters = new EncounterChannel(host, client, () => turns != null ? turns.SaveConfiguration : null,
+                mayOpen: host != null ? MayAuthorEncounter : (Func<NetPeerId, bool>)null);
             if (host != null)
             {
                 host.Subscribe<CanonRequest>(OnCanonRequest);
@@ -199,6 +203,7 @@ namespace Game.Multiplayer
         // PlayerDecisionRouter.Remote of the match (NetMatchContext.UseTurnCoordinator sets it).
         internal RemoteDecisionChannel Decisions => decisions;
         internal TurnFeedProducer Feed => feed;
+        internal EncounterChannel Encounters => encounters;
         internal bool IsDisposed => disposed;
         internal LeaseJournal Journal => journal;
         internal HostRestoreContext HostRestore => hostRestore;
@@ -258,6 +263,7 @@ namespace Game.Multiplayer
             TryAutoSubmit();
             decisions.Tick(nowMs);
             feed.Tick(nowMs);
+            encounters.Tick(nowMs);
         }
 
         // Host: a human's turn starts. Its own human: this world is the canon everyone else shows. A remote human: the
@@ -444,6 +450,7 @@ namespace Game.Multiplayer
             disposed = true;
             decisions.Dispose();
             feed.Stop();
+            encounters.Dispose();
             reconnecting = false;
             endingText = null;
             deferred = null;
@@ -755,12 +762,22 @@ namespace Game.Multiplayer
         // the host's own player is shown here, one for the holder itself is dropped.
         private void OnFeedBatch(FeedBatch msg, NetPeerId from)
         {
-            LeaseRecord lease = journal.Active;
-            if (disposed || msg == null || lease == null || NetMatchContext.PeerOf(lease.PlayerId) != from) return;
+            if (disposed || msg == null || !IsActiveHolder(from)) return;
             if (msg.ViewerPlayerId == NetMatchContext.LocalPlayerId) { ShowFeed(msg); return; }
             NetPeerId to = NetMatchContext.PeerOf(msg.ViewerPlayerId);
             if (to.IsValid && to != from) host.SendTo(to, msg);
         }
+
+        // Host: the machine of the active lease's holder.
+        private bool IsActiveHolder(NetPeerId peer)
+        {
+            LeaseRecord lease = journal.Active;
+            return lease != null && NetMatchContext.PeerOf(lease.PlayerId) == peer;
+        }
+
+        // Host: the machine playing the turn now authors its encounters (Protocol.md §3.7) — the lease holder's, or the
+        // host itself when no lease is out.
+        private bool MayAuthorEncounter(NetPeerId peer) => journal.Active != null ? IsActiveHolder(peer) : peer == host.HostPeer;
 
         // The scene's picture of the others' turns (TurnFeedPresenter.Enqueue, S14b); the last bound scene's wins.
         public void ShowFeedIn(Action<FeedBatch> view) => feedView = view;

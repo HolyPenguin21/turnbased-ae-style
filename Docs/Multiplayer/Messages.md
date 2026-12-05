@@ -169,7 +169,7 @@ struct FeedEventDto
 ### 3.7 Испытание и бой — `EncounterMessages.cs`
 ```csharp
 EncounterOpen          { string EncounterId; EncounterKind Kind; int Seed; byte[] Setup; string[] ParticipantPlayerIds; }
-EncounterInput         { string EncounterId; int InputSeq; byte[] Input; }
+EncounterInput         { string EncounterId; int InputSeq; byte[] Input; }   // InputSeq: шаг журнала, за которым идёт ввод (S15b)
 EncounterStep          { string EncounterId; int StepSeq; byte[] Input; ulong Digest; }
 EncounterResync        { string EncounterId; int UpToStepSeq; JournalEntryDto[] Journal; }
 EncounterClose         { string EncounterId; byte[] Result; }

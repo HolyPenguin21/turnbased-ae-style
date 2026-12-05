@@ -24,14 +24,18 @@ namespace Game.EditorTests
                 new CardDefinition { cardType = CardType.Tactic, tacticEffect = effect, tacticAmount = 1 });
 
             // Two AI owners (default PlayerControl.Ai), as BattleCommandOwnershipTests.Create builds units.
-            public BattleChallengeSession Create(System.Func<int, bool[]> rollTokens)
+            public BattleChallengeSession Create(System.Func<int, bool[]> rollTokens) => CreateParts(rollTokens).Session;
+
+            // The session with its units (owners "a" attacker, "b" defender); defenderPool: another challenge (S15b).
+            public (BattleChallengeSession Session, UnitData Attacker, UnitData Defender) CreateParts(
+                System.Func<int, bool[]> rollTokens, int defenderPool = 3)
             {
-                var own = new PlayerSetupData(); var enemy = new PlayerSetupData();
+                var own = new PlayerSetupData { PlayerId = "a" }; var enemy = new PlayerSetupData { PlayerId = "b" };
                 own.Tactics.Add(AttackerCard); enemy.Tactics.Add(DefenderCard);
                 var attacker = new UnitData { Owner = own, Attack = 4, Defense = 1, HitPointsCurrent = 2, HitPointsMax = 2 };
                 var defender = new UnitData { Owner = enemy, Attack = 2, Defense = 3, HitPointsCurrent = 1, HitPointsMax = 1 };
-                return new BattleChallengeSession(BattleChallengeMode.GroundCombat, attacker, defender, 4, 3, 3, 3,
-                    AbilityMagnitudes.Default, rollTokens: rollTokens, tacticsCritical: true);
+                return (new BattleChallengeSession(BattleChallengeMode.GroundCombat, attacker, defender, 4, defenderPool, 3, 3,
+                    AbilityMagnitudes.Default, rollTokens: rollTokens, tacticsCritical: true), attacker, defender);
             }
         }
 

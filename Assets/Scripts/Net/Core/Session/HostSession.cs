@@ -59,6 +59,14 @@ namespace Game.Net
         // The password for the next Hello (null = none); members already in keep their seats (S08 settings).
         public void SetPassword(string passwordHash) => this.passwordHash = passwordHash;
 
+        // The host itself, or a member whose connection is up (not Lost).
+        public bool IsConnected(NetPeerId peer)
+        {
+            if (peer == hostPeer) return true;
+            SessionMember member = roster.Find(peer);
+            return member != null && member.State == MemberState.Connected && member.Connection.IsValid;
+        }
+
         public void SendTo(NetPeerId peer, INetMessage m)
         {
             SessionMember member = roster.Find(peer);
