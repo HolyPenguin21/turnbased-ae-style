@@ -161,6 +161,26 @@ namespace Game.Multiplayer
                 client.Send(new Disconnect { Reason = DisconnectReason.Normal, Text = "Left" });
         }
 
+        // The game is closing (the hidden runner's OnApplicationQuit): the same goodbye as leaving through the menu, so the
+        // others are not left reconnecting to a host that is gone — in a match the coordinator's LeaveMatch (the host
+        // ends the match for everyone, a client says it leaves), outside one the host closes the room (Disconnect
+        // HostLeft) and a client says goodbye. Then Shutdown.
+        internal static void QuitWithGoodbye()
+        {
+            try
+            {
+                OnlineTurnCoordinator match = NetMatchContext.TurnCoordinator;
+                if (match != null && !match.IsDisposed) match.LeaveMatch();
+                else
+                {
+                    host?.Broadcast(new Disconnect { Reason = DisconnectReason.HostLeft, Text = "The host left" });
+                    SendLeaving(client);
+                }
+            }
+            catch (Exception ex) { Debug.LogException(ex); }
+            finally { Shutdown(); }
+        }
+
         internal static void BroadcastMatchError(HostSession session, string text) =>
             session?.Broadcast(new MatchAborted { Reason = AbortReason.Error, Text = text });
 
@@ -251,6 +271,6 @@ namespace Game.Multiplayer
     internal sealed class MultiplayerServicesRunner : MonoBehaviour
     {
         private void Update() => MultiplayerServices.Tick();
-        private void OnApplicationQuit() => MultiplayerServices.Shutdown();
+        private void OnApplicationQuit() => MultiplayerServices.QuitWithGoodbye();
     }
 }

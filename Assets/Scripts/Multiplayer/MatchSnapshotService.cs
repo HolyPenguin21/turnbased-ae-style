@@ -70,6 +70,14 @@ namespace Game.Multiplayer
         // OnRestoreFailed has come yet.
         public static bool IsApplying => pendingSeq != 0 || finalPending;
 
+        // Protocol.md §5, the one duplicate rule of incoming snapshots: not newer than the last applied canon. The coordinator
+        // asks it on receipt, before anything changes; TryAccept repeats it at the apply (a reload falling back from an
+        // in-place apply passes it again: the canon being applied is not "applied" until EndApply).
+        public static bool IsStaleCanon(long canonSeq) => canonSeq <= LastAppliedCanonSeq;
+
+        // The canon whose apply is under way; 0 = none (or the final map, which has no number).
+        public static long ApplyingCanonSeq => pendingSeq;
+
         // An in-place apply is running in this call stack (S12): like a scene load for a canon, nothing may leave the
         // scene in the middle of it (OnlineTurnCoordinator.TryEnd waits).
         public static bool IsApplyingInPlace => inPlaceDepth > 0;
@@ -253,10 +261,11 @@ namespace Game.Multiplayer
         // An envelope that failed its checks: the handling of every apply (in place and by reload).
         private static void OnRejected(MatchSnapshotEnvelope e, string error, bool hostRollback)
         {
-            if (hostRollback)
+            if (hostRollback || NetMatchContext.IsHost)
             {
-                // The host's own canon passed these checks before: a code error. The host never asks for a canon.
-                Debug.LogError("[MP] host rollback rejected: " + error);
+                // The host never asks for a canon: its own canon (a rollback) or a handed-in turn it checked before the
+                // apply failed here — the authority handles it (a handed-in turn is refused and granted again).
+                Debug.LogError("[MP] " + (hostRollback ? "host rollback" : "handed-in turn") + " rejected: " + error);
                 ReportFailure(new InvalidOperationException(error));
                 return;
             }
@@ -331,7 +340,7 @@ namespace Game.Multiplayer
             error = null;
             if (e == null) return Reject("No snapshot.", out error);
             // A duplicate or an older canon is ignored quietly: asking for the canon again would loop after a return.
-            if (!hostRollback && e.CanonSeq <= LastAppliedCanonSeq) return AcceptResult.IgnoredDuplicate;
+            if (!hostRollback && IsStaleCanon(e.CanonSeq)) return AcceptResult.IgnoredDuplicate;
             if (!TryDecode(e.MatchId, e.SchemaHash, e.Sha256, e.SaveBytes, validation, config, "snapshot",
                     out IMatchRestoreSource decoded, out error))
                 return AcceptResult.Rejected;

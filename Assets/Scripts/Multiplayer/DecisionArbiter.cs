@@ -18,7 +18,8 @@ namespace Game.Multiplayer
 
     // The host's registry of open decisions (Protocol.md §3.5): the only place a decision reaches its final state. Each
     // decision is closed once (DecisionClosed to the requester and the owner); whatever comes after — a late answer, a
-    // cancel after the answer, a second timeout — is logged and ignored. Pure state: the channel sends what it raises.
+    // cancel after the answer, a second timeout — is logged and ignored; only the requester's repeat of a closed request
+    // gets the same close again (ClosedAgain). Pure state: the channel sends what it raises.
     public sealed class DecisionArbiter
     {
         // A connected owner's time to answer (Protocol.md §3.9). The deadline is the host's: the requester's clock may differ.
@@ -30,6 +31,7 @@ namespace Game.Multiplayer
             public NetPeerId Requester, Owner;
             public long DeadlineMs;
             public DecisionState State;
+            public DecisionClosed Close;   // what was sent when it closed (repeated to a requester that asks again)
         }
 
         private readonly Func<long> clockMs;
@@ -49,15 +51,27 @@ namespace Game.Multiplayer
         // A request passed its check and is open: forward it to the owner (its DeadlineUtcMs is the host's deadline).
         public event Action<DecisionRequest, NetPeerId /*requester*/, NetPeerId /*owner*/> Opened;
         public event Action<DecisionClosed, NetPeerId /*requester*/, NetPeerId /*owner*/> Closed;
+        // The requester asked again for a decision that is already closed (its DecisionClosed was lost while it was away):
+        // the same close, to the requester only.
+        public event Action<DecisionClosed, NetPeerId /*requester*/> ClosedAgain;
 
         public DecisionState? StateOf(string decisionId) =>
             decisionId != null && entries.TryGetValue(decisionId, out Entry e) ? e.State : (DecisionState?)null;
 
         public void Open(DecisionRequest r, NetPeerId requester)
         {
-            if (r == null || string.IsNullOrEmpty(r.DecisionId) || entries.ContainsKey(r.DecisionId))
+            if (r == null || string.IsNullOrEmpty(r.DecisionId))
             {
-                Debug.LogWarning("[MP] Decision request ignored: " + (r?.DecisionId ?? "null") + " is empty or known");
+                Debug.LogWarning("[MP] Decision request ignored: empty id");
+                return;
+            }
+            // A known id: the requester's repeat after a return (S18b) gets the close it missed; one still open waits for its
+            // owner; anyone else's is ignored. The decision is never opened twice.
+            if (entries.TryGetValue(r.DecisionId, out Entry known))
+            {
+                if (requester == known.Requester && known.Close != null) ClosedAgain?.Invoke(known.Close, known.Requester);
+                else Debug.Log("[MP] Decision request " + r.DecisionId + " from " + requester + " ignored: "
+                    + (requester == known.Requester ? "still open" : "known"));
                 return;
             }
             var e = new Entry
@@ -151,11 +165,12 @@ namespace Game.Multiplayer
             if (e.State != DecisionState.Open) return;
             e.State = StateOf(outcome);
             Debug.Log("[MP] Decision " + e.Request.DecisionId + " closed: " + outcome);
-            Closed?.Invoke(new DecisionClosed
+            e.Close = new DecisionClosed
             {
                 DecisionId = e.Request.DecisionId, Outcome = outcome,
                 ChoicePayload = outcome == DecisionOutcome.Answered ? payload : null,
-            }, e.Requester, e.Owner);
+            };
+            Closed?.Invoke(e.Close, e.Requester, e.Owner);
         }
     }
 }

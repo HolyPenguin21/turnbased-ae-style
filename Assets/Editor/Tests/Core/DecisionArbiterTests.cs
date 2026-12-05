@@ -1,5 +1,6 @@
 #if UNITY_INCLUDE_TESTS
 using System.Collections.Generic;
+using System.Linq;
 using Game.Multiplayer;
 using Game.Net;
 using Game.Turns;
@@ -59,6 +60,26 @@ namespace Game.EditorTests
             arbiter.Tick(now + 10 * DecisionArbiter.TimeoutMs);
             Assert.That(closed.Count, Is.EqualTo(1), "a late answer and a second timeout close nothing");
             Assert.That(arbiter.StateOf("d"), Is.EqualTo(DecisionState.TimedOut));
+        }
+
+        [Test] public void RequesterRepeatGetsTheSameCloseOthersNothing()
+        {
+            var again = new List<(DecisionClosed, NetPeerId)>();
+            arbiter.ClosedAgain += (m, requester) => again.Add((m, requester));
+            arbiter.Open(Request("d"), Requester);
+            arbiter.Open(Request("d"), Requester);
+            Assert.That(opened.Count, Is.EqualTo(1), "never opened twice");
+            Assert.That(again, Is.Empty, "still open: the owner answers it");
+
+            arbiter.OnResponse(new DecisionResponse { DecisionId = "d", ChoicePayload = new byte[] { 1 } }, Owner);
+            arbiter.Open(Request("d"), Owner);
+            Assert.That(again, Is.Empty, "not the requester's");
+            arbiter.Open(Request("d"), Requester);
+            Assert.That(again.Count, Is.EqualTo(1));
+            Assert.That(again[0].Item1, Is.SameAs(closed.Single()), "the close it missed, unchanged");
+            Assert.That(again[0].Item2, Is.EqualTo(Requester));
+            Assert.That(closed.Count, Is.EqualTo(1));
+            Assert.That(arbiter.StateOf("d"), Is.EqualTo(DecisionState.Answered));
         }
 
         [Test] public void CancelAfterAnswerIgnored()

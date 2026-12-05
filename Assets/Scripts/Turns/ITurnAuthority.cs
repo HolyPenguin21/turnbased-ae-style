@@ -10,9 +10,9 @@ namespace Game.Turns
         // Any turn's start (a human, an AI, the neutrals = null), from BeginPlayerTurn: for a human after
         // OnHumanTurnStarting (an online lease is granted by then), for the others at the start of their branch (S11a).
         void OnTurnStarted(Game.Players.PlayerSetupData player);
-        // End Turn of a client holding a lease: true — the turn was handed in (the controller waits for the host);
-        // false with a reason — refused for now; false without a reason — not a client lease (the host, offline): the
-        // controller ends the turn itself (S11a).
+        // End Turn of an online client: true — the turn was handed in (the controller waits for the host); false with a
+        // reason — refused (a client never ends a turn in its own world, also without a lease); false without a reason —
+        // the host: the controller ends the turn itself (S11a). Offline there is no authority.
         bool TrySubmitLocalTurn(Game.Players.PlayerSetupData player, out string reason);
         // This machine is a client holding an active lease (S11b): an elimination at it stays in its world only.
         bool IsLeaseHolderClient { get; }

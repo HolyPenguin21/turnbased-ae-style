@@ -109,7 +109,8 @@ namespace Game.Multiplayer
             OnlineTurnCoordinator coordinator = NetMatchContext.TurnCoordinator;
             if (coordinator == null) return;
             TurnFeedPresenter presenter = UnityEngine.Object.FindAnyObjectByType<TurnFeedPresenter>();
-            if (presenter == null) { Debug.Log("[MP] No turn feed presenter in the Game scene"); return; }
+            // Until the scene object is placed (UI_Assembly) the others' turns show only as their result.
+            if (presenter == null) { Debug.LogWarning("[MP] No TurnFeedPresenter in the Game scene: the others' turns are not shown"); return; }
             coordinator.ShowFeedIn(presenter.Enqueue);
         }
 

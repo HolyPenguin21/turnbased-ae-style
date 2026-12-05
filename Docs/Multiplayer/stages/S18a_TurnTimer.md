@@ -70,6 +70,8 @@ namespace Game.UI
    `MatchSnapshotService.RestoreHostCanon` (S10b): аренда могла быть выдана повторно (S11a `RegrantLease`), тогда хост уже
    применил `lease.StartCanon`, и `ApplyByReload` вернул бы `IgnoredDuplicate` — `OnRestoreCompleted` не наступил бы, ход не
    перешёл бы.
+   Аренды, которую хост не смог выдать (канон начала хода удалённого человека не снят), таймер не ждёт: с аудита
+   2026-12-05 это `MatchAborted(Error)` всем (`OnlineTurnCoordinator.FailMatch`).
    ```text
    OnHardDeadline(lease):                                       // проверка в Update хоста
      если hostRestore != null → отложить (S11a: проверить заново после OnRestoreCompleted)

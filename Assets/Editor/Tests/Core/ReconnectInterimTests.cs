@@ -163,7 +163,9 @@ namespace Game.EditorTests
             Assert.That(host.Journal.Active, Is.SameAs(lease));
         }
 
-        [Test] public void RestartedGetsCanonAndLease()
+        // Branch C for the holder: the turn is granted again after the host's rollback; its canon comes only inside the lease
+        // (never a CanonUpdate to the holder).
+        [Test] public void RestartedHolderGetsANewLeaseAfterTheRollback()
         {
             Host();
             MatchSnapshotEnvelope start = Grant();
@@ -171,7 +173,7 @@ namespace Game.EditorTests
             toHolder.Clear();
             Drop();
             Return(default);
-            Assert.That(Of<CanonUpdate>(toHolder).Single().Envelope.CanonSeq, Is.EqualTo(start.CanonSeq), "the last canon");
+            Assert.That(Of<CanonUpdate>(toHolder), Is.Empty, "the lease carries the canon");
             Assert.That(Of<LeaseGranted>(toHolder), Is.Empty, "the lease waits for the host's rollback");
             Assert.That(hostSnapshots.HostRestores.Count, Is.EqualTo(1));
 
@@ -180,6 +182,59 @@ namespace Game.EditorTests
             LeaseGranted again = Of<LeaseGranted>(toHolder).Single();
             Assert.That(again.LeaseId, Is.Not.EqualTo(lease.LeaseId));
             Assert.That(again.BaseCanonSeq, Is.EqualTo(hostSnapshots.HostRestores[0].CanonSeq));
+            Assert.That(again.BaseCanonSeq, Is.GreaterThan(start.CanonSeq));
+        }
+
+        // The regrant's number becomes the canon only after the host's rollback: a holder returning in the middle of it gets
+        // no snapshot with that number before its lease, so the lease is never a duplicate at the holder.
+        [Test] public void HolderReturningDuringTheRegrantGetsOnlyTheNewerLease()
+        {
+            Host();
+            MatchSnapshotEnvelope start = Grant();
+            toHolder.Clear();
+            Drop();
+            Return(new ResumeInfo { LastAppliedCanonSeq = start.CanonSeq });
+            Assert.That(hostSnapshots.HostRestores.Count, Is.EqualTo(1), "the regrant's rollback runs");
+            Assert.That(MatchSnapshotService.LastPublished, Is.SameAs(start), "the reserved number is not the canon yet");
+
+            Drop();
+            Return(new ResumeInfo { LastAppliedCanonSeq = start.CanonSeq });
+            Assert.That(Of<CanonUpdate>(toHolder), Is.Empty, "nothing with the regrant's number before the lease");
+            Assert.That(hostSnapshots.HostRestores.Count, Is.EqualTo(1), "the rollback in progress is not repeated");
+
+            host.OnRestoreCompleted(SnapshotPhase.AwaitingConfirmation);
+            kit.Pump();
+            LeaseGranted lease = Of<LeaseGranted>(toHolder).Single();
+            Assert.That(lease.Envelope.CanonSeq, Is.GreaterThan(start.CanonSeq));
+            Assert.That(MatchSnapshotService.LastPublished.CanonSeq, Is.EqualTo(lease.Envelope.CanonSeq), "committed with the lease");
+            Assert.That(Of<CanonUpdate>(toHolder), Is.Empty);
+        }
+
+        // A hand-in of an older lease (its answer and the new lease were lost in the cut) is not branch B: the holder of
+        // the active lease gets it again (the repeated hand-in is answered by the journal).
+        [Test] public void HolderWithAnOlderHandInGetsTheActiveTurnAgain()
+        {
+            Host();
+            MatchSnapshotEnvelope start = Grant();
+            toHolder.Clear();
+            Drop();
+            Return(new ResumeInfo { LastAppliedCanonSeq = start.CanonSeq, ActiveLeaseId = "older", PendingSubmissionId = "s0" });
+            Assert.That(hostSnapshots.HostRestores.Count, Is.EqualTo(1));
+            host.OnRestoreCompleted(SnapshotPhase.AwaitingConfirmation);
+            kit.Pump();
+            Assert.That(Of<LeaseGranted>(toHolder).Single().LeaseId, Is.EqualTo(host.Journal.Active.LeaseId));
+            Assert.That(Of<CanonUpdate>(toHolder), Is.Empty);
+        }
+
+        // A returning player with an old hand-in and no lease now still gets the canon it missed.
+        [Test] public void NonHolderWithAnOldHandInGetsTheCanonWhenBehind()
+        {
+            Host();
+            MatchSnapshotEnvelope canon = MatchSnapshotService.PublishCanon(OnlineTurnTestKit.Envelope(0));
+            Drop();
+            Return(new ResumeInfo { LastAppliedCanonSeq = 0, ActiveLeaseId = "older", PendingSubmissionId = "s0" });
+            Assert.That(Of<CanonUpdate>(toHolder).Single().Envelope.CanonSeq, Is.EqualTo(canon.CanonSeq));
+            Assert.That(Of<LeaseGranted>(toHolder), Is.Empty);
         }
 
         // A non-holder that is up to date gets nothing; one that is behind gets the last canon, never a lease.

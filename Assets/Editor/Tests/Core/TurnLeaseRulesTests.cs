@@ -37,7 +37,7 @@ namespace Game.EditorTests
             decoded = new StubRestoreSource
             {
                 MatchId = OnlineTurnTestKit.MatchId,
-                Players = new List<PlayerSetupData> { Player("a"), Player("b"), Player("c") },
+                Players = new List<PlayerSetupData> { Player("a"), Player("b"), Eliminated("c") },
                 Turn = new GameTurnState { Round = 3, PlayerOrder = new[] { "a", "b" }, CurrentPlayerIndex = 1 },
             };
             layoutHash = (byte[])Layout.Clone();
@@ -46,6 +46,7 @@ namespace Game.EditorTests
         [TearDown] public void TearDown() => NetMatchContext.End();
 
         private static PlayerSetupData Player(string id) => new PlayerSetupData { PlayerId = id };
+        private static PlayerSetupData Eliminated(string id) => new PlayerSetupData { PlayerId = id, IsEliminated = true };
 
         private LeaseRejectReason? Validate(NetPeerId? sender = null) =>
             TurnLeaseRules.Validate(lease, msg, sender ?? Holder, Holder, decoded, layoutHash);
@@ -105,8 +106,12 @@ namespace Game.EditorTests
         {
             var cases = new List<(string, Action)>
             {
-                ("two still living", () => decoded.Players[2].IsEliminated = true),
-                ("eliminated before lives again", () => decoded.Players[0].IsEliminated = true),
+                ("two still living", () => { }),
+                ("eliminated before lives again", () =>
+                {
+                    decoded.Players[0].IsEliminated = true;
+                    decoded.Players[2].IsEliminated = false;
+                }),
                 ("start canon had one living", () =>
                 {
                     lease.EliminatedBefore = new[] { "a", "c" };
@@ -121,6 +126,13 @@ namespace Game.EditorTests
                 spoil();
                 Assert.That(Validate(), Is.EqualTo(LeaseRejectReason.StateMismatch), name);
             }
+        }
+
+        // Elimination is final: an ordinary hand-in where a player eliminated in the start canon lives again is refused too.
+        [Test] public void EliminatedPlayerLivingAgainRejected()
+        {
+            decoded.Players[2].IsEliminated = false;
+            Assert.That(Validate(), Is.EqualTo(LeaseRejectReason.StateMismatch));
         }
 
         // The relaxed check never relaxes who hands in: the sender and the acting participant are the lease's.

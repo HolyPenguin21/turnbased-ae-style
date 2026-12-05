@@ -43,10 +43,16 @@ namespace Game.Net
         }
 
         // True when the transfer is complete, its length matches and its sha256 matches; the transfer is then removed.
-        public bool TryAdd(Chunk chunk, long nowMs, out byte[] frame)
+        public bool TryAdd(Chunk chunk, long nowMs, out byte[] frame) => TryAdd(chunk, nowMs, out frame, out _);
+
+        // As above; error is set when the piece or the whole transfer is corrupt (malformed or repeated piece, pieces
+        // that disagree, too much buffered data, wrong length or hash): the sender broke the protocol (Protocol.md §1).
+        // False with no error = the transfer still waits for pieces.
+        public bool TryAdd(Chunk chunk, long nowMs, out byte[] frame, out string error)
         {
             frame = null;
-            if (!IsWellFormed(chunk)) return false;
+            error = null;
+            if (!IsWellFormed(chunk)) { error = "Malformed chunk"; return false; }
 
             if (!transfers.TryGetValue(chunk.TransferId, out Transfer t))
             {
@@ -56,13 +62,20 @@ namespace Game.Net
             else if (t.Count != chunk.Count || t.TotalLength != chunk.TotalLength)
             {
                 Remove(chunk.TransferId, t);
+                error = "Chunks of transfer " + chunk.TransferId + " disagree";
                 return false;
             }
             t.LastActivityMs = nowMs;
-            if (t.Parts[chunk.Index] != null) return false; // duplicate piece
+            if (t.Parts[chunk.Index] != null)
+            {
+                Remove(chunk.TransferId, t);
+                error = "Repeated chunk " + chunk.Index + " of transfer " + chunk.TransferId;
+                return false;
+            }
             if (bufferedBytes + chunk.Data.Length > MaxBufferedBytes)
             {
                 Remove(chunk.TransferId, t);
+                error = "Too much chunked data buffered";
                 return false;
             }
             t.Parts[chunk.Index] = chunk.Data;
@@ -74,7 +87,7 @@ namespace Game.Net
             Remove(chunk.TransferId, t);
             long total = 0;
             foreach (byte[] part in t.Parts) total += part.Length;
-            if (total != t.TotalLength) return false;
+            if (total != t.TotalLength) { error = "Chunked frame length mismatch"; return false; }
             var assembled = new byte[total];
             int offset = 0;
             foreach (byte[] part in t.Parts)
@@ -84,7 +97,7 @@ namespace Game.Net
             }
             byte[] hash;
             using (var sha = SHA256.Create()) hash = sha.ComputeHash(assembled);
-            if (!SameBytes(hash, t.Sha256)) return false;
+            if (!SameBytes(hash, t.Sha256)) { error = "Chunked frame hash mismatch"; return false; }
             frame = assembled;
             return true;
         }
