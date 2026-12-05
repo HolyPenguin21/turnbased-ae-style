@@ -372,7 +372,7 @@ namespace Game.Combat
         }
 
         // False when no round can start now (nothing happens).
-        public bool StartRound()
+        internal bool StartRound()
         {
             if (_state.FinalizationApplied || (Phase != BattleCommandPhase.Deployment && Phase != BattleCommandPhase.RoundReady) || _startedRound == _state.Round) return false;
             _startedRound = _state.Round;
@@ -468,7 +468,7 @@ namespace Game.Combat
             UnitHealed?.Invoke(target);
         }
 
-        public BattleTurnAdvance AdvanceTurn()
+        internal BattleTurnAdvance AdvanceTurn()
         {
             if (Phase != BattleCommandPhase.AwaitingAdvance || _state.FinalizationApplied || _state.MutableTurnOrder == null || _state.MutableTurnOrder.Count == 0)
                 return BattleTurnAdvance.NoTurn;
@@ -490,7 +490,7 @@ namespace Game.Combat
             return BattleTurnAdvance.NextRound;
         }
 
-        public BattleSummonApplication SpawnBattleSummons(ArmyData army, int frontRow, int backRow,
+        internal BattleSummonApplication SpawnBattleSummons(ArmyData army, int frontRow, int backRow,
             CardDefinition template, int perSummoner,
             Func<CardDefinition, PlayerSetupData, UnitData> spawn)
         {
@@ -588,7 +588,7 @@ namespace Game.Combat
                 : default;
         }
 
-        public void CommitGroundAttack(UnitData attacker)
+        internal void CommitGroundAttack(UnitData attacker)
         {
             ArmyData army = _state.OwningArmy(attacker);
             if (army == null || _attackRequest?.Attacker != attacker || Phase != BattleCommandPhase.AwaitingAttack)
@@ -617,7 +617,7 @@ namespace Game.Combat
             return BattleGrid.IsInRange(ar, ac, dr, dc, _state.Grid.AttackRange(attacker));
         }
 
-        public bool TryMoveUnit(UnitData unit, int fromRow, int fromCol, int toRow, int toCol)
+        internal bool TryMoveUnit(UnitData unit, int fromRow, int fromCol, int toRow, int toCol)
         {
             if (unit == null || _state.Grid == null
                 || !_state.Grid.TryFindPosition(unit, out int actualRow, out int actualCol)
@@ -631,7 +631,7 @@ namespace Game.Combat
             return true;
         }
 
-        public bool TrySwapDeployment(int fromRow, int fromCol, int toRow, int toCol,
+        internal bool TrySwapDeployment(int fromRow, int fromCol, int toRow, int toCol,
             int frontRow, int backRow)
         {
             if (Phase != BattleCommandPhase.Deployment || !BattleRules.CanSwap(_state.Grid, fromRow, fromCol, toRow, toCol,
@@ -642,7 +642,7 @@ namespace Game.Combat
         }
 
         // False when the army cannot retreat now (nothing happens).
-        public bool CommitRetreat(ArmyData army)
+        internal bool CommitRetreat(ArmyData army)
         {
             if (_state.FinalizationApplied || (Phase != BattleCommandPhase.Deployment && Phase != BattleCommandPhase.RoundReady)
                 || _state.RetreatingArmy != null || army == null || army.IsGarrison
@@ -688,7 +688,7 @@ namespace Game.Combat
 
         // isCounterattack: this attack IS a UnitAbilities.Counterattack answer — never intercepted
         // by a Bodyguard and never answered by another counterattack.
-        public BattleAttackApplication ResolveAndApplyGroundAttack(UnitData attacker, UnitData defender,
+        internal BattleAttackApplication ResolveAndApplyGroundAttack(UnitData attacker, UnitData defender,
             BattleChallengeRollResult roll, UnitData attackerHero = null, UnitData defenderHero = null,
             bool isCounterattack = false)
         {
@@ -702,7 +702,7 @@ namespace Game.Combat
                 u => u.HitPointsCurrent, _reactions);
 
         // Compatibility fixed-damage command: same action/reaction/launcher lifecycle as rolls.
-        public BattleAttackApplication ApplyGroundAttack(UnitData attacker, UnitData defender, int damage)
+        internal BattleAttackApplication ApplyGroundAttack(UnitData attacker, UnitData defender, int damage)
         {
             bool counter = Phase == BattleCommandPhase.AwaitingAttack && _attackRequest?.IsCounterattack == true;
             var request = AdmitOrGetAttack(attacker, defender, counter);
@@ -787,7 +787,7 @@ namespace Game.Combat
             return new BattleEndStatus(!(attackerAlive && defenderAlive), attackerAlive, defenderAlive);
         }
 
-        public BattlePostActionResolution EvaluatePostAction()
+        internal BattlePostActionResolution EvaluatePostAction()
         {
             BattleEndStatus status = EvaluateBattleEnd();
             BattleCaptureKillSequence sequence = status.Ended
@@ -796,7 +796,7 @@ namespace Game.Combat
             return new BattlePostActionResolution(status, sequence);
         }
 
-        public BattleCaptureKillSequence CreateCaptureKillSequence(
+        internal BattleCaptureKillSequence CreateCaptureKillSequence(
             bool attackerAlive, bool defenderAlive)
         {
             if (_captureSequence != null) return _captureSequence;
@@ -891,7 +891,7 @@ namespace Game.Combat
             : $"{(army.Owner != null ? army.Owner.Nickname : "neutral")}/{army.Name}#{army.Id} "
               + $"[{string.Join(",", System.Linq.Enumerable.Select(army.Members, m => m?.Name))}]";
 
-        public void CompleteBattle(bool attackerAlive, bool defenderAlive,
+        internal void CompleteBattle(bool attackerAlive, bool defenderAlive,
             HexSelectionController hexSelectionController)
         {
             if (_battleCompleted || !CanFinalize) return;
@@ -908,7 +908,7 @@ namespace Game.Combat
             BattleEncounterCoordinator.Apply(_state, hexSelectionController);
         }
 
-        public BattleRetreatApplication CompleteRetreat(ArmyData army, ArmyData survivingArmy,
+        internal BattleRetreatApplication CompleteRetreat(ArmyData army, ArmyData survivingArmy,
             HexMap map, HexSelectionController hexSelectionController)
         {
             if (_retreatCompleted) return _retreatResult;

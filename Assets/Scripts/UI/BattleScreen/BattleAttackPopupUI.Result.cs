@@ -61,7 +61,7 @@ namespace Game.UI
             ShowResult(damage, died, wasHit, appliedAbilities, projectedHp, victim);
         }
 
-        // Public so BattleScreenUI.ConsiderAiRetreat can feed the same tunable magnitudes into
+        // Public so the battle engine (BattleScreenUI.Show) can feed the same tunable magnitudes into
         // BattleAi.AssessRetreat's damage projection — one UnitAbilityCatalog reference for the
         // whole battle screen instead of wiring a second copy onto BattleScreenUI itself.
         public float CriticalDamageMultiplier => Magnitudes.CriticalDamageMultiplier;

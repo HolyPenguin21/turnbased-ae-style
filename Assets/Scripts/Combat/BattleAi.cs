@@ -1488,7 +1488,7 @@ namespace Game.Combat
                 return FindStepToward(liveGrid, actor, actorRow, actorCol, magnitudes);
             var hp = liveGrid.AllUnits().ToDictionary(u => u, u => (float)u.HitPointsCurrent);
             var attack = liveGrid.AllUnits().ToDictionary(u => u, u => u.Attack);
-            var defense = liveGrid.AllUnits().ToDictionary(u => u, u => u.IsHero ? u.LuckMax : u.Defense);
+            var defense = liveGrid.AllUnits().ToDictionary(u => u, BattleRules.BaseDefensePool);
             return FindBestAdvanceStepInSim(liveGrid, hp, order, turnIndex, actor, actorRow, actorCol,
                 magnitudes, ownArmy, enemyArmy, battleDefender, battleDefenderDefenseBonus,
                 attack, defense, previousPositions, reactions: reactions);
@@ -1678,7 +1678,7 @@ namespace Game.Combat
                 if (TryRetreat(side)) got(new BattleInput(BattleInputKind.Retreat) { DefenderSide = defenderSide });
                 yield break;
             }
-            UnitData actor = _engine.ActingUnit;
+            UnitData actor = _engine.CurrentActor;
             if (_engine.Phase != BattleCommandPhase.Acting || actor == null || state.OwningArmy(actor) != side)
                 yield break;
             bool favorableFight = _favorable.TryGetValue(side, out bool favorable) && favorable;

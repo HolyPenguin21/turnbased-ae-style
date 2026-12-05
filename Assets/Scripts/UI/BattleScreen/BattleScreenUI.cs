@@ -153,7 +153,6 @@ namespace Game.UI
         }
         private void SelectRoutineHost() =>
             _routineHost = _presentationSuppressed ? hexSelectionController : this;
-        private bool _tacticsCritical;
         private bool HasInteractiveParticipant => _localArmy != null && !_fastResolve;
         // R7: a side a person controls in this battle (fast resolve automates every side).
         private bool IsInteractiveSide(ArmyData army) => PlayerControlRules.IsDecidedHere(army?.Owner) && !_fastResolve;
@@ -447,23 +446,15 @@ namespace Game.UI
             if (!_presentationSuppressed)
                 TakeMapChrome(hideCardHand: true);
 
-            _tacticsCritical = TacticBattleContext.IsCritical(hex, attacker, defender);
             var tacticHand = battleHand;
             // The acting human's hand; a human-vs-human fight rebinds it on every turn change.
             tacticHand?.Bind((PlayerControlRules.IsDecidedHere(attacker?.Owner) ? attacker.Owner
                 : PlayerControlRules.IsDecidedHere(defender?.Owner) ? defender.Owner : null)?.Tactics);
-            int battleSeed;
-            unchecked
-            {
-                battleSeed = 17;
-                battleSeed = battleSeed * 31 + hex.Q;
-                battleSeed = battleSeed * 31 + hex.R;
-                battleSeed = battleSeed * 31 + (attacker?.Id ?? 0);
-                battleSeed = battleSeed * 31 + (defender?.Id ?? 0);
-            }
+            int battleSeed = BattleState.SeedFor(hex, attacker, defender);
 
             BattleGrid grid = BattleGrid.FromArmies(attacker, defender);
-            _battleState = new BattleState(hex, attacker, defender, grid, battleSeed, _tacticsCritical);
+            _battleState = new BattleState(hex, attacker, defender, grid, battleSeed,
+                TacticBattleContext.IsCritical(hex, attacker, defender));
             AbilityMagnitudes battleMagnitudes = attackPopup != null
                 ? attackPopup.Magnitudes : AbilityMagnitudes.Default;
             if (_battleEngine != null)

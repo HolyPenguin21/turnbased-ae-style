@@ -42,7 +42,7 @@ namespace Game.Players
         public readonly Game.Cards.TacticHand Tactics = new Game.Cards.TacticHand();
         // True only for CitadelSetupController's single shared _neutralPlayer instance — never
         // set on a real player profile. Explicit flag rather than inferring it from ColorIndex/
-        // Faction.None elsewhere (see BattleScreenUI.TryAssessSideRetreat's own "neutrals never
+        // Faction.None elsewhere (see BattleAiInputSource's own "neutrals never
         // retreat" rule, per the user's own spec) — those already uniquely identify the neutral
         // player today, but only as a side effect of how it happens to be constructed, not
         // because either field means "neutral" anywhere else in this codebase.

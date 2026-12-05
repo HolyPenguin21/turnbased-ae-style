@@ -816,7 +816,7 @@ namespace Game.Turns
             // income, no initiative tokens, no slot in the turn order (so a survivor's rank - and the
             // AP that rank pays - is never pushed down by someone who cannot play). Their armies
             // stay where they stand: attackable, but nothing ever moves them again (their turn
-            // never runs, they never retreat - see BattleScreenUI.TryAssessSideRetreat).
+            // never runs, they never retreat - see BattleAiInputSource).
             List<PlayerSetupData> activePlayers = StrategicTurnEffects.PrepareRound(map, gameConfig, GameSession.Players);
 
             // Initiative has one implementation now. Every AI plans from the same immutable

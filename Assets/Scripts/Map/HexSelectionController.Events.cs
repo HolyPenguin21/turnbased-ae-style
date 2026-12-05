@@ -165,8 +165,8 @@ namespace Game.Map
         }
 
         // "Изучить" — per the user's own spec: movement is over for the turn regardless of what
-        // happens next (MoveCurrent zeroed right away, same moment BattleScreenUI.Combat.cs's own
-        // BeginAttack already applies this exact rule for a Tactical Battle Module attack).
+        // happens next (MoveCurrent zeroed right away, the same rule BattleEngine's attack admission
+        // already applies for a Tactical Battle Module attack).
         // entry.Triggered is set right here, unconditionally — see its own comment — so
         // ResolveHexAfterVictory's post-battle hook can tell this guard's own fight apart from a
         // later, unrelated one on the same hex once it ends. A guardless event skips straight to

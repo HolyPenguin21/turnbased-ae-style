@@ -146,7 +146,7 @@ namespace Game.UI
             }
             while (_pendingLocalInput == null) { if (cancelled()) yield break; yield return null; }
             BattleInput input = _pendingLocalInput;
-            if (input.Kind == BattleInputKind.MoveUnit && _grid.TryFindPosition(engine.ActingUnit, out int fromRow, out int fromCol))
+            if (input.Kind == BattleInputKind.MoveUnit && _grid.TryFindPosition(engine.CurrentActor, out int fromRow, out int fromCol))
                 yield return AnimateMove(fromRow, fromCol, input.Row, input.Col);
             _pendingLocalInput = null;
             got(input);
@@ -162,7 +162,7 @@ namespace Game.UI
         private void RequestLocalAction(BattleInput input)
         {
             if (_pendingLocalInput != null || !IsHumanAction(_currentActingUnit)
-                || _battleEngine?.ActingUnit != _currentActingUnit) return;
+                || _battleEngine?.CurrentActor != _currentActingUnit) return;
             _pendingLocalInput = input;
         }
 
@@ -211,7 +211,7 @@ namespace Game.UI
                     yield return null;
                 _unpacedBattleFrameStart = Time.realtimeSinceStartup;
             }
-            UnitData actor = engine.ActingUnit;
+            UnitData actor = engine.CurrentActor;
             if (_grid == null || actor == null || actor != _currentActingUnit || cancelled())
                 yield break;
             BattleInput chosen = null;
@@ -274,7 +274,7 @@ namespace Game.UI
                 ShowAiThought, request.DefenderIsRetreating,
                 request.Defense.TerrainBonus, request.Defense.ConstructionBonus,
                 automateHumanSides: _fastResolve,
-                interceptor: request.Interceptor, isCounterattack: request.IsCounterattack, tacticsCritical: _tacticsCritical,
+                interceptor: request.Interceptor, isCounterattack: request.IsCounterattack, tacticsCritical: request.Session.TacticsCritical,
                 groundHitEffects: (victim, damage) =>
                     engine.PreviewGroundHitEffects(attacker, victim, damage, request.IsCounterattack),
                 groundAttackPlan: _ => engine.PreviewAttack(request),

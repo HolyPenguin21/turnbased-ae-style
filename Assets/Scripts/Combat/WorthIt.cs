@@ -26,7 +26,7 @@ namespace Game.Combat
     //  · EstimateSequential — a hex held by several armies: one battle per defending army,
     //    strongest first, wounds carry over, Luck refills.
     //  · HexDefenseBonus — terrain + Base-building defence, added to the DEFENDER's tokens only,
-    //    exactly as BattleScreenUI.Combat's BeginAttack does in a real fight.
+    //    exactly as BattleEngine.Execute(Attack) does in a real fight.
     //  · CanDamageAll — the coverage gate: every known defender must have at least one attacker
     //    wounding it in at least CoverageMinHitProbability of exchanges (the exact tokens odds
     //    BattleCombatOdds gives live combat), because a win chance alone can overstate a fight
