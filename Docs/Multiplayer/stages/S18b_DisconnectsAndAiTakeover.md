@@ -162,6 +162,18 @@ namespace Game.Ai
     браузер показывает у лобби `InGame` с таким ключом кнопку «Rejoin» → `Join` + `Connect(..., reconnectToken)` с пустым
     `resume` (ветка C). Ключ удаляется при нормальном конце/выходе.
 11. PROGRESS.md: снять «Временное» S11c и S13b.
+12. **Что уже сделано аудитом 2026-12-05 (не дублировать, а заменить временное):**
+    - возврат: ветки A/B только по `resume.ActiveLeaseId` = активной аренде; иначе арендатор получает новую аренду через
+      `RegrantWhenIdle` (резерв → откат → `CommitCanon` → `LeaseGranted`), `CanonUpdate` действующему арендатору не шлётся;
+    - решения: арбитр отвечает повтору известного запроса тем же `DecisionClosed` (`DecisionArbiter.ClosedAgain`), клиент
+      повторяет открытые запросы при `Connected`. S18b меняет временное «`Lost`-владелец → `TimedOut` сразу» на паузу и
+      `OwnerReplacedByAi`; повтор `DecisionRequest` владельцу при его возврате — отдельно (запрашивающему уже работает);
+    - испытания: открытие с неподключённым человеком сразу отдаёт сторону AI (`EncounterChannel.Reaches`) — S18b заменяет
+      это повтором `EncounterOpen` + журнала на возврате (`ChallengeMirror.ResendOpenAndJournal`); `MemberLeft` участника →
+      AI (`ChallengeMirror.RemoteLeft`), ушёл авторитет → `EncounterClose` без итога;
+    - решения ушедшего (`MemberLeft`) закрываются `TimedOut`; ход ушедшего арендатора по-прежнему ждут — его замена на AI
+      остаётся задачей этого этапа (шаг 7 для `MemberLeft` без ожидания решения хоста);
+    - закрытие игры прощается как выход через меню (`MultiplayerServices.QuitWithGoodbye`).
 
 ## 5. Тесты
 | Тест | Дано → Действие → Ожидание |
