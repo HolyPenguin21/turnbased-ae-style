@@ -82,6 +82,25 @@ namespace Game.EditorTests
             AssertViewKept();
         }
 
+        [Test] public void ConnectionLostWhileTheFinalMapLoadsReturnsUntilItIsUp()
+        {
+            kit.Host.Broadcast(new MatchFinished
+            {
+                MatchId = OnlineTurnTestKit.MatchId, WinnerPlayerId = "a", Round = 3,
+                Snapshot = new FinalSnapshotDto { PerspectivePlayerId = "a", SchemaHash = new string('a', 64), Sha256 = new byte[32], SaveBytes = new byte[] { 1 } },
+            });
+            kit.Pump();
+            coordinator.Tick(0);
+            kit.Net.DropConnection(new NetPeerId(2));
+            kit.Pump();
+            Assert.That(coordinator.Reconnecting, Is.True, "the host may still be needed for the result");
+            coordinator.OnRestoreCompleted(SnapshotPhase.Settled);
+            Assert.That(coordinator.Reconnecting, Is.False, "the map is up: nothing to return for");
+            coordinator.Tick(OnlineTurnCoordinator.ReconnectIntervalMs);
+            Assert.That(client.State, Is.EqualTo(ClientState.Lost));
+            AssertViewKept();
+        }
+
         private void AssertViewKept()
         {
             Assert.That(exits, Is.Empty, "no way back to the menu but the game menu");

@@ -262,9 +262,7 @@ namespace Game.EditorTests
             kit.Net.Pump();
             Assert.That(kit.Net.Host.IsConnected(new NetPeerId(2)), Is.False);
             BattleChallengeSession session = kit.Fixture.CreateParts(new SeededTokenRoller(ChallengeNetKit.Seed).Roll).Session;
-            Assert.That(kit.Host.Reaches("b"), Is.False);
             Assert.That(kit.Host.StartAuthority(session, ChallengeNetKit.Setup(), "b"), Is.Null, "no live challenge: the AI decides");
-            Assert.That(kit.Host.Reaches("a"), Is.True, "the host itself");
         }
 
         [Test] public void PersonWhoLeftTheMatchGoesToTheAiAtOnce()

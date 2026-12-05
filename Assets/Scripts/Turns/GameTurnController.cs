@@ -1078,7 +1078,8 @@ namespace Game.Turns
             if (events != null && endTurnButton != null && events.currentSelectedGameObject == endTurnButton.gameObject)
                 events.SetSelectedGameObject(null);
             Game.UI.TutorialHintController.Complete(Game.UI.TutorialHintId.EndTurn);
-            // Online client with a lease: the turn goes to the host, which ends it (S11a). The host and offline end it here.
+            // Online client: the turn goes to the host, which ends it (S11a); without a lease it waits (a reason). The host and
+            // offline end it here.
             string reason = null;
             if (TurnAuthority != null && TurnAuthority.TrySubmitLocalTurn(CurrentPlayer, out reason))
             {

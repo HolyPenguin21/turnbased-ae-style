@@ -168,7 +168,7 @@ namespace Game.Ai
     - решения: арбитр отвечает повтору известного запроса тем же `DecisionClosed` (`DecisionArbiter.ClosedAgain`), клиент
       повторяет открытые запросы при `Connected`. S18b меняет временное «`Lost`-владелец → `TimedOut` сразу» на паузу и
       `OwnerReplacedByAi`; повтор `DecisionRequest` владельцу при его возврате — отдельно (запрашивающему уже работает);
-    - испытания: открытие с неподключённым человеком сразу отдаёт сторону AI (`EncounterChannel.Reaches`) — S18b заменяет
+    - испытания: открытие с неподключённым человеком сразу отдаёт сторону AI (`EncounterChannel.StartAuthority`) — S18b заменяет
       это повтором `EncounterOpen` + журнала на возврате (`ChallengeMirror.ResendOpenAndJournal`); `MemberLeft` участника →
       AI (`ChallengeMirror.RemoteLeft`), ушёл авторитет → `EncounterClose` без итога;
     - решения ушедшего (`MemberLeft`) закрываются `TimedOut`; ход ушедшего арендатора по-прежнему ждут — его замена на AI
