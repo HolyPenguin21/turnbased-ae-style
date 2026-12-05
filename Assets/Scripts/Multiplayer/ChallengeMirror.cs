@@ -145,6 +145,8 @@ namespace Game.Multiplayer
             EncounterChannel channel = NetMatchContext.TurnCoordinator?.Encounters;
             string remote = RemoteParticipant(attacker?.Owner, defender?.Owner);
             if (channel == null || remote == null || session == null) return null;
+            // A person not connected now would not see the challenge (until S18b nothing resends the open on a return).
+            if (!channel.Reaches(remote)) { Debug.Log("[MP] " + remote + " is not connected: the AI decides the challenge"); return null; }
             int seed = new System.Random().Next();
             ChallengeSetup setup;
             try
@@ -303,6 +305,14 @@ namespace Game.Multiplayer
             SendOpen();
             PauseForResync();
         }
+
+        // The remote person left the match (the host's channel): nobody will answer, the AI plays their side to the end.
+        internal void RemoteLeft()
+        {
+            if (isAuthority) PlayRemoteByAi(remotePlayerId + " left the match");
+        }
+
+        internal string RemotePlayerId => remotePlayerId;
 
         // Each frame (the channel): the timers count only while the participant is connected; a cancelled session closes.
         internal void Tick(long nowMs)

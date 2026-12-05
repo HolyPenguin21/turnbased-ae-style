@@ -254,6 +254,43 @@ namespace Game.EditorTests
             Assert.That(kit.Guest.Find(kit.Authority.EncounterId), Is.Null);
         }
 
+        [Test] public void PersonNotConnectedAtTheOpenIsLeftToTheAi()
+        {
+            // Until S18b nothing resends the open on a return: a person not connected now would never see it.
+            kit = new ChallengeNetKit();
+            kit.Net.Net.DropConnection(new NetPeerId(2));
+            kit.Net.Pump();
+            Assert.That(kit.Net.Host.IsConnected(new NetPeerId(2)), Is.False);
+            BattleChallengeSession session = kit.Fixture.CreateParts(new SeededTokenRoller(ChallengeNetKit.Seed).Roll).Session;
+            Assert.That(kit.Host.Reaches("b"), Is.False);
+            Assert.That(kit.Host.StartAuthority(session, ChallengeNetKit.Setup(), "b"), Is.Null, "no live challenge: the AI decides");
+            Assert.That(kit.Host.Reaches("a"), Is.True, "the host itself");
+        }
+
+        [Test] public void PersonWhoLeftTheMatchGoesToTheAiAtOnce()
+        {
+            kit = new ChallengeNetKit();
+            kit.Start();
+            kit.RunUntil(() => kit.Mirror != null && kit.Mirror.AppliedSteps >= 1, person: false);
+            kit.Net.Host.Kick(new NetPeerId(2), "bye");
+            Assert.That(kit.Authority.AiPlaysRemote, Is.True, "a seat that is gone never answers: no pause, no timer");
+            kit.RunUntil(() => !kit.Playing, person: false);
+            Assert.That(kit.Session.IsAccepted, Is.True);
+            Assert.That(kit.Net.Now, Is.LessThan(ChallengeMirror.InputTimeoutMs));
+        }
+
+        [Test] public void EncounterOfAnAuthorityThatLeftClosesForTheOthers()
+        {
+            kit = new ChallengeNetKit(authorityIsHost: false);
+            kit.Start();
+            kit.RunUntil(() => kit.Mirror != null && kit.Mirror.AppliedSteps >= 1, person: false);
+            ChallengeMirror mirror = kit.Mirror;
+            kit.Net.Host.Kick(new NetPeerId(2), "bye");
+            Assert.That(mirror.IsClosed, Is.True, "nobody else would close it");
+            Assert.That(mirror.Result, Is.Null);
+            Assert.That(ChallengeNetKit.TakeEvents(mirror).Last().Kind, Is.EqualTo(ChallengeMirror.EventKind.Closed));
+        }
+
         [Test] public void RemoteParticipantIsTheOnePersonElsewhere()
         {
             var remote = new Game.Players.PlayerSetupData { PlayerId = "b", Control = Game.Players.PlayerControl.RemoteHuman };

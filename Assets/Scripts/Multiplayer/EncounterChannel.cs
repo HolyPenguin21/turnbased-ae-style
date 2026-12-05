@@ -34,7 +34,8 @@ namespace Game.Multiplayer
     // authority and participants from its EncounterOpen and passes the authority's messages to the participants and theirs
     // to the authority (a message from anyone else is ignored). Each machine keeps its own ends (ChallengeMirror) by
     // encounter id; an EncounterOpen for this machine's player starts a mirror and shows it in the scene's popup. Until
-    // S18b a message for a dropped machine is not kept (S18b resends the open and the journal on its return).
+    // S18b a message for a dropped machine is not kept (S18b resends the open and the journal on its return), so a
+    // challenge is opened only with a connected person; a machine that left the match is taken out of its encounters.
     public sealed class EncounterChannel : IDisposable
     {
         public const string DesyncArgument = "-mpdesync";   // Dev: every mirror goes astray once after its first step
@@ -95,6 +96,7 @@ namespace Game.Multiplayer
             Subscribe<EncounterResyncRequest>();
             Subscribe<EncounterFallback>();
             Subscribe<EncounterResynced>();
+            if (host != null) host.MemberLeft += OnMemberLeft;
         }
 
         private void Subscribe<T>() where T : INetMessage
@@ -113,11 +115,15 @@ namespace Game.Multiplayer
         // The machine playing the turn starts a challenge (ChallengeMirror.StartAuthority).
         internal ChallengeMirror StartAuthority(Game.Combat.BattleChallengeSession session, ChallengeSetup setup, string remotePlayerId)
         {
-            if (disposed) return null;
+            if (!Reaches(remotePlayerId)) return null;
             ChallengeMirror end = ChallengeMirror.StartAuthority(session, setup, remotePlayerId, link);
             ends[end.EncounterId] = end;
             return end;
         }
+
+        // Whether a challenge with this person can be opened now: they are connected (the same reading as the input timer).
+        // Until S18b an open for a dropped machine is not kept, so a person not connected never sees it: the AI decides.
+        internal bool Reaches(string playerId) => !disposed && IsConnected(playerId);
 
         // An EncounterOpen for this machine's player: a mirror, shown in the popup as soon as it is free. An open for an
         // encounter this machine already follows is a repeat (the journal comes next).
@@ -178,6 +184,7 @@ namespace Game.Multiplayer
         {
             if (disposed) return;
             disposed = true;
+            if (host != null) host.MemberLeft -= OnMemberLeft;
             foreach (ChallengeMirror end in ends.Values) end.Cancel();
             ends.Clear();
             routes.Clear();
@@ -232,6 +239,30 @@ namespace Game.Multiplayer
             {
                 if (!r.Participants.Contains(from)) { Ignored(message, from); return; }
                 Forward(r.Authority, message);
+            }
+        }
+
+        // Host: a machine left the match (its seat is gone, it never returns). Its person's side in this machine's challenges
+        // goes to the AI; an encounter it was the authority of closes without a result for the others (its world never
+        // applies one, and nobody else would close it).
+        private void OnMemberLeft(NetPeerId peer)
+        {
+            if (disposed || !peer.IsValid) return;
+            foreach (ChallengeMirror end in new List<ChallengeMirror>(ends.Values))
+                if (end.IsAuthority && peerOf(end.RemotePlayerId) == peer) end.RemoteLeft();
+            var orphaned = new List<string>();
+            foreach (KeyValuePair<string, Route> pair in routes)
+            {
+                pair.Value.Participants.Remove(peer);
+                if (pair.Value.Authority == peer) orphaned.Add(pair.Key);
+            }
+            foreach (string id in orphaned)
+            {
+                Route r = routes[id];
+                routes.Remove(id);
+                Debug.Log("[MP] Encounter " + id + " closed: its authority " + peer + " left the match");
+                var close = new EncounterClose { EncounterId = id, Result = null };
+                foreach (NetPeerId participant in r.Participants) Forward(participant, close);
             }
         }
 

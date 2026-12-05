@@ -70,7 +70,9 @@ namespace Game.Multiplayer
     // then only DecisionClosed with the same id ends the request; cancelled() sends DecisionCancelled and ends Cancelled.
     // Owner (any machine): the request is shown in a modal popup, the choice goes back as DecisionResponse; a close the
     // owner did not answer hides the popup without applying anything. Host: the arbiter (DecisionArbiter) checks, forwards
-    // and closes; until S18b a dropped owner's decisions close TimedOut at once (the AI policy decides).
+    // and closes; until S18b a dropped owner's decisions (or a departed one's) close TimedOut at once (the AI policy
+    // decides). A client requester sends its open requests again when its connection comes back: a close it missed comes
+    // again.
     public sealed class RemoteDecisionChannel : IRemoteDecisionChannel, IDisposable
     {
         public const string WaitingText = "Waiting for {0}'s decision… {1}:{2:00}";
@@ -84,6 +86,7 @@ namespace Game.Multiplayer
             public bool Done;
             public RemoteDecisionOutcome Outcome = RemoteDecisionOutcome.Cancelled;
             public byte[] Payload;
+            public DecisionRequest Request;   // sent again after a return (a client's requests only)
         }
 
         private readonly HostSession host;      // null on a client
@@ -119,15 +122,18 @@ namespace Game.Multiplayer
                     NetMatchContext.PeerOf);
                 arbiter.Opened += Forward;
                 arbiter.Closed += Deliver;
+                arbiter.ClosedAgain += DeliverAgain;
                 host.Subscribe<DecisionRequest>((m, from) => { if (!disposed) arbiter.Open(m, from); });
                 host.Subscribe<DecisionResponse>((m, from) => { if (!disposed) arbiter.OnResponse(m, from); });
                 host.Subscribe<DecisionCancelled>((m, from) => { if (!disposed) arbiter.OnCancelled(m?.DecisionId, from); });
                 host.MemberLost += OnMemberLost;
+                host.MemberLeft += OnMemberLost;
             }
             else
             {
                 client.Subscribe<DecisionRequest>((m, from) => { if (!disposed) OnOwnerRequest(m); });
                 client.Subscribe<DecisionClosed>((m, from) => { if (!disposed) OnClosed(m); });
+                client.Connected += ResendOpenRequests;
             }
         }
 
@@ -150,7 +156,7 @@ namespace Game.Multiplayer
                 DeadlineMs = clockMs() + (long)(timeoutSeconds * 1000f),
             };
             pending[id] = p;
-            var request = new DecisionRequest
+            var request = p.Request = new DecisionRequest
             {
                 DecisionId = id, Kind = DecisionPayloads.ToWire(kind), OwnerPlayerId = owner.PlayerId,
                 DeadlineUtcMs = p.DeadlineMs, Payload = payload,
@@ -209,7 +215,8 @@ namespace Game.Multiplayer
         {
             if (disposed) return;
             disposed = true;
-            if (host != null) host.MemberLost -= OnMemberLost;
+            if (host != null) { host.MemberLost -= OnMemberLost; host.MemberLeft -= OnMemberLost; }
+            else client.Connected -= ResendOpenRequests;
             DecisionRequest onScreen = shown;
             shown = null;
             ownerQueue.Clear();
@@ -233,12 +240,36 @@ namespace Game.Multiplayer
             if (owner != LocalPeer && owner != requester) host.SendTo(owner, closed);
         }
 
-        // Until S18b: a dropped owner is not waited for — the AI policy decides its open decisions now.
+        // A requester's repeat of a decision closed while it was away: the same close, to it only.
+        private void DeliverAgain(DecisionClosed closed, NetPeerId requester)
+        {
+            if (requester == LocalPeer) OnClosed(closed);
+            else host.SendTo(requester, closed);
+        }
+
+        // Until S18b: a dropped owner, or one that left the match, is not waited for — the AI policy decides its open
+        // decisions now.
         private void OnMemberLost(NetPeerId peer)
         {
             if (disposed) return;
             string playerId = NetMatchContext.PlayerIdOf(peer);
             if (playerId != null) arbiter.CloseAllFor(playerId, DecisionOutcome.TimedOut);
+        }
+
+        // ---- Client requester: back on the host ----
+
+        // The connection came back (or a request went out while it was down): every request still open here is sent
+        // again with its id. The host opens one it never got, answers one it closed meanwhile with the same
+        // DecisionClosed (DecisionArbiter.ClosedAgain), and ignores one still open.
+        private void ResendOpenRequests()
+        {
+            if (disposed) return;
+            foreach (Pending p in pending.Values.ToList())
+            {
+                if (p.Done || p.Request == null) continue;
+                Debug.Log("[MP] Decision " + p.Id + " asked again after the return");
+                client.Send(p.Request);
+            }
         }
 
         // ---- Both roles: the host's close ----

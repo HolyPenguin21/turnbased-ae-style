@@ -97,10 +97,34 @@ namespace Game.EditorTests
 
             var assembler = new NetChunkAssembler();
             bool done = false;
+            string error = null;
             foreach (Chunk chunk in chunks)
-                done = assembler.TryAdd(chunk, 0, out _);
+            {
+                Assert.That(error, Is.Null, "only the last piece shows the damage");
+                done = assembler.TryAdd(chunk, 0, out _, out error);
+            }
 
             Assert.That(done, Is.False);
+            Assert.That(error, Does.Contain("hash"), "a broken transfer is a protocol error, not a quiet drop");
+            Assert.That(assembler.PendingTransfers, Is.Zero);
+        }
+
+        [Test]
+        public void RepeatedOrDisagreeingPieceIsAProtocolError()
+        {
+            List<Chunk> chunks = SplitToChunks(RandomFrame(3 * NetProtocol.ChunkSize, 6), 13);
+            var assembler = new NetChunkAssembler();
+            Assert.That(assembler.TryAdd(chunks[0], 0, out _, out string error), Is.False);
+            Assert.That(error, Is.Null, "waiting for the rest");
+            Assert.That(assembler.TryAdd(chunks[0], 0, out _, out error), Is.False);
+            Assert.That(error, Does.Contain("Repeated"));
+            Assert.That(assembler.PendingTransfers, Is.Zero);
+
+            Assert.That(assembler.TryAdd(chunks[0], 0, out _, out error), Is.False);
+            chunks[1].Count = 4;
+            chunks[1].TotalLength = 4 * NetProtocol.ChunkSize;
+            Assert.That(assembler.TryAdd(chunks[1], 0, out _, out error), Is.False);
+            Assert.That(error, Does.Contain("disagree"));
             Assert.That(assembler.PendingTransfers, Is.Zero);
         }
 

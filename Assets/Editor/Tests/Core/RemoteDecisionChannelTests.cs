@@ -195,6 +195,44 @@ namespace Game.EditorTests
             Assert.That(result.Closed, Is.False, "the stopped routine reports nothing");
         }
 
+        [Test] public void ClientRequestAskedAgainAfterItsReturnGetsTheMissedClose()
+        {
+            var result = new Result();
+            IEnumerator ask = Ask(clientChannel, hostPlayer,
+                new DecisionContext { Round = 3, Phase = StrategicTurnPhase.Ready, LeaseId = "lease" }, result);
+            Assert.That(ask.MoveNext(), Is.True);
+            kit.Pump();
+            Assert.That(hostView.Shown.Count, Is.EqualTo(1));
+
+            kit.Net.DropConnection(ClientPeer);
+            kit.Pump();
+            Assert.That(client.State, Is.EqualTo(ClientState.Lost));
+            hostView.Answers[0](DecisionPayloads.EncodeBool(true));   // the close goes nowhere
+            kit.Pump();
+            Assert.That(ask.MoveNext(), Is.True, "the requester did not hear the close");
+
+            client.Reconnect(default);
+            kit.Pump();
+            Assert.That(client.State, Is.EqualTo(ClientState.Connected));
+            Assert.That(ask.MoveNext(), Is.False);
+            Assert.That(result.Outcome, Is.EqualTo(RemoteDecisionOutcome.Answered));
+            Assert.That(DecisionPayloads.DecodeBool(result.Payload), Is.True);
+            Assert.That(hostView.Shown.Count, Is.EqualTo(1), "the repeat did not open the decision again");
+        }
+
+        [Test] public void OwnerWhoLeftDecidedByTheAiAtOnce()
+        {
+            hostState.HostPhase = StrategicTurnPhase.Ready;
+            var result = new Result();
+            IEnumerator ask = Ask(hostChannel, clientPlayer,
+                new DecisionContext { Round = 3, Phase = StrategicTurnPhase.Ready, LeaseId = null }, result);
+            Assert.That(ask.MoveNext(), Is.True);
+            kit.Pump();
+            kit.Host.Kick(ClientPeer, "bye");
+            Assert.That(ask.MoveNext(), Is.False);
+            Assert.That(result.Outcome, Is.EqualTo(RemoteDecisionOutcome.TimedOut));
+        }
+
         [Test] public void LostOwnerDecidedByTheAiAtOnce()
         {
             hostState.HostPhase = StrategicTurnPhase.Ready;

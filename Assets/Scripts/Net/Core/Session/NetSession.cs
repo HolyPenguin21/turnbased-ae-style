@@ -126,7 +126,11 @@ namespace Game.Net
             if (!codec.TryDecode(frame, out INetMessage message, out string error)) { ProtocolError(c, error); return; }
             if (message is Chunk chunk)
             {
-                if (!assembler.TryAdd(chunk, NowMs, out byte[] whole)) return;
+                if (!assembler.TryAdd(chunk, NowMs, out byte[] whole, out string chunkError))
+                {
+                    if (chunkError != null) ProtocolError(c, chunkError);
+                    return;
+                }
                 if (!codec.TryDecode(whole, out message, out error)) { ProtocolError(c, error); return; }
                 if (message is Chunk) { ProtocolError(c, "Chunk inside a chunked frame"); return; }
             }

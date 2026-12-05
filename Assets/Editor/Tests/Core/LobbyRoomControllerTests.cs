@@ -153,6 +153,21 @@ namespace Game.EditorTests
             Assert.That(MultiplayerServices.Host.MaxMembers, Is.EqualTo(4));
         }
 
+        [Test] public void HostQuittingTheGameTellsEveryoneTheHostLeft()
+        {
+            HostRoom(Options(), out _);
+            ClientSession a = Client(2);
+            bool hostLeft = false, lost = false;
+            a.HostLeft += () => hostLeft = true;
+            a.ConnectionLost += () => lost = true;
+            Pump();
+            MultiplayerServices.QuitWithGoodbye();   // OnApplicationQuit
+            Assert.That(MultiplayerServices.IsInitialized, Is.False);
+            Pump();
+            Assert.That(hostLeft, Is.True, "not a dropped connection the client would reconnect to");
+            Assert.That(lost, Is.False);
+        }
+
         [Test] public void HostLeaveTellsEveryoneTheHostLeft()
         {
             LobbyRoomController room = HostRoom(Options(), out LobbyController controller);

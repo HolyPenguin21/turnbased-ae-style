@@ -98,6 +98,9 @@ namespace Game.Multiplayer
         public const string ClientRestoreFailedText = "Could not load the match state";
         public const string ApplyFailedText = "The host could not apply the turn";
         public const string FinalFailedText = "Could not load the final map of the match";
+        public const string FinalCaptureFailedText = "The host could not create the final map of the match";
+        public const string TurnStartFailedText = "The host could not start the next turn";
+        public const int MaxFinalCaptureAttempts = 3;
         public const string ReconnectingText = "Connection lost — reconnecting…";
         public const string HolderLostText = "Connection lost — waiting";
         public const long ReconnectIntervalMs = 5000;
@@ -132,6 +135,9 @@ namespace Game.Multiplayer
         private readonly Dictionary<(string, string), List<NetPeerId>> waiting = new Dictionary<(string, string), List<NetPeerId>>();
         // The one result of the match with its final map (S11b): sent to everyone once, repeated to whoever asks.
         private MatchFinished finished;
+        private bool finalPending;              // the match has finished here and its final map is still to be captured
+        private string finalWinnerId;
+        private int finalAttempts;
         private string waitingNoticeFor;        // the dropped holder whose line the host shows (S11c)
 
         // Client
@@ -148,7 +154,8 @@ namespace Game.Multiplayer
         private bool reconnecting;              // the connection dropped: Reconnect every ReconnectIntervalMs (S11c)
         private long reconnectAtMs;
         private bool reconnectNoticeShown;
-        private string endingText;              // the host ended the match: leave once no scene load runs (S11c)
+        private string endingText;              // the match ends here (the host left or stopped it, or the host's own
+                                                // failure): leave once no scene load runs (S11c)
 
         public OnlineTurnCoordinator() : this(MultiplayerServices.Host, MultiplayerServices.Client) { }
 
@@ -259,6 +266,7 @@ namespace Game.Multiplayer
         {
             this.nowMs = nowMs;
             TryEnd();
+            TryPublishFinal();
             TryReconnect();
             TryAutoSubmit();
             decisions.Tick(nowMs);
@@ -283,8 +291,11 @@ namespace Game.Multiplayer
             }
             catch (Exception ex)
             {
-                // The host's own turn goes on and the others keep the previous canon; a remote turn waits (S18a: timer).
                 Debug.LogException(ex);
+                // The host's own turn goes on and the others keep the previous canon. A remote turn cannot start without
+                // its lease (the capture of a turn start is possible only now): the host's canon failed — the match stops
+                // for everyone (Protocol.md §3.4: MatchAborted(Error)).
+                if (remote) FailMatch(TurnStartFailedText);
             }
         }
 
@@ -308,11 +319,14 @@ namespace Game.Multiplayer
         }
 
         // Client End Turn: the turn goes to the host as a Settled snapshot; the answer is TurnAccepted or TurnRejected
-        // (then a new lease). The host and a client without a lease: false without a reason — the controller ends the turn.
+        // (then a new lease). Only the host: false without a reason — the controller ends the turn. A client never ends a
+        // turn in its own world: without a lease (or after the match's coordinator ended) it refuses with a reason and
+        // waits for the host.
         public bool TrySubmitLocalTurn(PlayerSetupData player, out string reason)
         {
             reason = null;
-            if (disposed || client == null || myLease == null || player == null) return false;
+            if (client == null) return false;
+            if (disposed || myLease == null || player == null) { reason = OnlineSetupAuthority.WaitingForHostText; return false; }
             if (pending != null) return true;   // already handed in, waiting for the host
             if (turns != null && !turns.CanSaveMatch(out reason)) return false;
             return Submit(player, false, out reason);
@@ -559,9 +573,11 @@ namespace Game.Multiplayer
                     break;
                 }
                 case HostRestoreKind.Regrant:
-                    // The host's world is on the new start canon: only now the holder gets the lease. A lease withdrawn
-                    // meanwhile (S18a, S18b) is not sent.
+                    // The host's world is on the new start canon: only now it becomes the canon and the holder gets it with
+                    // the lease (until here a return got the previous number, so the lease is always newer than what the
+                    // holder applied). A lease withdrawn meanwhile (S18a, S18b) is not sent; its reserved number is skipped.
                     if (!ReferenceEquals(journal.Active, ctx.Lease)) return;
+                    MatchSnapshotService.CommitCanon(ctx.Lease.StartCanon);
                     host.SendTo(NetMatchContext.PeerOf(ctx.PlayerId), LeaseOf(ctx.Lease));
                     Debug.Log("[MP] Lease " + ctx.Lease.LeaseId + " regranted to " + ctx.PlayerId);
                     break;
@@ -608,12 +624,14 @@ namespace Game.Multiplayer
             RegrantLease(ctx.Lease);
         }
 
-        // The one way to grant a turn again (a refusal, a failed apply, the holder's CanonRequest; S11c branch C): the start
-        // canon gets a new number, the host returns its own world to it (RestoreHostCanon, never the incoming path), and
-        // LeaseGranted goes out only after that restore (the Regrant branch of CompleteHostRestore).
+        // The one way to grant a turn again (a refusal, a failed apply, the holder's CanonRequest or return): the start canon
+        // gets a new reserved number, the host returns its own world to it (RestoreHostCanon, never the incoming path), and
+        // only after that restore it becomes the canon and LeaseGranted goes out (the Regrant branch of CompleteHostRestore)
+        // — the same reserve → restore → commit as an accepted turn.
         private void RegrantLease(LeaseRecord lease)
         {
-            MatchSnapshotEnvelope e2 = MatchSnapshotService.PublishCanon(MatchSnapshotEnvelope.FromDto(lease.StartCanon.ToDto()));
+            MatchSnapshotEnvelope e2 = MatchSnapshotEnvelope.FromDto(lease.StartCanon.ToDto());
+            e2.CanonSeq = MatchSnapshotService.ReserveCanonSeq();
             LeaseRecord next = journal.Grant(lease.Regranted(NewId(), e2));
             hostRestore = new HostRestoreContext { Kind = HostRestoreKind.Regrant, PlayerId = lease.PlayerId, Lease = next };
             Debug.Log("[MP] Regranting the turn of " + lease.PlayerId + " on canon " + e2.CanonSeq);
@@ -637,8 +655,11 @@ namespace Game.Multiplayer
             if (hostRestore == null && !journal.HasSubmission(lease.LeaseId)) RegrantLease(lease);
         }
 
+        // Never to the active lease's holder: its canon comes only inside LeaseGranted (a CanonUpdate would take its right to
+        // act, and one with the lease's own number would make the lease a duplicate there).
         private void SendCanonIfBehind(NetPeerId peer, long lastKnownSeq)
         {
+            if (IsActiveHolder(peer)) return;
             MatchSnapshotEnvelope last = MatchSnapshotService.LastPublished;
             if (last != null && lastKnownSeq < last.CanonSeq) host.SendTo(peer, new CanonUpdate { Envelope = last.ToDto() });
         }
@@ -657,9 +678,10 @@ namespace Game.Multiplayer
         }
 
         // A member is back with its Hello.resume (Protocol.md §3.9). After the end only the result goes again (S11b).
-        // Otherwise, in this order: a handed-in turn (B) gets nothing — the client repeats TurnSubmitted and the journal
-        // answers; the holder's live lease (A) gets nothing; whoever is behind gets the last canon, and a holder that lost
-        // its lease (C) gets the turn again the way a refusal regrants it.
+        // Otherwise: the holder still on the active lease — playing it (A) or with its hand-in (B, the client repeats
+        // TurnSubmitted and the journal answers) — gets nothing; a holder without the active lease (C, or a hand-in and a
+        // lease that are older: the new lease was lost in the cut) gets the turn again the way a refusal regrants it; anyone
+        // else gets the last canon when behind (a repeated old hand-in is answered by the journal).
         private void OnMemberReturned(NetPeerId peer, ResumeInfo resume)
         {
             if (disposed || TrySendFinished(peer) || MatchOver) return;
@@ -672,10 +694,9 @@ namespace Game.Multiplayer
                 waitingNoticeFor = null;
                 turns?.ShowOtherTurn(player, GameTurnController.WaitingForTurnText);
             }
-            if (resume.PendingSubmissionId != null) return;
             if (isHolder && resume.ActiveLeaseId == lease.LeaseId) return;
-            SendCanonIfBehind(peer, resume.LastAppliedCanonSeq);
             if (isHolder) RegrantWhenIdle(lease);
+            else SendCanonIfBehind(peer, resume.LastAppliedCanonSeq);
         }
 
         // Host (S11b): an elimination concluded in this world goes to everyone and to the chat.
@@ -688,27 +709,47 @@ namespace Game.Multiplayer
 
         // Host (S11b): the match has finished in this world and the world is stable (PresentFinishedMatch). Its map,
         // captured once (FinalReview, this machine's player as the perspective), goes with the result to every human,
-        // the eliminated included. A failed capture sends nothing (never LastPublished in its place).
+        // the eliminated included. A failed capture is tried again on the next ticks (MaxFinalCaptureAttempts in all), never
+        // replaced by LastPublished; then the others are told the match stopped (MatchAborted(Error)) instead of waiting for
+        // a result that never comes, and this machine keeps its finished map.
         public void OnMatchFinished(PlayerSetupData winner)
         {
-            if (disposed || host == null || finished != null) return;
+            if (disposed || host == null || finished != null || finalPending) return;
             feed.Stop();
+            finalPending = true;
+            finalWinnerId = winner?.PlayerId;
+            finalAttempts = 0;
+            TryPublishFinal();
+        }
+
+        private void TryPublishFinal()
+        {
+            if (disposed || host == null || !finalPending) return;
             FinalSnapshotDto map;
             try { map = snapshots.CaptureFinal(NetMatchContext.LocalPlayerId); }
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                Debug.LogError("[MP] The final map could not be captured: no result is sent");
+                if (++finalAttempts < MaxFinalCaptureAttempts)
+                {
+                    Debug.LogWarning("[MP] The final map could not be captured: trying again");
+                    return;
+                }
+                finalPending = false;
+                Debug.LogError("[MP] The final map could not be captured: the match stops for the others");
+                Abort(FinalCaptureFailedText);
                 return;
             }
+            finalPending = false;
+            PlayerSetupData winner = NetMatchContext.FindPlayer(finalWinnerId);
             finished = new MatchFinished
             {
-                MatchId = NetMatchContext.MatchId, WinnerPlayerId = winner?.PlayerId, Round = turns != null ? turns.TurnNumber : 0,
+                MatchId = NetMatchContext.MatchId, WinnerPlayerId = finalWinnerId, Round = turns != null ? turns.TurnNumber : 0,
                 Snapshot = map,
             };
             host.Broadcast(finished);
-            ChatBridge.PostSystem(winner != null ? winner.Nickname + " wins the match" : "The match ends in a draw");
-            Debug.Log("[MP] Match finished: " + (winner != null ? winner.PlayerId + " wins" : "draw"));
+            ChatBridge.PostSystem(finalWinnerId != null ? (winner?.Nickname ?? finalWinnerId) + " wins the match" : "The match ends in a draw");
+            Debug.Log("[MP] Match finished: " + (finalWinnerId != null ? finalWinnerId + " wins" : "draw"));
         }
 
         // Host: the match is over — the peer gets the same MatchFinished again and true; the first check of a return
@@ -809,10 +850,11 @@ namespace Game.Multiplayer
         {
             // The match is over here (S11b) or ends (S11c): a late canon or lease is ignored.
             if (result != null || endingText != null) return;
+            if (IsStale(next)) return;
+            long seq = next.Envelope.CanonSeq;
             startedSinceCanon = null;
             if (MatchSnapshotService.IsApplying)
             {
-                long seq = next.Envelope.CanonSeq;
                 if (deferred == null || seq > deferred.Envelope.CanonSeq || (next.Lease != null && seq == deferred.Envelope.CanonSeq))
                     deferred = next;
                 return;
@@ -834,11 +876,22 @@ namespace Game.Multiplayer
             snapshots.Apply(next.Envelope, next.Lease != null, MatchSaveValidation.Settled);
         }
 
+        // Protocol.md §5: a duplicate or an older snapshot (not newer than the applied one, nor than the one being applied)
+        // is ignored before anything of this machine's lease, hand-in or feed changes.
+        private static bool IsStale(Incoming next)
+        {
+            long seq = next.Envelope.CanonSeq;
+            if (!MatchSnapshotService.IsStaleCanon(seq) && seq > MatchSnapshotService.ApplyingCanonSeq) return false;
+            Debug.Log("[MP] " + (next.Lease != null ? "Lease" : "Canon") + " " + seq + " ignored: not newer than this machine's");
+            return true;
+        }
+
+        // The deferred snapshot is checked again: the apply that ended meanwhile may already hold its number.
         private void ApplyDeferred()
         {
             Incoming next = deferred;
             deferred = null;
-            if (next != null) Start(next);
+            if (next != null && !IsStale(next)) Start(next);
         }
 
         private void OnTurnAccepted(TurnAccepted msg, NetPeerId from)
@@ -974,11 +1027,12 @@ namespace Game.Multiplayer
 
         // The transport dropped (not the host leaving): nothing of this machine's match is cleared — the world, the lease,
         // the handed-in turn stay — and the same token returns every ReconnectIntervalMs with them (Hello.resume). No
-        // timer and no AI replacement (S18b). After the result the final map stays without the host (§3.10), unless it
-        // failed and still needs the host's repeat.
+        // timer and no AI replacement (S18b). Once the final map is applied it stays without the host (§3.10); before that
+        // (it is being applied, or it failed and needs the host's repeat) the return goes on.
         private void OnConnectionLost()
         {
-            if (disposed || LaunchHandlesSession || endingText != null || (result != null && resultState != ResultState.Failed)) return;
+            // Until the final map is up the host may still be needed: a return gets its result again (§3.9), a failed apply asks.
+            if (disposed || LaunchHandlesSession || endingText != null || resultState == ResultState.Applied) return;
             if (!reconnecting) Debug.LogWarning("[MP] Connection lost — reconnecting");
             reconnecting = true;
             reconnectAtMs = nowMs + ReconnectIntervalMs;
@@ -1072,6 +1126,15 @@ namespace Game.Multiplayer
             Debug.Log("[MP] Leaving the match through the menu");
             host?.Broadcast(new MatchAborted { Reason = AbortReason.HostLeft, Text = OnlineSetupAuthority.HostLeftText });
             LeaveSession();
+        }
+
+        // Host: an error outside a restore that the match cannot go past: everyone is told (MatchAborted(Error)) and this
+        // machine leaves for the menu once no scene load or in-place apply runs (TryEnd, as a client leaves).
+        private void FailMatch(string text)
+        {
+            Debug.LogError("[MP] Match stopped: " + text);
+            MultiplayerServices.BroadcastMatchError(host, text);
+            if (endingText == null) endingText = text;
         }
 
         // This machine leaves the match: the host tells everyone first. false: the caller (the scene, or the snapshot

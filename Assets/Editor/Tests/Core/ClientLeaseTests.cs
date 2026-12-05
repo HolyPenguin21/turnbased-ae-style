@@ -56,10 +56,11 @@ namespace Game.EditorTests
             kit.Pump();
         }
 
-        [Test] public void WithoutALeaseTheControllerEndsTheTurn()
+        // A client never ends a turn in its own world: without a lease End Turn is refused and it waits for the host.
+        [Test] public void WithoutALeaseTheClientWaitsForTheHost()
         {
             Assert.That(coordinator.TrySubmitLocalTurn(b, out string reason), Is.False);
-            Assert.That(reason, Is.Null);
+            Assert.That(reason, Is.EqualTo(OnlineSetupAuthority.WaitingForHostText));
             kit.Pump();
             Assert.That(submitted, Is.Empty);
         }
@@ -99,7 +100,7 @@ namespace Game.EditorTests
             Assert.That(coordinator.PendingSubmission, Is.Null);
             Assert.That(coordinator.ClientLease, Is.Null);
             Assert.That(coordinator.TrySubmitLocalTurn(b, out reason), Is.False, "no lease any more");
-            Assert.That(reason, Is.Null);
+            Assert.That(reason, Is.EqualTo(OnlineSetupAuthority.WaitingForHostText), "and the turn is not ended here");
         }
 
         [Test] public void RejectionWaitsForTheNewLease()
@@ -132,6 +133,40 @@ namespace Game.EditorTests
             coordinator.OnRestoreCompleted(SnapshotPhase.AwaitingConfirmation);
             Assert.That(applied, Is.EqualTo(new[] { (5L, true) }));
             Assert.That(coordinator.ClientLease.LeaseId, Is.EqualTo("L1"));
+        }
+
+        // Protocol.md §5: a snapshot not newer than the applied one is dropped before anything changes — the lease, the
+        // handed-in turn and the right to hand in stay (a stale CanonUpdate would take the lease, a repeated LeaseGranted
+        // would clear the hand-in).
+        [Test] public void StaleSnapshotChangesNothing()
+        {
+            snapshots.TracksApply = true;
+            Lease("L1", 5);
+            coordinator.OnRestoreCompleted(SnapshotPhase.AwaitingConfirmation);
+            Assert.That(MatchSnapshotService.LastAppliedCanonSeq, Is.EqualTo(5));
+            Assert.That(coordinator.TrySubmitLocalTurn(b, out _), Is.True);
+            TurnSubmitted pending = coordinator.PendingSubmission;
+
+            kit.Host.Broadcast(new CanonUpdate { Envelope = OnlineTurnTestKit.Envelope(5).ToDto() });
+            kit.Pump();
+            Lease("L1b", 5);
+            Lease("L0", 4);
+            Assert.That(coordinator.ClientLease.LeaseId, Is.EqualTo("L1"), "the lease stays");
+            Assert.That(coordinator.PendingSubmission, Is.SameAs(pending), "the hand-in stays");
+            Assert.That(applied, Is.EqualTo(new[] { (5L, true) }), "nothing else applied");
+            Assert.That(snapshots.IgnoredDuplicates, Is.Empty, "dropped on receipt, not at the apply");
+        }
+
+        // A snapshot that is not newer than the one being applied is not deferred, and a deferred one is checked again.
+        [Test] public void SnapshotNotNewerThanTheApplyInProgressIsDropped()
+        {
+            MatchSnapshotService.BeginApply(6);
+            kit.Host.Broadcast(new CanonUpdate { Envelope = OnlineTurnTestKit.Envelope(6).ToDto() });
+            kit.Pump();
+            Lease("L1", 6);
+            coordinator.OnRestoreCompleted(SnapshotPhase.Settled);
+            Assert.That(applied, Is.Empty);
+            Assert.That(coordinator.ClientLease, Is.Null);
         }
 
         [Test] public void FailedRestoreDropsTheLease()
