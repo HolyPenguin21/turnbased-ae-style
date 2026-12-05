@@ -68,6 +68,7 @@ namespace Game.UI
             _blastActive = false;
             _flowHalted = false;
             _huntEncounter = false;
+            _hunt = null;
             _presentedAttack = null;
             _presentedCapture = null;
         }
@@ -298,7 +299,11 @@ namespace Game.UI
             // A hero-only hunt never activates panelRoot, where the thoughts panel lives.
             attackPopup.BeginCaptureKill(next.HunterArmy, next.Hero,
                 ResolveCatalog(next.HunterArmy?.Owner)?.logo, ResolveCatalog(next.Hero?.Owner)?.logo,
-                _ => resolved = true,
+                _ =>
+                {
+                    resolved = true;
+                    if (_huntEncounter) PumpHunt();
+                },
                 _huntEncounter ? null : ShowAiThought, automateHumanSides: _fastResolve, session: capture.Session);
             while (!resolved && !gone()) yield return null;
         }

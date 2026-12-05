@@ -239,10 +239,22 @@ namespace Game.UI
             var driver = new BattleFlowDriver(_battleEngine, null) { Presenter = this };
             _flow = driver;
             // The first step runs here, so its popup opens before this method's caller gets control
-            // back (as before the driver); the routine host carries the hunt on from its first wait.
-            IEnumerator hunt = RunHunt(driver, finishEncounter);
-            if (hunt.MoveNext()) _flowRoutine = StartBattleRoutine(ResumeFromWait(hunt));
+            // back (as before the driver). A shown hunt goes on from the popup's result (PumpHunt; the
+            // battle screen's object may be inactive here); an off-screen one on the routine host.
+            _hunt = RunHunt(driver, finishEncounter);
+            PumpHunt();
             VisibilityChanged?.Invoke(); // opening edge — attackPopup is showing as of this call
+        }
+
+        private IEnumerator _hunt;
+
+        // Runs the hunt to its next wait: a shown capture popup waits for its result (which pumps
+        // again), an off-screen step waits a frame on the routine host.
+        private void PumpHunt()
+        {
+            IEnumerator hunt = _hunt;
+            if (hunt == null || !hunt.MoveNext()) return;
+            if (_presentationSuppressed) _flowRoutine = StartBattleRoutine(ResumeFromWait(hunt));
         }
 
         private static IEnumerator ResumeFromWait(IEnumerator started)
@@ -259,6 +271,7 @@ namespace Game.UI
             while (steps.MoveNext()) yield return steps.Current;
             if (_battleEngine != engine) yield break;
             _flowRoutine = null;
+            _hunt = null;
             finishEncounter();
         }
 
