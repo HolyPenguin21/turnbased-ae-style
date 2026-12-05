@@ -16,7 +16,7 @@ namespace Game.Combat
         // standing on the tactical grid remains a legal passive attack target. At least one
         // non-hero ground combatant is required. Still used for exactly that narrower question (can this
         // army take part in the Tactical Battle Module / does it still have a real fighting
-        // force) — see CheckBattleEnd, and the hunter-needs-units rule in
+        // force) — see BattleEngine.EvaluateBattleEnd, and the hunter-needs-units rule in
         // BattleScreenUI.Combat.cs.
         public static bool IsCombatCapable(ArmyData army)
         {

@@ -262,7 +262,7 @@ namespace Game.Map
 
             // Starting a battle is the attacking army's strategic action for this turn. The
             // tactical attacker may never get a unit turn at all (for example, the defender
-            // can be eliminated first by another resolution), so BeginAttack's own per-unit
+            // can be eliminated first by another resolution), so the attack admission's own per-unit
             // reset is not enough to prevent this mover from receiving a second map order.
             foreach (UnitData member in mover.Members)
                 member.MoveCurrent = 0;

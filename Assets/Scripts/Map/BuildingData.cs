@@ -72,7 +72,7 @@ namespace Game.Map
         public int Defense;
         // Same idea as UnitData.Luck. The manual's own Siege Challenge (a separate tokens roll
         // against the building itself, using this stat) is explicitly NOT implemented, per the
-        // user's own call — see BattleScreenUI.Combat.cs's BeginAttack, which instead folds
+        // user's own call — see BattleEngine.Execute(Attack), which instead folds
         // terrain + Defense straight into the same Ground Combat roll. Still not consumed
         // anywhere; kept for whenever a real use for a building's own Luck turns up.
         public int LuckCurrent;

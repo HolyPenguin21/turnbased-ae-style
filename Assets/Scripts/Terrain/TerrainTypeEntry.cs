@@ -45,7 +45,7 @@ namespace Game.Terrain
         public bool blocksGroundMovement;
 
         // Added to the DEFENDING side's tokens pool only, in any Ground Combat fought on a hex of
-        // this type (see BattleScreenUI.Combat.cs's BeginAttack) — the manual's own terrain
+        // this type (see BattleEngine.GetDefenseBreakdown) — the manual's own terrain
         // modifier, simplified: it never touches the attacker's pool, per the user's own call.
         // Per-entry, tuned in the Inspector same as moveCost/resourceYields; defaults to 0
         // (no effect) until set.

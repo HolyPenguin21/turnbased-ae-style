@@ -165,7 +165,7 @@ namespace Game.Ai
             AddBattle(defender, attacker, -outcome);
         }
 
-        // BattleScreenUI.ResolveRetreat — the retreating side gave up the fight.
+        // BattleEngine.CompleteRetreat (CompleteRetreat input) — the retreating side gave up the fight.
         public static void RecordRetreat(PlayerSetupData retreating, PlayerSetupData other, bool destroyed)
         {
             if (!_active)

@@ -137,10 +137,10 @@ namespace Game.UI
         private Func<UnitData, int, IReadOnlyList<string>> _groundHitEffects;
         private UnitData _attackerHero;
         private UnitData _defenderHero;
-        // Whether the DEFENDER's own army is the one currently retreating (see BattleScreenUI.
-        // _retreatingArmy) — the attacker is never the retreating side, since a retreating army's
-        // units are excluded from the turn order and can't act (see BattleScreenUI.
-        // OnStartRoundClicked), only get attacked. Passed on to the session with the rest of the
+        // Whether the DEFENDER's own army is the one currently retreating (see BattleState.
+        // RetreatingArmy) — the attacker is never the retreating side, since a retreating army's
+        // units are excluded from the turn order and can't act (see BattleEngine.StartRound),
+        // only get attacked. Passed on to the session with the rest of the
         // battle state; the Luck policy does not read it.
         private bool _defenderIsRetreating;
         // GroundCombat only — the ACTUAL tokens-pool sizes the roll uses, resolved once in Begin
@@ -148,7 +148,7 @@ namespace Game.UI
         // back by RunRollAndDuel instead of recomputing from _attacker.Attack/_defender.Defense
         // directly. Must stay in lockstep with what attackerRow/defenderRow.SetTokenPoolSize was
         // just told to DISPLAY in Begin — see the bug this fixed: a hero defender's displayed
-        // pool is its LuckMax (defenderPoolSize, see BeginAttack's own "target hero" comment),
+        // pool is its LuckMax (defenderPoolSize, see BattleRules.BaseDefensePool),
         // but the roll used to always fall back to _defender.Defense regardless, which is 0 for
         // every hero card (attack/defenseRating are both 0 in the hero cards' own data — heroes
         // fight via Luck, not a Defense stat). Rolling 0 tokens for the defender meant no tokens

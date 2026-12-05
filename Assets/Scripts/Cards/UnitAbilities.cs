@@ -41,7 +41,7 @@ namespace Game.Cards
         // committed for the remainder of the turn if not already committed" — this project has no
         // separate per-round "committed" flag (see MECHANICS_CHECKLIST.md), so the simplified
         // equivalent is dropping the target from the REST of this round's turn order outright if
-        // it hasn't acted yet. See BattleScreenUI.Combat.cs's OnAttackResolved/
+        // it hasn't acted yet. See BattleEngine's ground hit application /
         // SkipRemainingTurnThisRound.
         public const string ShockAttack = "ShockAttack";
 
@@ -63,7 +63,7 @@ namespace Game.Cards
         // subtracted. Neither the attacker nor the primary target is ever a splash victim. A
         // splash kill goes through the normal RemoveUnit path; Berserk on the victim DOES stack,
         // ShockAttack does NOT propagate. The result screen then shows one extra window per unit
-        // actually splashed. See BattleScreenUI.Combat.cs's ResolveSplashSkills / OnAttackResolved.
+        // actually splashed. See BattleEngine's ground hit (secondary hits) / BattleScreenUI.Flow.cs's PresentGroundHit.
         public const string Splash = "Splash";
 
         // Like Splash but a SINGLE random orthogonal neighbour of the primary target, and the

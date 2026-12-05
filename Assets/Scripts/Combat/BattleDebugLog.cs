@@ -70,7 +70,7 @@ namespace Game.Combat
             AppendRaw(header);
         }
 
-        // One marker line per round within the CURRENT battle (see BattleScreenUI.BeginRound) —
+        // One marker line per round within the CURRENT battle (see BattleScreenUI.Flow.cs's BeforeRound) —
         // the "потом логи по ходам этого сражения" half of the same spec: every decision logged
         // between this and the next BeginRound/BeginBattle happened during this round.
         public static void BeginRound(int round)
