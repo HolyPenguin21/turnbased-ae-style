@@ -146,6 +146,9 @@ namespace Game.Net
   `TryAdd(byte[] chunkPayload, …)` принимает **payload** кадра `Chunk` (сериализованное сообщение). `PendingTransfers` — число
   незавершённых передач. Таймаут `ChunkTimeoutMs` считается от **последнего** куска передачи. Буфер всех незавершённых
   передач одного сборщика ограничен `2 × (MaxBytes + 64)`.
+- Аудит 2026-12-05: у сборщика один вход `TryAdd(Chunk chunk, long nowMs, out byte[] frame, out string error)` (сессия
+  декодирует каждый кадр кодеком); `error` ≠ null — испорченная передача, сессия закрывает соединение `ProtocolError`.
+  Перегрузки `TryAdd(byte[] …)` и без `error` удалены (их вызывали только тесты).
 - Кадр `Chunk` пишется без gzip и с флагом `NetMessageCodec.FlagChunk` (bit1); `FlagGzip` = bit0; неизвестные биты флагов →
   отказ. Кадр `Chunk` чуть больше `ChunkSize` — сессия (S02) не режет его повторно.
 - `NetWriter.WriteString` сверх `MaxStringBytes` → `NetProtocolException` (как и чтение). `ReadBool` принимает только 0/1.

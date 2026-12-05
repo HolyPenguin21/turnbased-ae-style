@@ -29,23 +29,18 @@ namespace Game.Multiplayer
                 || decodedLayoutHash == null || lease.LayoutHash == null || !decodedLayoutHash.SequenceEqual(lease.LayoutHash))
                 return LeaseRejectReason.StateMismatch;
             // Elimination is final in the game: nobody eliminated in the start canon lives again in any hand-in.
-            if (RevivesEliminated(lease, decoded)) return LeaseRejectReason.StateMismatch;
-            if (msg.Final && !FinalAllowed(lease, decoded)) return LeaseRejectReason.StateMismatch;
+            var eliminatedBefore = new HashSet<string>(lease.EliminatedBefore ?? Array.Empty<string>(), StringComparer.Ordinal);
+            if (decoded.Players.Any(p => eliminatedBefore.Contains(p.PlayerId) && !p.IsEliminated))
+                return LeaseRejectReason.StateMismatch;
+            if (msg.Final && !FinalAllowed(lease, eliminatedBefore.Count, decoded)) return LeaseRejectReason.StateMismatch;
             return null;
-        }
-
-        private static bool RevivesEliminated(LeaseRecord lease, IMatchRestoreSource decoded)
-        {
-            var before = new HashSet<string>(lease.EliminatedBefore ?? Array.Empty<string>(), StringComparer.Ordinal);
-            return decoded.Players.Any(p => before.Contains(p.PlayerId) && !p.IsEliminated);
         }
 
         // A relaxed hand-in (TurnSubmitted.Final, S11b): the start canon had at least two living participants (nobody
         // eliminated in it lives again — checked for every hand-in), and the hand-in really needs the relaxed check — one
         // or no participant is left, or the holder itself fell at its machine. Who won the host reads from the world.
-        private static bool FinalAllowed(LeaseRecord lease, IMatchRestoreSource decoded)
+        private static bool FinalAllowed(LeaseRecord lease, int eliminatedBefore, IMatchRestoreSource decoded)
         {
-            int eliminatedBefore = lease.EliminatedBefore?.Distinct(StringComparer.Ordinal).Count() ?? 0;
             if (lease.PlayerIds == null || lease.PlayerIds.Length - eliminatedBefore < 2) return false;
             bool holderFell = decoded.Players.Any(p => p.PlayerId == lease.PlayerId && p.IsEliminated);
             return holderFell || decoded.Players.Count(p => !p.IsEliminated) <= 1;

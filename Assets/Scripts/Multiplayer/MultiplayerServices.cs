@@ -161,21 +161,24 @@ namespace Game.Multiplayer
                 client.Send(new Disconnect { Reason = DisconnectReason.Normal, Text = "Left" });
         }
 
+        // Outside a match (the lobby room, the game closing there): the host closes the room for everyone (Disconnect
+        // HostLeft), a client says it leaves.
+        internal static void SendRoomGoodbye(HostSession session, ClientSession client)
+        {
+            if (session != null) session.Broadcast(new Disconnect { Reason = DisconnectReason.HostLeft, Text = "The host left" });
+            else SendLeaving(client);
+        }
+
         // The game is closing (the hidden runner's OnApplicationQuit): the same goodbye as leaving through the menu, so the
-        // others are not left reconnecting to a host that is gone — in a match the coordinator's LeaveMatch (the host
-        // ends the match for everyone, a client says it leaves), outside one the host closes the room (Disconnect
-        // HostLeft) and a client says goodbye. Then Shutdown.
+        // others are not left reconnecting to a host that is gone — in a match the coordinator's LeaveMatch, outside one
+        // SendRoomGoodbye. Then Shutdown.
         internal static void QuitWithGoodbye()
         {
             try
             {
                 OnlineTurnCoordinator match = NetMatchContext.TurnCoordinator;
                 if (match != null && !match.IsDisposed) match.LeaveMatch();
-                else
-                {
-                    host?.Broadcast(new Disconnect { Reason = DisconnectReason.HostLeft, Text = "The host left" });
-                    SendLeaving(client);
-                }
+                else SendRoomGoodbye(host, client);
             }
             catch (Exception ex) { Debug.LogException(ex); }
             finally { Shutdown(); }

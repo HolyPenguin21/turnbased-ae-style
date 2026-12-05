@@ -115,15 +115,17 @@ namespace Game.Multiplayer
         // The machine playing the turn starts a challenge (ChallengeMirror.StartAuthority).
         internal ChallengeMirror StartAuthority(Game.Combat.BattleChallengeSession session, ChallengeSetup setup, string remotePlayerId)
         {
-            if (!Reaches(remotePlayerId)) return null;
+            if (disposed) return null;
+            if (!IsConnected(remotePlayerId))
+            {
+                // Until S18b an open for a dropped machine is not kept: a person not connected now would never see it.
+                Debug.Log("[MP] " + remotePlayerId + " is not connected: the AI decides the challenge");
+                return null;
+            }
             ChallengeMirror end = ChallengeMirror.StartAuthority(session, setup, remotePlayerId, link);
             ends[end.EncounterId] = end;
             return end;
         }
-
-        // Whether a challenge with this person can be opened now: they are connected (the same reading as the input timer).
-        // Until S18b an open for a dropped machine is not kept, so a person not connected never sees it: the AI decides.
-        internal bool Reaches(string playerId) => !disposed && IsConnected(playerId);
 
         // An EncounterOpen for this machine's player: a mirror, shown in the popup as soon as it is free. An open for an
         // encounter this machine already follows is a repeat (the journal comes next).

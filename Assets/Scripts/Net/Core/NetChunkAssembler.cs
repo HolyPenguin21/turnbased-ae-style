@@ -27,27 +27,10 @@ namespace Game.Net
 
         public int PendingTransfers => transfers.Count;
 
-        // chunkPayload = the payload of a Chunk frame (the serialized Chunk message).
-        public bool TryAdd(byte[] chunkPayload, long nowMs, out byte[] frame)
-        {
-            frame = null;
-            Chunk chunk;
-            try
-            {
-                var reader = new NetReader(chunkPayload);
-                chunk = Chunk.Read(reader);
-                if (reader.Remaining != 0) return false;
-            }
-            catch (NetProtocolException) { return false; }
-            return TryAdd(chunk, nowMs, out frame);
-        }
-
-        // True when the transfer is complete, its length matches and its sha256 matches; the transfer is then removed.
-        public bool TryAdd(Chunk chunk, long nowMs, out byte[] frame) => TryAdd(chunk, nowMs, out frame, out _);
-
-        // As above; error is set when the piece or the whole transfer is corrupt (malformed or repeated piece, pieces
-        // that disagree, too much buffered data, wrong length or hash): the sender broke the protocol (Protocol.md §1).
-        // False with no error = the transfer still waits for pieces.
+        // A decoded Chunk (the session decodes every frame with its codec first). True when the transfer is complete, its
+        // length and sha256 match; the transfer is then removed. False with an error: the piece or the whole transfer is
+        // corrupt (malformed or repeated piece, pieces that disagree, too much buffered data, wrong length or hash) — the
+        // sender broke the protocol (Protocol.md §1). False without one: the transfer still waits for pieces.
         public bool TryAdd(Chunk chunk, long nowMs, out byte[] frame, out string error)
         {
             frame = null;

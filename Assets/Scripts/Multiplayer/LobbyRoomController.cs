@@ -159,8 +159,7 @@ namespace Game.Multiplayer
         public void Leave()
         {
             if (detached) return;
-            if (host != null) host.Broadcast(new Disconnect { Reason = DisconnectReason.HostLeft, Text = "The host left" });
-            else MultiplayerServices.SendLeaving(client);
+            MultiplayerServices.SendRoomGoodbye(host, client);
             Detach();
             lobby.Leave();
         }

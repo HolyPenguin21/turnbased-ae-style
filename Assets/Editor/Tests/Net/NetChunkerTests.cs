@@ -43,7 +43,7 @@ namespace Game.EditorTests
             byte[] assembled = null;
             for (int i = 0; i < shuffled.Count; i++)
             {
-                bool done = assembler.TryAdd(shuffled[i], 1000, out byte[] result);
+                bool done = assembler.TryAdd(shuffled[i], 1000, out byte[] result, out _);
                 Assert.That(done, Is.EqualTo(i == shuffled.Count - 1));
                 if (done) assembled = result;
             }
@@ -65,27 +65,12 @@ namespace Game.EditorTests
             var assembler = new NetChunkAssembler();
             byte[] assembled = null;
             foreach (Chunk chunk in SplitToChunks(frame, 1))
-                if (assembler.TryAdd(chunk, 0, out byte[] result)) assembled = result;
+                if (assembler.TryAdd(chunk, 0, out byte[] result, out _)) assembled = result;
 
             Assert.That(codec.TryDecode(assembled, out INetMessage message, out string error), Is.True, error);
             var decoded = (Chunk)message;
             Assert.That(decoded.TransferId, Is.EqualTo(77));
             Assert.That(decoded.Data, Is.EqualTo(original.Data));
-        }
-
-        [Test]
-        public void PayloadOverloadAssembles()
-        {
-            byte[] frame = RandomFrame(NetProtocol.ChunkSize + 1, 4);
-            var assembler = new NetChunkAssembler();
-            byte[] assembled = null;
-            foreach (Chunk chunk in SplitToChunks(frame, 9))
-            {
-                var w = new NetWriter();
-                chunk.Write(w);
-                if (assembler.TryAdd(w.ToArray(), 0, out byte[] result)) assembled = result;
-            }
-            Assert.That(assembled, Is.EqualTo(frame));
         }
 
         [Test]
@@ -135,7 +120,7 @@ namespace Game.EditorTests
             List<Chunk> chunks = SplitToChunks(frame, 11);
             var assembler = new NetChunkAssembler();
             for (int i = 0; i < chunks.Count / 2; i++)
-                Assert.That(assembler.TryAdd(chunks[i], 0, out _), Is.False);
+                Assert.That(assembler.TryAdd(chunks[i], 0, out _, out _), Is.False);
             Assert.That(assembler.PendingTransfers, Is.EqualTo(1));
 
             assembler.DropExpired(31_000);
@@ -143,7 +128,10 @@ namespace Game.EditorTests
             Assert.That(assembler.PendingTransfers, Is.Zero);
             bool done = false;
             for (int i = chunks.Count / 2; i < chunks.Count; i++)
-                done = assembler.TryAdd(chunks[i], 31_000, out _);
+            {
+                done = assembler.TryAdd(chunks[i], 31_000, out _, out string error);
+                Assert.That(error, Is.Null, "a late piece of a dropped transfer is not a protocol error");
+            }
             Assert.That(done, Is.False);
         }
     }

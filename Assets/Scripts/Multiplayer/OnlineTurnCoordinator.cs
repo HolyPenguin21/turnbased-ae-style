@@ -399,9 +399,12 @@ namespace Game.Multiplayer
             }
             if (resultState == ResultState.Applying)
             {
-                // The final map is up and the controller is in Finished: nothing else is taken from now on.
+                // The final map is up and the controller is in Finished: nothing else is taken from now on, and a return
+                // that started while it loaded stops — the map stays without the host (§3.10).
                 resultState = ResultState.Applied;
                 clientFailures = 0;
+                reconnecting = false;
+                reconnectNoticeShown = false;
                 Debug.Log("[MP] Final map applied");
                 return;
             }
