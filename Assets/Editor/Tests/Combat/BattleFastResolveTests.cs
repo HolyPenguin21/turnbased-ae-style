@@ -85,36 +85,44 @@ namespace Game.EditorTests
         {
             var screen = Shell<BattleScreenUI>();
             var army = new ArmyData { Owner = new PlayerSetupData { IsHuman = true } };
-            var unit = new UnitData { Owner = army.Owner };
+            var aiArmy = new ArmyData { Owner = new PlayerSetupData() };
+            var unit = new UnitData { Owner = army.Owner, HitPointsCurrent = 1, HitPointsMax = 1 };
+            army.Members.Add(unit);
             army.SavedArrangement[unit] = (4, 2);
+            var state = new BattleState(default, army, aiArmy, new BattleGrid(), 1);
+            var engine = new BattleEngine(state, AbilityMagnitudes.Default);
+            Set(screen, "_battleState", state);
+            Set(screen, "_battleEngine", engine);
             Set(screen, "_localArmy", army);
             Set(screen, "_arranging", true);
             Set(screen, "_arrangeInteractive", true);
-            var pending = Shell<UnityEngine.Coroutine>();
-            GC.SuppressFinalize(pending); // this managed sentinel owns no native coroutine
-            Set(screen, "_aiArrangementRoutine", pending);
-            // No live grid is installed: reaching the old save/start path would fail.
+            Assert.That(Get(screen, "AiArrangementPending"), Is.True, "the AI side has not deployed yet");
             Call(screen, "OnReadyClicked");
+            Assert.That(Get(screen, "_confirmRequested"), Is.Null, "Ready waits for the AI layout");
+            Assert.That(engine.IsDeployed(army), Is.False);
             Assert.That(army.SavedArrangement[unit], Is.EqualTo((4, 2)));
             Assert.That(Get(screen, "_arranging"), Is.True);
         }
 
         [Test]
-        public void StaleDeploymentCoroutine_DoesNotEnterTheReplacementEncounter()
+        public void StaleDeployment_DoesNotEnterTheReplacementEncounter()
         {
-            var screen = Shell<BattleScreenUI>();
-            var oldEngine = Shell<BattleEngine>();
-            var replacement = Shell<BattleEngine>();
-            Set(screen, "_battleEngine", replacement);
+            // The screen's flow stops once its engine is replaced (BattleScreenUI.StartFlow cancels on
+            // _battleEngine != engine): a cancelled driver starts no army's search and changes nothing.
             var attacker = new ArmyData { Owner = new PlayerSetupData() };
-            Set(screen, "_battleState", new BattleState(default, attacker, null, new BattleGrid(), 1));
-            var pending = Shell<UnityEngine.Coroutine>(); GC.SuppressFinalize(pending);
-            Set(screen, "_aiArrangementRoutine", pending);
-            var routine = (IEnumerator)Call(screen, "ArrangeAiAndContinue", oldEngine);
-            Assert.That(routine.MoveNext(), Is.True, "initial UI frame yield");
-            Assert.That(routine.MoveNext(), Is.False, "old work must stop before entering either army's search");
-            Assert.That(Get(screen, "_battleEngine"), Is.SameAs(replacement));
-            Assert.That(Get(screen, "_aiArrangementRoutine"), Is.SameAs(pending));
+            var defender = new ArmyData { Owner = new PlayerSetupData() };
+            attacker.Members.Add(new UnitData { Owner = attacker.Owner, HitPointsCurrent = 1, HitPointsMax = 1 });
+            defender.Members.Add(new UnitData { Owner = defender.Owner, HitPointsCurrent = 1, HitPointsMax = 1 });
+            var engine = new BattleEngine(new BattleState(default, attacker, defender,
+                BattleGrid.FromArmies(attacker, defender), 1), AbilityMagnitudes.Default);
+            int published = 0;
+            engine.InputExecuted += (_, __) => published++;
+            var ai = new BattleAiInputSource(engine, null);
+            IEnumerator run = new BattleFlowDriver(engine, _ => ai).Run(() => true);
+            Assert.That(run.MoveNext(), Is.False, "old work must stop before entering either army's search");
+            Assert.That(published, Is.Zero);
+            Assert.That(engine.IsDeployed(attacker) || engine.IsDeployed(defender), Is.False);
+            Assert.That(engine.Phase, Is.EqualTo(BattleCommandPhase.Deployment));
         }
 
         private static BattleChallengeSession RunAutomaticDuel(BattleChallengeMode mode,
@@ -163,7 +171,8 @@ namespace Game.EditorTests
         private static void Set(object target, string name, object value) =>
             target.GetType().GetField(name, Private).SetValue(target, value);
         private static object Get(object target, string name) =>
-            target.GetType().GetField(name, Private).GetValue(target);
+            target.GetType().GetField(name, Private)?.GetValue(target)
+            ?? target.GetType().GetProperty(name, Private)?.GetValue(target);
         private static object Call(object target, string name, params object[] args) =>
             target.GetType().GetMethod(name, Private).Invoke(target, args);
 

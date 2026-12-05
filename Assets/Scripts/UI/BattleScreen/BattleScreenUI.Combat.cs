@@ -238,12 +238,20 @@ namespace Game.UI
             };
             var driver = new BattleFlowDriver(_battleEngine, null) { Presenter = this };
             _flow = driver;
-            _flowRoutine = StartBattleRoutine(RunHunt(driver, finishEncounter));
+            // The first step runs here, so its popup opens before this method's caller gets control
+            // back (as before the driver); the routine host carries the hunt on from its first wait.
+            IEnumerator hunt = RunHunt(driver, finishEncounter);
+            if (hunt.MoveNext()) _flowRoutine = StartBattleRoutine(ResumeFromWait(hunt));
             VisibilityChanged?.Invoke(); // opening edge — attackPopup is showing as of this call
         }
 
-        // The hunt's capture/kill steps (BattleFlowDriver), then its end. The first step's popup
-        // opens before this method's caller gets control back, as before the driver.
+        private static IEnumerator ResumeFromWait(IEnumerator started)
+        {
+            do yield return started.Current;
+            while (started.MoveNext());
+        }
+
+        // The hunt's capture/kill steps (BattleFlowDriver), then its end.
         private IEnumerator RunHunt(BattleFlowDriver driver, Action finishEncounter)
         {
             BattleEngine engine = _battleEngine;
